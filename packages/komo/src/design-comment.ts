@@ -37,6 +37,10 @@ export interface DesignSection {
   target?: string;
   component?: string;
   source?: string;
+  /** The plain-language line of a suggestion. */
+  summary?: string;
+  /** A suggestion's rule block as written (selector, -/+ lines, closing brace), for Copy. */
+  diff?: string;
   changes: DesignChange[];
 }
 
@@ -109,6 +113,35 @@ function change(line: string, kind: string): DesignChange | null {
   return { label, before, after, apply: { kind: "style", property: label } };
 }
 
+/** The rule blocks of a fenced diff: `sel {`, `-  prop: before;`, `+  prop: after;`, `}`. */
+function diffRules(lines: string[]): Array<{ selector: string; text: string; changes: DesignChange[] }> {
+  const rules: Array<{ selector: string; text: string; changes: DesignChange[] }> = [];
+  let before = new Map<string, string>(), after = new Map<string, string>();
+  const close = () => {
+    const rule = rules.at(-1);
+    if (!rule) return;
+    for (const [property, value] of after) {
+      const was = before.get(property) ?? "(unset)";
+      if (was !== value) rule.changes.push({ label: property, before: was, after: value, apply: { kind: "style", property } });
+    }
+    before = new Map();
+    after = new Map();
+  };
+  for (const line of lines) {
+    const declaration = /^([-+])\s+([\w-]+)\s*:\s*(.*?);?\s*$/.exec(line);
+    const open = /^([^\s+-].*?)\s*\{$/.exec(line);
+    if (open) {
+      close();
+      rules.push({ selector: open[1], text: line, changes: [] });
+    } else if (rules.length) {
+      rules.at(-1)!.text += `\n${line}`;
+      if (declaration) (declaration[1] === "-" ? before : after).set(declaration[2], declaration[3]);
+    }
+  }
+  close();
+  return rules;
+}
+
 /** Split a comment body into plain notes and recognised proposal sections. */
 export function parseDesignComment(body: string): DesignBlock[] {
   const blocks: DesignBlock[] = [];
@@ -121,8 +154,15 @@ export function parseDesignComment(body: string): DesignBlock[] {
     }
     const kind = header[1];
     const section: DesignSection = { title: TITLES[kind] ?? `${kind[0].toUpperCase()}${kind.slice(1)} changes`, changes: [] };
+    let fence: string[] | undefined;
+    const fenced: string[][] = [];
     for (const line of lines.slice(1)) {
-      if (line.startsWith("Target: ")) section.target = line.slice(8);
+      // A suggestion's fenced diff holds the style changes as CSS rule blocks.
+      if (fence) {
+        if (/^```/.test(line)) { fenced.push(fence); fence = undefined; } else fence.push(line);
+      } else if (/^```diff\s*$/.test(line) && kind === "style") fence = [];
+      else if (line.startsWith("Summary: ")) section.summary = line.slice(9);
+      else if (line.startsWith("Target: ")) section.target = line.slice(8);
       else if (line.startsWith("Component: ")) {
         // "Component: PromoCard (src/card.tsx:19)" names the source in parentheses.
         const [, name, source] = /^(.*?)(?: \((.+)\))?$/.exec(line.slice(11))!;
@@ -140,7 +180,12 @@ export function parseDesignComment(body: string): DesignBlock[] {
         if (item && item.before !== item.after) section.changes.push(item);
       }
     }
-    if (section.changes.length) blocks.push(section);
+    const rules = fenced.flatMap(diffRules).filter(rule => rule.changes.length);
+    if (rules.length) {
+      // One section per rule block: the first keeps the context lines, the Target line names the first rule.
+      rules.forEach((rule, index) => blocks.push(index ? { title: section.title, target: rule.selector, diff: rule.text, changes: rule.changes }
+        : { ...section, target: section.target ?? rule.selector, diff: rule.text, changes: [...rule.changes, ...section.changes] }));
+    } else if (section.changes.length) blocks.push(section);
     else blocks.push({ text: chunk.trim() });
   }
   return blocks;
@@ -546,6 +591,16 @@ const css = `
 .design-more { border: 0; width: 100%; padding: 7px 12px; text-align: left; font: inherit; font-size: 11px; color: #9a9a9a; background: none; border-top: 1px solid #ffffff06; cursor: pointer; }
 .design-more:hover, .design-toggle button:hover { color: #fff; }
 .design-source { margin: 0; padding: 0 12px 8px; color: #777; font-size: 11px; overflow-wrap: anywhere; }
+.design-summary { margin: 0; padding: 0 12px 8px; color: #b5b1ab; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.design-diffwrap { position: relative; }
+.design-diffwrap .design-diffblock { padding-right: 52px; }
+.design-copy { position: absolute; top: 6px; right: 14px; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: #ffffff0a; color: #b5b1ab; font: inherit; font-size: 11px; cursor: pointer; }
+.design-copy:hover { color: #fff; background: #ffffff14; }
+.design-diffblock { margin: 0 8px 8px; padding: 6px 0; overflow-x: auto; border-radius: 7px; background: #00000026; font: 11px/1.6 ui-monospace, Menlo, monospace; }
+.design-diffblock span { display: block; min-width: max-content; padding: 0 10px; white-space: pre; }
+.design-diffblock .design-diff-del { background: #f8514926; color: #ffb3ae; }
+.design-diffblock .design-diff-add { background: #3fb95026; color: #a7e8b0; }
+.design-diffblock .design-diff-rule { color: #8a8a8a; }
 [data-compact] { gap: 6px; margin: 11px 0 0; }
 [data-compact] .design-card-head, [data-compact] .design-row, [data-compact] > .design-source { min-height: 0; padding: 4px 10px; }
 [data-compact]:hover > .design-source { color: #eee; text-decoration: underline; }
@@ -740,7 +795,8 @@ export function renderDesignComment(container: HTMLElement, body: string, option
     rows.className = "design-rows";
     const visible = 4;
     block.changes.forEach((item, index) => {
-      if (item === move) return;
+      // The diff block below already lists every change.
+      if (item === move || (block.diff && !compact)) return;
       if (room <= 0) return void extra++;
       if (compact) room--;
       const row = document.createElement("div");
@@ -772,6 +828,24 @@ export function renderDesignComment(container: HTMLElement, body: string, option
       rows.append(row);
     });
     if (rows.childElementCount) card.append(rows);
+    if (block.diff && !compact) {
+      if (block.summary) card.append(Object.assign(document.createElement("p"), { className: "design-summary", textContent: block.summary }));
+      const code = document.createElement("pre");
+      code.className = "design-diffblock";
+      code.setAttribute("aria-label", "CSS diff");
+      for (const line of block.diff.split("\n"))
+        code.append(Object.assign(document.createElement("span"), { textContent: line, className: line[0] === "-" ? "design-diff-del" : line[0] === "+" ? "design-diff-add" : "design-diff-rule" }));
+      const wrap = document.createElement("div");
+      wrap.className = "design-diffwrap";
+      const copy = Object.assign(document.createElement("button"), { type: "button", className: "design-copy", textContent: "Copy" });
+      copy.setAttribute("aria-label", "Copy CSS diff");
+      copy.addEventListener("click", () => {
+        const done = (text: string) => { copy.textContent = text; setTimeout(() => { copy.textContent = "Copy"; }, 1600); };
+        navigator.clipboard.writeText(`\`\`\`diff\n${block.diff}\n\`\`\``).then(() => done("Copied"), () => done("Couldn't copy"));
+      });
+      wrap.append(code, copy);
+      card.append(wrap);
+    }
     const hidden = rows.querySelectorAll("[hidden]").length;
     if (hidden) {
       const more = Object.assign(document.createElement("button"), { type: "button", className: "design-more", textContent: `Show ${hidden} more` });
