@@ -3383,7 +3383,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     for (const pin of pins.querySelectorAll<HTMLElement>(".pin[data-thread], .menu-action[data-thread]")) {
       const on = picked.has(pin.dataset.thread!);
       pin.classList.toggle("picked", on);
-      pin.setAttribute("aria-pressed", String(on));
+      pin.setAttribute(pin.classList.contains("pin") ? "aria-pressed" : "aria-checked", String(on));
     }
     if (!picked.size) pickTouch = false;
     const count = `${picked.size} selected`;
@@ -3762,6 +3762,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       },
       picked: (thread: Thread) => picked.has(thread.id),
       pick: (thread: Thread) => pick(thread.id),
+      picking: () => pickTouch,
       menu: actionMenu,
     };
     // Pins on distinct targets whose 24px hit areas overlap at the current scale merge.

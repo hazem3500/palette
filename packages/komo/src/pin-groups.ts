@@ -15,11 +15,13 @@ export type GroupContext = {
   root: ShadowRoot;
   bounds: Box;
   pin(thread: Thread): HTMLElement;
-  menu(label: string, actions: { label: string; icon: "comment"; onSelect(): void; toggle: { pressed(): boolean; run(): void } }[]): HTMLDetailsElement;
+  menu(label: string, actions: { label: string; icon: "comment"; onSelect(): void; toggle: { pressed(): boolean; run(): void; active(): boolean } }[]): HTMLDetailsElement;
   summary(thread: Thread): string;
   open(thread: Thread): void;
   picked(thread: Thread): boolean;
   pick(thread: Thread): void;
+  /** A touch selection is under way, so a plain tap adds to it. */
+  picking(): boolean;
 };
 
 // Matches the fanned state in styles.ts.
@@ -82,7 +84,7 @@ export function bubble(units: PinUnit[], threads: Thread[], context: GroupContex
       label: `${thread.comments[0]?.author.name}: ${context.summary(thread)}`,
       icon: "comment",
       onSelect: () => context.open(thread),
-      toggle: { pressed: () => context.picked(thread), run: () => context.pick(thread) },
+      toggle: { pressed: () => context.picked(thread), run: () => context.pick(thread), active: context.picking },
     })),
   );
   node.className += " pin-cluster";

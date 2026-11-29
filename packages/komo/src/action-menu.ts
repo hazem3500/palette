@@ -5,8 +5,8 @@ type MenuAction = {
   icon: keyof typeof icons;
   onSelect: () => void;
   destructive?: boolean;
-  /** Modified clicks (Shift/Cmd/Ctrl, incl. Shift+Enter) toggle this row instead of selecting it; the menu stays open. */
-  toggle?: { pressed(): boolean; run(): void };
+  /** Modified clicks (Shift/Cmd/Ctrl, incl. Shift+Enter), or any click while `active()`, toggle this row instead of selecting it; the menu stays open. */
+  toggle?: { pressed(): boolean; run(): void; active(): boolean };
 };
 
 export function actionMenu(label: string, actions: MenuAction[]) {
@@ -25,7 +25,7 @@ export function actionMenu(label: string, actions: MenuAction[]) {
     const item = button(
       action.label,
       (event) => {
-        if (action.toggle && (event.shiftKey || event.metaKey || event.ctrlKey)) {
+        if (action.toggle && (event.shiftKey || event.metaKey || event.ctrlKey || action.toggle.active())) {
           action.toggle.run();
           return;
         }
@@ -37,8 +37,8 @@ export function actionMenu(label: string, actions: MenuAction[]) {
       action.icon,
     );
     item.append(el("span", "", action.label));
-    item.setAttribute("role", "menuitem");
-    if (action.toggle) item.setAttribute("aria-pressed", String(action.toggle.pressed()));
+    item.setAttribute("role", action.toggle ? "menuitemcheckbox" : "menuitem");
+    if (action.toggle) item.setAttribute("aria-checked", String(action.toggle.pressed()));
     item.tabIndex = -1;
     menu.append(item);
     return item;

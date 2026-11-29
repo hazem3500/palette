@@ -179,21 +179,41 @@ describe.skipIf(!chrome)("pin multi-select", () => {
     if (!(await rows.first().isVisible())) await page.locator(".pin-cluster summary").click();
     await rows.nth(0).click({ modifiers: ["Shift"] });
     expect(await bar.textContent()).toContain("2 selected");
-    expect(await rows.nth(0).getAttribute("aria-pressed")).toBe("true");
-    expect(await rows.nth(1).getAttribute("aria-pressed")).toBe("false");
+    expect(await rows.nth(0).getAttribute("aria-checked")).toBe("true");
+    expect(await rows.nth(1).getAttribute("aria-checked")).toBe("false");
     // The menu stays open so more rows can be added, with the keyboard too.
     await rows.nth(1).focus();
     await page.keyboard.press("Shift+Enter");
     expect(await bar.textContent()).toContain("3 selected");
-    expect(await rows.nth(1).getAttribute("aria-pressed")).toBe("true");
+    expect(await rows.nth(1).getAttribute("aria-checked")).toBe("true");
     await rows.nth(0).click({ modifiers: ["Control"] });
     expect(await bar.textContent()).toContain("2 selected");
-    expect(await rows.nth(0).getAttribute("aria-pressed")).toBe("false");
+    expect(await rows.nth(0).getAttribute("aria-checked")).toBe("false");
     expect(await page.locator("textarea").count()).toBe(0);
     // A plain click opens the thread and drops the selection.
     await rows.nth(0).click();
     await page.locator("textarea").waitFor();
     expect(await bar.isHidden()).toBe(true);
+    await context.close();
+  });
+
+  it("adds a nearby-comments row with a plain tap once a touch selection is under way", async () => {
+    const { context, page, bar, pin } = await load({ hasTouch: true });
+    const box = (await pin("t1").boundingBox())!;
+    const press = (type: string) => pin("t1").evaluate((node, [type, x, y]) =>
+      node.dispatchEvent(new PointerEvent(type as string, { pointerType: "touch", pointerId: 9, isPrimary: true, bubbles: true, composed: true, clientX: x as number, clientY: y as number })), [type, box.x + box.width / 2, box.y + box.height / 2]);
+    await press("pointerdown");
+    await page.waitForTimeout(600);
+    await press("pointerup");
+    expect(await bar.textContent()).toContain("1 selected");
+    const rows = page.locator(".pin-cluster .menu-action");
+    await page.locator(".pin-cluster summary").click();
+    await rows.first().waitFor();
+    expect(await rows.first().getAttribute("role")).toBe("menuitemcheckbox");
+    await rows.first().click();
+    expect(await bar.textContent()).toContain("2 selected");
+    expect(await rows.first().getAttribute("aria-checked")).toBe("true");
+    expect(await page.locator("textarea").count()).toBe(0);
     await context.close();
   });
 });
