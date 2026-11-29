@@ -736,7 +736,7 @@ ${morphingMenuStyles}
     max-height: 65vh;
   }
   /* The thread is a sheet that runs under the toolbar to the screen's edge. */
-  :host(:not(.mobile-composing)) .dialog:not(.account-dialog) { border-radius: 20px 20px 0 0; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  :host(:not(.mobile-composing)) .dialog:not(.account-dialog) { left: 0 !important; width: 100vw; max-width: none; border-radius: 20px 20px 0 0; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   :host(:not(.mobile-composing)) .dialog:not(.account-dialog)::after { content: ""; position: absolute; top: 6px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: #ffffff38; }
   .dialog .messages {
     max-height: 35vh;

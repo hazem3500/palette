@@ -5990,18 +5990,28 @@ export function initComments(options: CommentsOptions): CommentsController {
       // A phone sheet follows the finger down and closes past 80px or a quick flick.
       dragHandle.addEventListener("pointerdown", (down) => {
         if (!compactSidebar) return;
-        let dy = 0;
+        dragHandle.setPointerCapture(down.pointerId);
+        let dy = 0,
+          speed = 0,
+          last = down;
         const move = (event: PointerEvent) => {
+          speed = (event.clientY - last.clientY) / (event.timeStamp - last.timeStamp || 1);
+          last = event;
           dy = Math.max(0, event.clientY - down.clientY);
           dialog.style.transform = `translateY(${dy}px)`;
         };
-        addEventListener("pointermove", move);
-        addEventListener("pointerup", (event) => {
-          removeEventListener("pointermove", move);
-          if (dy > 80 || dy / (event.timeStamp - down.timeStamp) > 0.5) return dismiss();
-          dialog.style.transform = "";
-          dialog.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
-        }, { once: true });
+        const end = (event: PointerEvent) => {
+          dragHandle.removeEventListener("pointermove", move);
+          dragHandle.removeEventListener("pointerup", end);
+          dragHandle.removeEventListener("pointercancel", end);
+          const close = event.type == "pointerup" && (dy > 80 || speed > 0.5);
+          dialog.style.transform = close ? "translateY(100%)" : "";
+          const settle = reducedMotion() ? 0 : dialog.animate([{ transform: `translateY(${dy}px)` }, {}], { duration: 200, easing: "cubic-bezier(.32,.72,0,1)" });
+          if (close) settle ? (settle.onfinish = dismiss) : dismiss();
+        };
+        dragHandle.addEventListener("pointermove", move);
+        dragHandle.addEventListener("pointerup", end);
+        dragHandle.addEventListener("pointercancel", end);
       });
     }
     positionDialog();
@@ -6043,10 +6053,10 @@ export function initComments(options: CommentsOptions): CommentsController {
         // Grows from its pin's corner; on a phone the sheet rises once the page has scrolled.
         dialog.animate(
           [
-            { opacity: 0, transform: compactSidebar ? "translateY(24px)" : "scale(.96)" },
+            compactSidebar ? { transform: "translateY(100%)" } : { opacity: 0, transform: "scale(.96)" },
             { opacity: 1, transform: "none" },
           ],
-          { duration: compactSidebar ? 240 : 180, delay: compactSidebar ? 120 : 0, fill: "backwards", easing: "cubic-bezier(.22,1,.36,1)" },
+          { duration: compactSidebar ? 260 : 180, delay: compactSidebar ? 120 : 0, fill: "backwards", easing: "cubic-bezier(.22,1,.36,1)" },
         );
       }
       for (const item of dialog.querySelectorAll<HTMLElement>(
