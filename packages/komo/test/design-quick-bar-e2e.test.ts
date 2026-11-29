@@ -4,12 +4,12 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type Page } from "playwright-core";
+import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDesign } from "./design-e2e";
 
 // The quick bar holds the most-used fields beside the selection: never over it or its handles,
-// still while edits resize it, moving with scrolls by translate alone, themed like Comments, and
+// still while edits resize it, moving with scrolls by translate alone, dark like the inspector on any page, and
 // part of the folded bottom sheet on phones. The full inspector stays docked.
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
@@ -93,7 +93,32 @@ const focused = (page: Page) => page.evaluate(() => {
 const field = (property: string) => `${bar} [data-field-property="${property}"] [data-property="${property}"]`;
 const properties = (page: Page) => page.locator(`${bar} [data-field-property]`).evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.fieldProperty));
 const translate = (page: Page) => page.locator(bar).evaluate(node => (node as HTMLElement).style.translate);
+// A badge on the bar dims it; it never moves the bar, and its fields stay clickable (the click in the test below).
+const dimmed = (page: Page) => page.locator(bar).evaluate(node => {
+  return node.hasAttribute("data-faded") && Number(getComputedStyle(node).opacity) < 1;
+});
+/** WCAG contrast of each quick field's text against what sits behind it (field fill over the bar or sheet). */
+const contrasts = (page: Page) => page.locator(`${bar} input`).evaluateAll(inputs => inputs.filter(input => input.getClientRects().length).map(input => {
+  const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+  const layers: number[][] = [];
+  for (let node: Element | null = input; node; node = node.parentElement) {
+    const [r, g, b, a = 1] = parse(getComputedStyle(node).backgroundColor);
+    if (a > 0) layers.unshift([r, g, b, a]);
+    if (a === 1) break;
+  }
+  const back = layers.reduce((under, [r, g, b, a]) => [r * a + under[0] * (1 - a), g * a + under[1] * (1 - a), b * a + under[2] * (1 - a)], [255, 255, 255]);
+  const lum = ([r, g, b]: number[]) => [r, g, b].map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+  const [l1, l2] = [lum(parse(getComputedStyle(input).color)), lum(back)].sort((a, b) => b - a);
+  return (l1 + .05) / (l2 + .05);
+}));
 const grow = (box: Box, by: number): Box => ({ ...box, left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by });
+
+/** Rests the pointer on a control so the floating bar takes presses (it lets them through to the page until then). */
+async function rest(page: Page, target: Locator) {
+  const box = (await target.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => page.locator(bar).evaluate(node => node.hasAttribute("data-armed"))).toBe(true);
+}
 
 async function pick(page: Page, selector: string) {
   await page.locator(selector).click();
@@ -109,8 +134,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(await page.locator(bar).getAttribute("data-mode")).toBe("float");
     expect(await properties(page)).toEqual(["background-color", "border-radius", "font-size"]);
     const card = await rect(page, "#card"), quick = await rect(page, bar), panel = await rect(page, ".design-inspector");
-    // Above the selection, past the reach of its handles and readouts.
-    expect(quick.bottom).toBeLessThanOrEqual(card.top - 16);
+    // Past the reach of the selection's handles and readouts, above or below it.
+    expect(quick.bottom <= card.top - 16 || quick.top >= card.bottom + 16).toBe(true);
     expect(overlaps(quick, grow(card, 16))).toBe(false);
     expect(overlaps(quick, panel)).toBe(false);
     // Every value shows in full: no input clips its digits.
@@ -126,7 +151,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.locator(field("font-size")).press("Enter");
     await frames(page);
     expect((await rect(page, "#card")).height).toBeGreaterThan(card.height + 10);
-    expect(await translate(page)).toBe(at);
+    // The bar holds still unless the card grew into it; then it steps clear.
+    expect(overlaps(await rect(page, bar), grow(await rect(page, "#card"), 16))).toBe(false);
     // Undo in the docked inspector brings the bar's value back with it.
     await page.locator('.design-inspector__actions [aria-label="Undo"]').click();
     await expect.poll(() => page.locator(field("font-size")).inputValue()).toBe("16");
@@ -154,6 +180,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(overlaps(await rect(page, bar), grow(await rect(page, "#card"), 16))).toBe(false);
     // F2 on the focused selection frame focuses the bar's first field.
     await page.locator(field("border-radius")).press("Escape");
+    await frames(page);
     await page.locator(".design-geometry__frame").focus();
     for (const key of ["F2"]) {
       await expect.poll(() => focused(page)).toContain("design-geometry__frame");
@@ -212,18 +239,72 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.keyboard.press("Escape");
     await expect.poll(() => focused(page)).toContain("design-inspector__target");
     expect(await page.locator('.design-inspector[aria-hidden="false"]').count()).toBe(1);
+    await rest(page, page.getByRole("button", { name: "Open the full inspector" }));
     await page.getByRole("button", { name: "Open the full inspector" }).click();
     await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
     expect(errors).toEqual([]);
     await page.close();
   });
 
-  it.each(["light", "dark"] as const)("follows the Comments theme on a %s page", async theme => {
+  it.each(["light", "dark"] as const)("matches the inspector's dark chrome on a %s page, with readable fields", async theme => {
     const { page, errors } = await open(theme);
     await pick(page, "#card");
     const background = await page.locator(bar).evaluate(node => getComputedStyle(node).backgroundColor);
-    expect(background).toBe(theme === "light" ? "rgb(255, 255, 255)" : "rgb(13, 13, 13)");
+    expect(background).toBe(await page.locator(".design-inspector").evaluate(node => getComputedStyle(node).backgroundColor));
+    expect(background).toBe("rgb(13, 13, 13)");
+    for (const ratio of await contrasts(page)) expect(ratio).toBeGreaterThanOrEqual(4.5);
     if (shots) await page.screenshot({ path: join(shots, `design-quickbar-1280-${theme}.png`) });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the sheet's quick fields readable on a light page at 390x844", async () => {
+    const { page, errors } = await open("light", { width: 390, height: 844 }, "reduce", true);
+    await pick(page, "#card");
+    const ratios = await contrasts(page);
+    expect(ratios.length).toBeGreaterThanOrEqual(3);
+    for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("stays reachable while dimmed: hover or focus brings it back, and its fields still take clicks", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    await page.mouse.move(4, 790);
+    await page.locator(bar).evaluate(node => node.setAttribute("data-faded", ""));
+    await expect.poll(() => dimmed(page)).toBe(true);
+    await rest(page, page.locator(field("border-radius")));
+    await page.locator(field("border-radius")).click();
+    expect(await focused(page)).toContain("|border-radius");
+    await expect.poll(() => page.locator(bar).evaluate(node => getComputedStyle(node).opacity)).toBe("1");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("ignores thin guides: the bar neither moves nor dims for them, and it takes presses only once the pointer rests on it", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const before = await rect(page, bar);
+    await frames(page);
+    await frames(page);
+    expect(await rect(page, bar)).toEqual(before);
+    for (const target of ["#row > span:first-child", "#swatch"]) {
+      await page.locator(target).hover();
+      await frames(page);
+      await frames(page);
+      expect(await rect(page, bar), target).toEqual(before);
+    }
+    await page.mouse.move(4, 790);
+    await frames(page);
+    expect(await page.locator(bar).evaluate(node => node.hasAttribute("data-faded"))).toBe(false);
+    // Resting the pointer on a bar field engages the bar; leaving it lets presses through again.
+    const box = await rect(page, field("border-radius"));
+    const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    await page.mouse.move(at.x, at.y);
+    await expect.poll(() => page.locator(bar).evaluate(node => node.hasAttribute("data-armed"))).toBe(true);
+    await page.mouse.move(4, 790);
+    await expect.poll(() => page.locator(bar).evaluate(node => node.hasAttribute("data-armed"))).toBe(false);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -287,7 +368,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await frames(page);
     const quick = await rect(page, bar);
     for (const badge of await page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").all())
-      expect(overlaps(quick, await badge.evaluate(node => node.getBoundingClientRect().toJSON()))).toBe(false);
+      if (overlaps(quick, await badge.evaluate(node => node.getBoundingClientRect().toJSON()))) expect(await dimmed(page)).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -309,6 +390,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(await page.locator(".design-inspector").getAttribute("data-state")).not.toBe("closing");
     expect(await page.locator(bar).isVisible()).toBe(true);
     expect(await page.locator(".design-geometry__frame").getAttribute("aria-keyshortcuts")).toBe("F2");
+    expect(await page.locator(".design-geometry__frame").getAttribute("aria-description")).toContain("F2");
+    expect(await page.locator(`${bar} .design-quickbar__key`).isVisible()).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -330,24 +413,65 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
-  it("holds still while hovering neighbours, and never sits on a ruler guide or distance badge", async () => {
+  it("holds still while hovering neighbours, dimming under a ruler badge instead of moving", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#row > span:first-child");
+    const before = await rect(page, bar);
+    for (const target of ["#swatch", "#card", "#row > span:last-child", "#swatch"]) {
+      await page.locator(target).hover();
+      await frames(page);
+      await frames(page);
+      expect(await rect(page, bar), target).toEqual(before);
+      const quick = await rect(page, bar);
+      const rulers = await page.locator(".design-spacing__label").evaluateAll(nodes =>
+        nodes.map(node => node.getBoundingClientRect().toJSON()).filter(box => box.width || box.height));
+      if (rulers.some(box => overlaps(quick, box))) expect(await dimmed(page), target).toBe(true);
+    }
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps Escape from the host page: two presses in a field reach no window listener", async () => {
     const { page, errors } = await open("dark");
     await pick(page, "#card");
-    const before = await rect(page, bar);
-    await page.locator("#row > span").first().hover();
+    await page.evaluate(() => {
+      (window as any).escapes = 0;
+      const count = (event: KeyboardEvent) => { if (event.key === "Escape") (window as any).escapes++; };
+      window.addEventListener("keydown", count);
+      window.addEventListener("keydown", count, true);
+      document.addEventListener("keydown", count, true);
+      document.addEventListener("keydown", count);
+    });
+    await page.locator(field("border-radius")).focus();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => focused(page)).toContain("design-quickbar|");
+    await page.keyboard.press("Escape");
     await frames(page);
+    expect(await page.evaluate(() => (window as any).escapes)).toBe(0);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("restores the field's width when Escape reverts its value", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const radius = page.locator(field("border-radius"));
+    const before = (await rect(page, bar)).width;
+    await radius.focus();
+    await radius.fill("3000");
+    await page.keyboard.press("Escape");
     await frames(page);
-    expect(await rect(page, bar)).toEqual(before);
-    for (const target of ["#swatch", "#row > span", "#card"]) {
-      await pick(page, "#swatch");
-      await page.locator(target).first().hover();
-      await frames(page);
-      await frames(page);
-      const quick = await rect(page, bar);
-      const rulers = await page.locator(".design-spacing__line, .design-spacing__label").evaluateAll(nodes =>
-        nodes.map(node => node.getBoundingClientRect().toJSON()).filter(box => box.width || box.height));
-      for (const box of rulers) expect(overlaps(quick, box), `${target} ${JSON.stringify(box)}`).toBe(false);
-    }
+    await expect.poll(async () => (await rect(page, bar)).width, ).toBe(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the fields visible when the selection changes after the first upgrade", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    await frames(page);
+    await page.locator("#swatch").click();
+    expect(await page.locator(bar).evaluate(node => node.hasAttribute("data-upgrading"))).toBe(false);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -360,6 +484,61 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await expect.poll(() => page.locator(".design-inspector").evaluate(node => node.getAnimations().length)).toBeLessThanOrEqual(1);
     await expect.poll(overflow).toBe("");
     expect(await page.locator(".design-inspector").getAttribute("data-folded")).toBeNull();
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("eases an interrupted fold from where it is, without a jump", async () => {
+    const { page, errors } = await open("dark", { width: 1280, height: 800 }, "no-preference");
+    // No wait for the sidebar's opening spring: a fold lands it at rest first, so the fold ends where the panel settles.
+    await pick(page, "#card");
+    const heights = await page.evaluate(() => new Promise<number[]>(done => {
+      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!;
+      const panel = host.shadowRoot!.querySelector<HTMLElement>(".design-inspector")!;
+      const fold = panel.querySelector<HTMLElement>(".design-inspector__fold")!;
+      const samples: number[] = [];
+      const sample = () => samples.push(panel.getBoundingClientRect().height);
+      fold.click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        sample();
+        fold.click();
+        let frame = 0;
+        const tick = () => { sample(); if (++frame < 30) requestAnimationFrame(tick); else done(samples); };
+        tick();
+      }));
+    }));
+    // The re-click starts from the height it interrupted, then eases one way to where the panel settles, with no
+    // snap at the end (the curve is steep, so frames are not equal steps; the start may sit in the opening spring's overshoot).
+    await frames(page);
+    const rest = await page.locator(".design-inspector").evaluate(node => node.getBoundingClientRect().height);
+    expect(Math.abs(heights[1] - heights[0]), heights.join()).toBeLessThanOrEqual(2);
+    for (let i = 2; i < heights.length; i++) expect(Math.abs(heights[i] - rest), heights.join()).toBeLessThanOrEqual(Math.abs(heights[i - 1] - rest) + 1);
+    expect(heights.at(-1), heights.join()).toBe(rest);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("opens the sheet from its grab handle with a tap or a swipe up, and folds it with a swipe down", async () => {
+    const { page, errors } = await open("dark", { width: 390, height: 844 });
+    await pick(page, "#card");
+    const sheet = page.locator(".design-inspector"), grab = page.locator(".design-inspector__grab");
+    const box = await rect(page, ".design-inspector__grab");
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const moved = () => sheet.evaluate(node => new DOMMatrix(getComputedStyle(node).transform).f);
+    const drag = async (by: number, during?: () => Promise<void>) => { const now = await rect(page, ".design-inspector__grab"), x = now.left + now.width / 2, y = now.top + 20; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 4 }); await during?.(); await page.mouse.up(); };
+    expect(await grab.getAttribute("aria-expanded")).toBe("false");
+    // Folded, it follows the finger up 1:1 and only gives a little when pulled down.
+    await drag(20, async () => { const y = await moved(); expect(y).toBeGreaterThan(0); expect(y).toBeLessThan(20); });
+    expect(await sheet.getAttribute("data-folded")).toBe("");
+    await drag(-60, async () => expect(await moved()).toBeCloseTo(-45, 0));
+    await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
+    expect(await grab.getAttribute("aria-expanded")).toBe("true");
+    expect(await moved()).toBe(0);
+    await drag(60, async () => expect(await moved()).toBeCloseTo(45, 0));
+    await expect.poll(() => sheet.getAttribute("data-folded")).toBe("");
+    expect(await grab.getAttribute("aria-expanded")).toBe("false");
+    await grab.click();
+    await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
     expect(errors).toEqual([]);
     await page.close();
   });

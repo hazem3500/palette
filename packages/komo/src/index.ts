@@ -1166,6 +1166,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   let edgeMotions: ReturnType<typeof animate>[] = [];
   let edgeMorphGeneration = 0;
   let edgeMorphing = false;
+  let edgeSettle: (() => void) | undefined;
   let drawerHome: {
     left: number;
     top: number;
@@ -2550,6 +2551,19 @@ export function initComments(options: CommentsOptions): CommentsController {
     clearEdgeRows();
     releaseEdgeBox();
   }
+  /** Lands the open morph at rest now, e.g. before the docked inspector measures a fold. */
+  function settleEdgeMorph() {
+    if (!edgeMorphing || !expanded || !edgeSettle) return;
+    for (const motion of edgeMotions) motion.stop();
+    edgeMotions = [];
+    edgeSettle();
+    const generation = ++edgeMorphGeneration;
+    clearEdgeRows();
+    // A stopped Motion value still renders its last frame once; release the box after it.
+    requestAnimationFrame(() => {
+      if (generation === edgeMorphGeneration && !edgeMorphing && expanded) releaseEdgeBox();
+    });
+  }
   function morphEdgeSidebar(
     opening: boolean,
     interrupted: boolean,
@@ -2592,6 +2606,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       releaseEdgeBox();
       if (opening) sidebar.dataset.tipsReady = "";
     };
+    edgeSettle = opening ? finish : undefined;
     const reduced =
       restoring || reducedMotion();
     if (opening) {
@@ -6527,6 +6542,7 @@ export function initComments(options: CommentsOptions): CommentsController {
             design: options.design,
             sourceHref: sourceLink,
             page,
+            settle: settleEdgeMorph,
             bounds: element => framed && inFramePage(element) ? frameRect() : undefined,
             flip() {
               if (!edgeSidebar || !expanded || designDragged || edgeMorphing) return;
