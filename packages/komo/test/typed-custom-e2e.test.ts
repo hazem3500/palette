@@ -61,6 +61,8 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     const open = async (property: string) => {
       opened = property;
       const trigger = page.locator(`[data-field-property="${property}"] select[data-picker]`);
+      // Keeping an edit adds the action bar, which shortens the sheet; centred, the trigger stays reachable without scrolling the sheet (a scroll closes the popup).
+      await trigger.evaluate(node => node.scrollIntoView({ block: "center" }));
       await trigger.click();
       await page.locator(".palette-tokens").waitFor(); if (await page.locator(".palette-tokens__more").isVisible()) await page.locator(".palette-tokens__more").click();
       await page.locator(".palette-custom").waitFor();
