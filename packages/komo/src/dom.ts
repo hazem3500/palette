@@ -106,11 +106,15 @@ export const initials = (name: string) =>
     .join("")
     .toUpperCase();
 export function age(time: number) {
+  // A missing or epoch-like timestamp (before 2000) has no meaningful age.
+  if (!(time > 946_684_800_000)) return "";
   const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
   if (!minutes) return "Just now";
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
-  return `${Math.floor(minutes / 1440)}d`;
+  if (minutes < 10080) return `${Math.floor(minutes / 1440)}d`;
+  const date = new Date(time);
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(date.getFullYear() !== new Date().getFullYear() && { year: "numeric" }) });
 }
 
 type AvatarResolver = CommentsOptions["avatar"];
