@@ -491,6 +491,9 @@ describe.skipIf(!chrome)("Design quick bar", () => {
   it("eases an interrupted fold from where it is, without a jump", async () => {
     const { page, errors } = await open("dark", { width: 1280, height: 800 }, "no-preference");
     await pick(page, "#card");
+    // The sidebar's own opening morph overshoots its height; sample the fold, not that.
+    await page.locator(".edge-sidebar:not([data-morphing])").waitFor();
+    await frames(page);
     const heights = await page.evaluate(() => new Promise<number[]>(done => {
       const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!;
       const panel = host.shadowRoot!.querySelector<HTMLElement>(".design-inspector")!;
