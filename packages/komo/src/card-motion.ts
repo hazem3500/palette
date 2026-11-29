@@ -113,10 +113,8 @@ export function cardMotion(onFrame: () => void) {
         baseX = left;
         baseY = top;
       }
-      if (fresh || !held || node !== element) {
-        element.style.left = `${baseX}px`;
-        element.style.top = `${baseY}px`;
-      }
+      element.style.left = `${baseX}px`;
+      element.style.top = `${baseY}px`;
       node = element;
       targetX = left;
       targetY = top;
@@ -135,7 +133,7 @@ export function cardMotion(onFrame: () => void) {
     },
     hold(on: boolean) {
       held = on;
-      if (on || !node || (baseX === targetX && baseY === targetY)) return;
+      if (on || !node) return;
       baseX = targetX;
       baseY = targetY;
       node.style.left = `${baseX}px`;

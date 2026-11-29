@@ -3329,22 +3329,15 @@ export function initComments(options: CommentsOptions): CommentsController {
   // Drawn pins and areas with the anchor and point they were drawn at, so a scroll can
   // slide them with their targets each frame instead of rebuilding them.
   // They move by a composited offset: moving left/top would count as layout shift on the host.
-  let pinTracks: { node: HTMLElement; anchor: Anchor; x: number; y: number }[] = [];
-  const track = (node: HTMLElement, anchor: Anchor, at: { x: number; y: number }) =>
-    pinTracks.push({ node, anchor, x: at.x, y: at.y });
+  let pinTracks: [HTMLElement, Anchor, { x: number; y: number }][] = [];
+  const track = (node: HTMLElement, anchor: Anchor, at: { x: number; y: number }) => pinTracks.push([node, anchor, at]);
   function followPins() {
-    if (!pinTracks.length) return;
     const pass = anchorPass();
-    const moves = pinTracks.map(({ anchor, x, y }) => {
-      const rect = pass.locate(anchor);
-      return rect.attached ? [rect.x - x, rect.y - y] : null;
-    });
-    pinTracks.forEach(({ node }, index) => {
-      const move = moves[index];
-      node.style.visibility = move ? "" : "hidden";
-      if (!move) return;
-      node.style.setProperty("--follow-x", `${move[0]}px`);
-      node.style.setProperty("--follow-y", `${move[1]}px`);
+    // Read every position before writing any, so the writes don't force a layout per pin.
+    pinTracks.map(([, anchor]) => pass.locate(anchor)).forEach((rect, index) => {
+      const [{ style }, , at] = pinTracks[index];
+      style.visibility = rect.attached ? "" : "hidden";
+      style.translate = `${rect.x - at.x}px ${rect.y - at.y}px`;
     });
   }
   // Stacks and collision bubbles load the first time a page has one to draw; until then
@@ -4423,7 +4416,6 @@ export function initComments(options: CommentsOptions): CommentsController {
       const empty = el("div", "empty");
       if (loading) empty.setAttribute("role", "status");
       empty.append(
-        icon("comment"),
         el(
           "strong",
           "",
@@ -6884,15 +6876,13 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (!movingThread) {
         pinsScrolling = true;
         cardFollow.hold(true);
-        pins.dataset.scrolling = "true";
         clearTimeout(pinScrollTimer);
         pinScrollTimer = window.setTimeout(() => {
           if (destroyed) return;
           pinSnapshot = "";
           pinsScrolling = false;
           cardFollow.hold(false);
-          renderPins(true);
-          delete pins.dataset.scrolling;
+          renderPins();
         }, 140);
       }
       geometry();
