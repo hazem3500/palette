@@ -204,9 +204,9 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("pin stacks in %
     const menu = page.getByRole("menu", { name: "2 comments nearby" });
     await menu.waitFor();
     expect(await summary.getAttribute("aria-expanded")).toBe("true");
-    const items = menu.getByRole("menuitem");
+    const items = menu.getByRole("menuitemcheckbox");
     expect(await items.allTextContents()).toEqual(["CDCasey Demo: Synthetic note 9", "AEAvery Example: Synthetic note 10"]);
-    expect(await focused(page, `${chips} [role=menuitem]`)).toBe(true);
+    expect(await focused(page, `${chips} [role=menuitemcheckbox]`)).toBe(true);
     await page.keyboard.press("ArrowDown");
     expect(await items.nth(1).evaluate(node => node === (node.getRootNode() as ShadowRoot).activeElement)).toBe(true);
     await page.keyboard.press("Escape");
