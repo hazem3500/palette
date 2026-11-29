@@ -770,7 +770,7 @@ ${morphingMenuStyles}
   width: 15px;
   height: 15px;
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-width: 1000px) and (max-height: 500px) {
   :host(.mobile-composing) .toolbar, :host(.mobile-sheet) .toolbar { opacity:0; pointer-events:none; visibility:hidden; transition: opacity 150ms ease, visibility 0s 150ms; }
   :host .dialog:not(.account-dialog) { width: 100vw; }
   .dialog {

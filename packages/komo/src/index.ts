@@ -2840,8 +2840,12 @@ export function initComments(options: CommentsOptions): CommentsController {
       return;
     }
     // Closing a thread from inside it hands focus back to its pin; the redraw keeps it there.
-    if (selected && dialogs.contains(shadow.activeElement))
-      pins.querySelector<HTMLElement>(`[data-thread="${CSS.escape(selected)}"]`)?.focus({ preventScroll: true });
+    const closing = selected;
+    const refocus =
+      !!closing &&
+      (dialogs.contains(shadow.activeElement) ||
+        !!shadow.activeElement?.closest(".toolbar, .pins"));
+    if (closing && dialogs.contains(shadow.activeElement)) focusAfterThread();
     selected = null;
     draft = null;
     account = false;
@@ -2849,6 +2853,13 @@ export function initComments(options: CommentsOptions): CommentsController {
     error = "";
     mode = false;
     render();
+    // The redraw can replace the control that held focus; land on the pin, else the toolbar.
+    if (refocus && !shadow.activeElement) focusAfterThread(closing);
+  }
+  // The pin may be culled offscreen; the toolbar is then the nearest place to land.
+  function focusAfterThread(id = selected, offscreen = false) {
+    const pin = id && !offscreen ? pins.querySelector<HTMLElement>(`[data-thread="${CSS.escape(id)}"]`) : null;
+    (pin ?? toolbar.querySelector<HTMLElement>("button, [tabindex]"))?.focus({ preventScroll: true });
   }
   function dismissToolbar() {
     // Hide feedback without discarding pending Design previews.
@@ -3326,15 +3337,18 @@ export function initComments(options: CommentsOptions): CommentsController {
   // Drawn pins and areas with the anchor and point they were drawn at, so a scroll can
   // slide them with their targets each frame instead of rebuilding them.
   // They move by a composited offset: moving left/top would count as layout shift on the host.
-  let pinTracks: [HTMLElement, Anchor, { x: number; y: number }][] = [];
-  const track = (node: HTMLElement, anchor: Anchor, at: { x: number; y: number }) => pinTracks.push([node, anchor, at]);
+  // A stack rests at a percentage offset; the scroll delta adds to it instead of replacing it.
+  let pinTracks: [HTMLElement, Anchor, { x: number; y: number }, string[]][] = [];
+  const track = (node: HTMLElement, anchor: Anchor, at: { x: number; y: number }) =>
+    pinTracks.push([node, anchor, at, node.style.translate.split(" ").filter(Boolean).map((part) => (part === "0" ? "0px" : part))]);
   function followPins() {
     const pass = anchorPass();
     // Read every position before writing any, so the writes don't force a layout per pin.
     pinTracks.map(([, anchor]) => pass.locate(anchor)).forEach((rect, index) => {
-      const [{ style }, , at] = pinTracks[index];
+      const [{ style }, , at, rest] = pinTracks[index];
       style.visibility = rect.attached ? "" : "hidden";
-      style.translate = `${rect.x - at.x}px ${rect.y - at.y}px`;
+      const dx = rect.x - at.x, dy = rect.y - at.y;
+      style.translate = rest.length === 2 ? `calc(${rest[0]} + ${dx}px) calc(${rest[1]} + ${dy}px)` : `${dx}px ${dy}px`;
     });
   }
   // Stacks and collision bubbles load the first time a page has one to draw; until then
@@ -3401,9 +3415,33 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (!list.length) return clearPicks();
       if (!canResolve()) return;
       if (!api.user && (!guests || !guestName.trim())) return toggleResolved(list[0]);
-      for (const thread of list) toggleResolved(thread);
-      notify(`${list.length} ${list.length > 1 ? "threads" : "thread"} resolved`);
       const last = lastPicked;
+      const count = (n: number) => `${n} ${n > 1 ? "threads" : "thread"}`;
+      // Announce only once every save has settled; one Undo reopens whatever was resolved.
+      void Promise.allSettled(list.map((thread) => setResolved(thread, true))).then((results) => {
+        if (destroyed) return;
+        const done = list.filter((_, index) => results[index].status === "fulfilled");
+        const failed = list.length - done.length;
+        if (results.some((r) => r.status === "rejected" && (r.reason as Error)?.name === "AbortError") && !done.length) return;
+        const undo = done.length
+          ? {
+              label: "Undo",
+              run: () => run(async () => {
+                const reopened = await Promise.allSettled(done.map((thread) => setResolved(thread, false)));
+                const stuck = reopened.filter((r) => r.status === "rejected").length;
+                if (stuck) throw new Error(`Couldn't reopen ${count(stuck)}. Try again.`);
+              }),
+            }
+          : undefined;
+        notify(
+          !failed
+            ? `${count(done.length)} resolved`
+            : done.length
+              ? `Couldn't resolve ${count(failed)}; ${done.length} resolved. The others are still open.`
+              : `Couldn't resolve ${count(failed)}. They're still open.`,
+          undo,
+        );
+      });
       clearPicks();
       refocusPick(last);
     }, "pick-btn"),
@@ -3947,6 +3985,26 @@ export function initComments(options: CommentsOptions): CommentsController {
     prompt.style.top = `${Math.max(12, Math.min(rect.bottom + 8, innerHeight - prompt.offsetHeight - 12))}px`;
     actions.querySelector<HTMLButtonElement>("button")?.focus();
   }
+  // Sidebar toggles leave the open card alone; the card's own toggle closes it.
+  function setResolved(thread: Thread, resolved: boolean) {
+    const wasSelected = selected === thread.id;
+    const previous = selected;
+    if (wasSelected) selected = resolved ? null : thread.id;
+    return saveOptimistic(
+      changeThread(thread.id, (current) => ({
+        ...current,
+        resolved,
+        resolvedBy: resolved ? api.user : null,
+      })),
+      async (id) => {
+        if (!api.user) await api.guest(guestName);
+        await api.request(`threads/${id(thread.id)}`, "PATCH", { resolved });
+      },
+      () => {
+        if (!selected) selected = previous;
+      },
+    );
+  }
   const canResolve = () => !pending && (guestResolve || !!api.user?.verified);
   function toggleResolved(
     thread: Thread,
@@ -3956,34 +4014,13 @@ export function initComments(options: CommentsOptions): CommentsController {
       openAccount();
       return;
     }
-    // Sidebar toggles leave the open card alone; the card's own toggle closes it.
-    const wasSelected = selected === thread.id;
-    const updateResolved = (resolved: boolean) => {
-      const previous = selected;
-      if (wasSelected) selected = resolved ? null : thread.id;
-      return saveOptimistic(
-        changeThread(thread.id, (current) => ({
-          ...current,
-          resolved,
-          resolvedBy: resolved ? api.user : null,
-        })),
-        async (id) => {
-          if (!api.user) await api.guest(guestName);
-          await api.request(`threads/${id(thread.id)}`, "PATCH", {
-            resolved,
-          });
-        },
-        () => {
-          if (!selected) selected = previous;
-        },
-      );
-    };
-    run(() => updateResolved(!thread.resolved));
+    const was = thread.resolved;
+    run(() => setResolved(thread, !was));
     notify(
-      thread.resolved ? "Comment reopened" : "Comment resolved",
+      was ? "Comment reopened" : "Comment resolved",
       {
         label: "Undo",
-        run: () => run(() => updateResolved(thread.resolved)),
+        run: () => run(() => setResolved(thread, was)),
       },
       noticeAnchor,
     );
@@ -6123,13 +6160,13 @@ export function initComments(options: CommentsOptions): CommentsController {
             { duration: 250, easing: "cubic-bezier(.22,1,.36,1)" },
           );
       } else if (changing || openingPreview) {
-        // Grows from its pin's corner; on a phone the sheet rises once the page has scrolled.
+        // Grows from its pin's corner; on a phone the sheet rises straight away.
         dialog.animate(
           [
             compactSidebar ? { transform: "translateY(100%)" } : { opacity: 0, transform: "scale(.96)" },
             { opacity: 1, transform: "none" },
           ],
-          { duration: compactSidebar ? 260 : 180, delay: compactSidebar ? 120 : 0, fill: "backwards", easing: "cubic-bezier(.22,1,.36,1)" },
+          { duration: compactSidebar ? 260 : 180, fill: "backwards", easing: "cubic-bezier(.22,1,.36,1)" },
         );
       }
       for (const item of dialog.querySelectorAll<HTMLElement>(
@@ -6322,7 +6359,11 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     const follow = draggedPin?.id === selected;
     // A card whose pin has scrolled away fades out until it's back, unless it holds a reply.
-    dialog.toggleAttribute("data-away", !compactSidebar && !!pin && (pin.y < 0 || pin.y > availableHeight) && !dialog.querySelector("textarea")?.value.trim());
+    // Inert too, so its controls leave the tab order while it is invisible.
+    const away = !compactSidebar && !!pin && (pin.y < 0 || pin.y > availableHeight) && !dialog.querySelector("textarea")?.value.trim();
+    if (away && !dialog.inert && dialog.contains(shadow.activeElement)) focusAfterThread(selected, true);
+    dialog.toggleAttribute("data-away", away);
+    dialog.inert = away;
     const updateOrigin = () => {
       dialog.style.transformOrigin =
         !pin || pin.x < dialog.offsetLeft + dialog.offsetWidth / 2
