@@ -59,6 +59,18 @@ describe("card following motion", () => {
     advance(100);
     expect(replacement.style.translate).toBe("");
   });
+  it("moves through translate only while held, then settles into left and top", () => {
+    const node = element();
+    const motion = cardMotion(() => {});
+    motion.place("thread", node, 100, 100, false);
+    motion.hold(true);
+    motion.place("thread", node, 100, 40, false);
+    expect(node.style.top).toBe("100px");
+    expect(node.style.translate).toBe("0px -60px");
+    motion.hold(false);
+    expect(node.style.top).toBe("40px");
+    expect(node.style.translate).toBe("");
+  });
   it("retargets mid-flight and cancels for reduced motion", () => {
     const node = element();
     const motion = cardMotion(() => {});

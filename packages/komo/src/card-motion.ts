@@ -25,10 +25,15 @@ export function cardMotion(onFrame: () => void) {
   let squeeze = 0,
     squeezeVelocity = 0;
   let horizontal = 1;
+  // Where left/top were last written. While held (the page is scrolling), moves go
+  // through translate only: changing left/top would count as layout shift on the host.
+  let baseX = 0,
+    baseY = 0;
+  let held = false;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const paint = () => {
     if (!node) return;
-    node.style.translate = `${x - targetX}px ${y - targetY}px`;
+    node.style.translate = `${x - baseX}px ${y - baseY}px`;
     node.style.scale = `${1 - squeeze * horizontal} ${1 - squeeze * (1 - horizontal)}`;
   };
   const stop = () => {
@@ -36,7 +41,9 @@ export function cardMotion(onFrame: () => void) {
     frame = 0;
     vx = vy = squeeze = squeezeVelocity = 0;
     if (node) {
-      node.style.translate = "";
+      const dx = targetX - baseX,
+        dy = targetY - baseY;
+      node.style.translate = dx || dy ? `${dx}px ${dy}px` : "";
       node.style.scale = "";
       node.style.willChange = "";
     }
@@ -95,17 +102,24 @@ export function cardMotion(onFrame: () => void) {
       top: number,
       follow: boolean
     ) {
-      if (key !== nextKey) {
+      const fresh = key !== nextKey;
+      if (fresh) {
         stop();
         key = nextKey;
         x = left;
         y = top;
       }
+      if (fresh || !held) {
+        baseX = left;
+        baseY = top;
+      }
+      if (fresh || !held || node !== element) {
+        element.style.left = `${baseX}px`;
+        element.style.top = `${baseY}px`;
+      }
       node = element;
       targetX = left;
       targetY = top;
-      element.style.left = `${left}px`;
-      element.style.top = `${top}px`;
       if (reduced.matches || (!follow && !frame)) {
         x = left;
         y = top;
@@ -118,6 +132,16 @@ export function cardMotion(onFrame: () => void) {
         lastTime = performance.now();
         frame = requestAnimationFrame(tick);
       }
+    },
+    hold(on: boolean) {
+      held = on;
+      if (on || !node || (baseX === targetX && baseY === targetY)) return;
+      baseX = targetX;
+      baseY = targetY;
+      node.style.left = `${baseX}px`;
+      node.style.top = `${baseY}px`;
+      if (frame) paint();
+      else node.style.translate = "";
     },
     stop,
   };

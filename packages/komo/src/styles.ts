@@ -1867,7 +1867,7 @@ textarea {
 }
 .pin.hot { z-index: 3; transform: translate(var(--pin-x), var(--pin-y, -28px)) scale(1.12); }
 .pins { transition:opacity 120ms ease; }
-.pins[data-scrolling="true"] { opacity:0; }
+.pins > :not(.pin-cluster) { translate: var(--follow-x, 0px) var(--follow-y, 0px); }
 .pins[data-scrolling="true"] .pin { pointer-events:none; }
 @media (prefers-reduced-motion: reduce) {
   .pin, .pins { transition: none; }
@@ -2422,7 +2422,7 @@ ${collapsed} .avatar img { display: none; }
 .pin-stack .pin.active { box-shadow: 0 0 0 2px var(--pin-ring), 0 0 0 4px #4388ff, 0 4px 14px #0003; }
 .pin-stack[data-more]::after, .pin-cluster > summary { display: var(--chip, grid); place-content: center; align-self: center; height: 16px; margin: 0 4px; padding: 0 5px; border-radius: 9px; background: var(--bubble, #252522); color: var(--bubble-ink, #fff); font: 650 10px system-ui, sans-serif; box-shadow: 0 0 0 2px var(--pin-ring), var(--pin-drop); }
 .pin-stack[data-more]::after { content: attr(data-more); }
-.pin-cluster { position: fixed; z-index: 2; translate: -50% -50%; pointer-events: auto; }
+.pin-cluster { position: fixed; z-index: 2; translate: calc(var(--follow-x, 0px) - 50%) calc(var(--follow-y, 0px) - 50%); pointer-events: auto; }
 .pin-cluster > summary { min-width: 26px; height: 26px; margin: 0; border-radius: 13px; font-size: 12px; }
 .pin-cluster:is(:hover, [open]) > summary { scale: 1.1; }
 .pin-cluster > summary:focus-visible { outline: 2px solid var(--accent, #bda6ef); outline-offset: 2px; }

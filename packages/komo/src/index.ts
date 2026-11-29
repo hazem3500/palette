@@ -3326,6 +3326,27 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   let pinsScrolling = false;
   let pinScrollTimer = 0;
+  // Drawn pins and areas with the anchor and point they were drawn at, so a scroll can
+  // slide them with their targets each frame instead of rebuilding them.
+  // They move by a composited offset: moving left/top would count as layout shift on the host.
+  let pinTracks: { node: HTMLElement; anchor: Anchor; x: number; y: number }[] = [];
+  const track = (node: HTMLElement, anchor: Anchor, at: { x: number; y: number }) =>
+    pinTracks.push({ node, anchor, x: at.x, y: at.y });
+  function followPins() {
+    if (!pinTracks.length) return;
+    const pass = anchorPass();
+    const moves = pinTracks.map(({ anchor, x, y }) => {
+      const rect = pass.locate(anchor);
+      return rect.attached ? [rect.x - x, rect.y - y] : null;
+    });
+    pinTracks.forEach(({ node }, index) => {
+      const move = moves[index];
+      node.style.visibility = move ? "" : "hidden";
+      if (!move) return;
+      node.style.setProperty("--follow-x", `${move[0]}px`);
+      node.style.setProperty("--follow-y", `${move[1]}px`);
+    });
+  }
   // Stacks and collision bubbles load the first time a page has one to draw; until then
   // their pins wait, so a crowded row never flashes uncollapsed.
   let grouping = options.pins?.cluster !== false;
@@ -3425,6 +3446,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       : undefined;
     const listed = pins.querySelector<HTMLElement>(".pin-cluster[open]")?.dataset.cluster;
     pins.replaceChildren();
+    pinTracks = [];
     // Rebuilt pins pick up the breath where the previous ones left it.
     if ("breathe" in pins.dataset)
       pins.style.setProperty("--pin-breathe-delay", `${(breatheStart - performance.now()) % 1800}ms`);
@@ -3458,6 +3480,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           opacity: thread.id === selected ? "1" : ".45",
         });
         pins.append(area);
+        track(area, thread.anchor, rect);
       }
       const stack = leader?.rect.attached ? group! : null;
       if (stack && grouped.has(stack)) continue;
@@ -3626,17 +3649,19 @@ export function initComments(options: CommentsOptions): CommentsController {
       const unit = units[members[0]];
       if (members.length > 1 || unit.threads.length > 1) {
         if (!pinGroups) loadGroups();
-        else
-          pins.append(
-            members.length > 1
-              ? pinGroups.bubble(members.map((index) => units[index]), members.flatMap((index) => units[index].threads).sort(byAge), context)
-              : pinGroups.stack(unit, context),
-          );
+        else {
+          const group = members.length > 1
+            ? pinGroups.bubble(members.map((index) => units[index]), members.flatMap((index) => units[index].threads).sort(byAge), context)
+            : pinGroups.stack(unit, context);
+          pins.append(group);
+          track(group, unit.threads[0].anchor, unit.rect);
+        }
       } else {
         const pin = context.pin(unit.threads[0]);
         pin.dataset.pointer = unit.right ? "right" : "left";
         Object.assign(pin.style, { left: `${unit.rect.x}px`, top: `${unit.rect.y}px` });
         pins.append(pin);
+        track(pin, unit.threads[0].anchor, unit.rect);
       }
     }
     // Keyboard focus survives a redraw; an open bubble list follows its bubble.
@@ -3658,6 +3683,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         height: `${Math.max(8, rect.height)}px`,
       });
       pins.append(area);
+      track(area, draft, rect);
     }
   }
   let copiedPrompt: "all" | "page" | null = null;
@@ -6833,7 +6859,8 @@ export function initComments(options: CommentsOptions): CommentsController {
       return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      renderPins();
+      if (pinsScrolling) followPins();
+      else renderPins();
       positionDialog();
       positionNotice();
       updateHover();
@@ -6856,15 +6883,17 @@ export function initComments(options: CommentsOptions): CommentsController {
       }
       if (!movingThread) {
         pinsScrolling = true;
+        cardFollow.hold(true);
         pins.dataset.scrolling = "true";
         clearTimeout(pinScrollTimer);
         pinScrollTimer = window.setTimeout(() => {
           if (destroyed) return;
           pinSnapshot = "";
-          renderPins(true);
           pinsScrolling = false;
+          cardFollow.hold(false);
+          renderPins(true);
           delete pins.dataset.scrolling;
-        }, 180);
+        }, 140);
       }
       geometry();
   };

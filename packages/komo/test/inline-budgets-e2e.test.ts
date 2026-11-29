@@ -1,0 +1,137 @@
+import { build } from "esbuild";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+// Inline budgets: a thread opens in under 100 ms, scrolling with pins stays near 60 fps,
+// and nothing Palette draws shifts the host page's layout.
+const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+  .find((path): path is string => !!path && existsSync(path));
+let directory: string, origin: string;
+let server: Server, browser: Browser;
+
+beforeAll(async () => {
+  if (!chrome) return;
+  directory = await mkdtemp(join(tmpdir(), "komo-inline-budgets-"));
+  await build({
+    stdin: { contents: `
+      import { initPalette } from ${JSON.stringify(resolve("src/index.ts"))};
+      import { captureAnchor } from ${JSON.stringify(resolve("src/anchors.ts"))};
+      const user={id:'reviewer',name:'Example reviewer',verified:true};
+      const key='palette:'+location.origin+':inline-budgets';
+      localStorage.setItem(key,'fixture-session');
+      localStorage.setItem(key+':user',JSON.stringify({token:'fixture-session',user}));
+      const threads=[...document.querySelectorAll('article')].map((card,index)=>{
+        const box=card.getBoundingClientRect(),point={x:box.left+24,y:box.top+24};
+        return {id:'thread-'+index,page:'/',anchor:captureAnchor(card,point,point),resolved:false,resolvedBy:null,createdAt:1,updatedAt:1,tags:[],comments:[{id:'comment-'+index,author:user,body:'Synthetic review '+index,createdAt:1,editedAt:null,reactions:{}}]};
+      });
+      window.fetch=async(input)=>{
+        const path=new URL(input instanceof URL?input.href:typeof input==='string'?input:input.url).pathname;
+        return Response.json(path.endsWith('/me')?{user}:path.endsWith('/config')?{guests:true}:path.endsWith('/threads')?{threads}:{});
+      };
+      window.palette=initPalette({endpoint:location.origin,project:'inline-budgets',repo:'example/review',branch:'fixture',restoreOpen:false,pollInterval:60000});
+    `, resolveDir: process.cwd(), loader: "ts" },
+    outdir: directory, entryNames: "entry", bundle: true, splitting: true, format: "esm", platform: "browser", target: "es2022",
+  });
+  server = createServer(async (request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    if (path === "/") {
+      response.setHeader("content-type", "text/html");
+      response.end(`<style>body{margin:0;font:15px system-ui}main{padding:80px 120px 1600px;display:grid;grid-template-columns:repeat(3,260px);gap:40px}article{height:160px;padding:20px;border:1px solid #bbb;border-radius:12px;background:#eee}</style><main>${Array.from({ length: 9 }, (_, i) => `<article id="card-${i}">Review card ${i}</article>`).join("")}</main><script type="module" src="/entry.js"></script>`);
+      return;
+    }
+    try {
+      const file = resolve(directory, `.${path}`);
+      if (!file.startsWith(directory + "/")) throw new Error("outside fixture");
+      response.setHeader("content-type", "text/javascript");
+      response.end(await readFile(file));
+    } catch { response.statusCode = 404; response.end(); }
+  }).listen(0);
+  origin = `http://localhost:${(server.address() as { port: number }).port}`;
+  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox", "--disable-blink-features=EyeDropperAPI"] });
+});
+
+afterAll(async () => {
+  await browser?.close();
+  await new Promise((done) => server ? server.close(done) : done(undefined));
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+const open = (page: Page) => page.evaluate(async () => {
+  const root = document.body.lastElementChild!.shadowRoot!;
+  const started = performance.now();
+  root.querySelector<HTMLElement>('.pin[data-thread="thread-4"]')!.click();
+  await new Promise<void>((done) => { const check = () => root.querySelector(".dialog textarea") ? done() : requestAnimationFrame(check); check(); });
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  return performance.now() - started;
+});
+
+const scroll = (page: Page) => page.evaluate(async () => {
+  const root = document.body.lastElementChild!.shadowRoot!;
+  const pin = root.querySelector<HTMLElement>('.pin[data-thread="thread-4"]')!;
+  const card = document.querySelector("#card-4")!;
+  const frames: number[] = [], drift: number[] = [], hidden: number[] = [];
+  const offset = pin.getBoundingClientRect().top - card.getBoundingClientRect().top;
+  let last = 0, ticking = true;
+  const tick = (now: number) => {
+    if (last) frames.push(now - last);
+    last = now;
+    if (ticking) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  for (let i = 0; i < 60; i++) {
+    window.scrollBy(0, i < 30 ? 10 : -10);
+    await new Promise(requestAnimationFrame);
+    // Read after every frame callback has run, as the frame paints.
+    await new Promise((done) => setTimeout(done));
+    drift.push(Math.abs(pin.getBoundingClientRect().top - card.getBoundingClientRect().top - offset));
+    if (Number(getComputedStyle(pin).opacity) < 1 || getComputedStyle(pin).visibility === "hidden") hidden.push(i);
+  }
+  ticking = false;
+  frames.sort((a, b) => a - b);
+  return { p95: frames[Math.floor(frames.length * 0.95)], drift: Math.max(...drift), hidden: hidden.length, rebuilt: !pin.isConnected };
+});
+
+it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts the host layout", async () => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const phone = viewport.width < 600;
+    const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
+    await context.addInitScript(() => {
+      (window as any).shift = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as any[]) if (!entry.hadRecentInput) (window as any).shift += entry.value;
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('.pin[data-thread="thread-4"]').waitFor();
+    await page.waitForTimeout(300);
+
+    const opens = [];
+    for (let i = 0; i < 5; i++) {
+      opens.push(await open(page));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(250);
+    }
+    opens.sort((a, b) => a - b);
+    // Median of five, so one slow frame on a shared CI runner doesn't decide it.
+    expect(opens[2], `open at ${viewport.width}px`).toBeLessThan(100);
+
+    const pins = await scroll(page);
+    const again = await scroll(page);
+    expect(pins.hidden, "pins stay visible while scrolling").toBe(0);
+    expect(pins.rebuilt, "pins are moved, not rebuilt, while scrolling").toBe(false);
+    expect(pins.drift, "pins stay on their element").toBeLessThan(1.5);
+    expect(Math.min(pins.p95, again.p95), `scroll frame p95 at ${viewport.width}px`).toBeLessThan(25);
+
+    await open(page);
+    await scroll(page);
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => (window as any).shift), `host layout shift at ${viewport.width}px`).toBe(0);
+    await context.close();
+  }
+});
