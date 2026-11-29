@@ -57,3 +57,41 @@ export function fontParts(value: string): FontParts | undefined {
 export function fontValue(font: FontParts): string {
   return [font.style, font.weight, font.size + (font.lineHeight ? `/${font.lineHeight}` : ""), font.family].filter(Boolean).join(" ");
 }
+
+const mathUnits = new Set(["", "px", "%", "em", "rem", "vw", "vh", "pt"]);
+/**
+ * Simple math typed into a number field: `12+4`, `(8+4)*2`, `100/3px`. The result keeps the one unit
+ * the expression names; a plain number, a mix of units or anything else is left alone (undefined).
+ */
+export function evalMath(input: string): string | undefined {
+  const tokens = input.match(/\d*\.?\d+[a-z%]*|[-+*/()]|\S/gi);
+  if (!tokens) return;
+  let at = 0, operated = false;
+  const units = new Set<string>();
+  const fail = () => { throw new SyntaxError(); };
+  const atom = (): number => {
+    const token = tokens[at++] ?? fail();
+    if (token === "(") { const value = sum(); if (tokens[at++] !== ")") fail(); return value; }
+    if (token === "-" || token === "+") { const value = atom(); return token === "-" ? -value : value; }
+    const match = /^(\d*\.?\d+)([a-z%]*)$/i.exec(token) ?? fail();
+    const unit = match[2].toLowerCase();
+    if (!mathUnits.has(unit)) fail();
+    if (unit) units.add(unit);
+    return Number(match[1]);
+  };
+  const product = (): number => {
+    let value = atom();
+    while (tokens[at] === "*" || tokens[at] === "/") { operated = true; const op = tokens[at++], next = atom(); value = op === "*" ? value * next : value / next; }
+    return value;
+  };
+  const sum = (): number => {
+    let value = product();
+    while (tokens[at] === "+" || tokens[at] === "-") { operated = true; const op = tokens[at++], next = product(); value = op === "+" ? value + next : value - next; }
+    return value;
+  };
+  try {
+    const value = sum();
+    if (at !== tokens.length || !operated || units.size > 1 || !Number.isFinite(value)) return;
+    return `${Math.round(value * 100) / 100}${[...units][0] ?? ""}`;
+  } catch { return; }
+}

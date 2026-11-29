@@ -723,7 +723,7 @@ describe("design mode preview inspector", () => {
     expect(exited).toBe(1);
   });
 
-  it("scrubs a number by dragging its glyph and nudges with arrow keys, as one Undo each", () => {
+  it("scrubs a number by dragging its glyph and nudges with arrow keys, as one Undo each", async () => {
     button.style.fontSize = "18px";
     pointer("pointerdown", button);
     const field = shadow.querySelector<HTMLElement>('[data-field-property="font-size"]')!;
@@ -736,12 +736,17 @@ describe("design mode preview inspector", () => {
       return event;
     };
     expect(drag("pointerdown", 100).defaultPrevented).toBe(true);
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    // One value per pixel, written once per frame; Shift moves ten times as far.
     drag("pointermove", 112);
-    expect(value.value).toBe("24");
+    await frame();
+    expect(value.value).toBe("30");
     drag("pointermove", 114, true);
-    expect(value.value).toBe("34");
+    await frame();
+    await frame();
+    expect(value.value).toBe("50");
     drag("pointerup", 114);
-    expect(button.style.fontSize).toBe("34px");
+    expect(button.style.fontSize).toBe("50px");
     const undo = shadow.querySelector<HTMLButtonElement>(".design-inspector__actions button")!;
     undo.click();
     expect(button.style.fontSize).toBe("18px");

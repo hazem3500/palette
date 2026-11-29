@@ -80,7 +80,7 @@ async function open(width: number, touch = false, target = "#card") {
   await openDesign(tab);
   await tab.locator(target).click();
   await tab.mouse.move(2, 2);
-  await tab.locator('[data-field-property="padding"] .design-field__unit').waitFor({ state: "attached" });
+  await tab.locator('[data-field-property="font-size"] .design-field__unit').waitFor({ state: "attached" });
   return { tab, errors, close: () => context.close() };
 }
 
@@ -128,19 +128,18 @@ describe.skipIf(!chrome).each([1280, 390])("single-value numeric rows at %ipx", 
     await close();
   });
 
-  it("keeps the Custom editor for fields holding several values", async () => {
+  it("opens uneven padding and radius as one field per side or corner", async () => {
     const { tab, errors, close } = await open(width, false, "#multi");
-    expect(await inline(tab, "padding")).toBe(false);
-    expect(await inline(tab, "border-radius")).toBe(false);
+    const value = (property: string) => tab.locator(`[data-field-property="${property}"] input[data-property]`).inputValue();
+    for (const group of ["Padding", "Corner radius"]) {
+      expect(await tab.getByRole("group", { name: group }).getByRole("button").getAttribute("aria-pressed")).toBe("false");
+    }
+    expect(await tab.locator('[data-field-property="padding"]').count()).toBe(0);
+    expect([await value("padding-top"), await value("padding-right"), await value("padding-bottom"), await value("padding-left")]).toEqual(["4", "8", "4", "8"]);
+    expect([await value("border-top-left-radius"), await value("border-top-right-radius")]).toEqual(["4", "10"]);
     // The single-value neighbours still sit inline.
     expect(await inline(tab, "font-size")).toBe(true);
     expect(await inline(tab, "border-width")).toBe(true);
-    const row = tab.locator('[data-field-property="padding"]');
-    await row.scrollIntoViewIfNeeded();
-    await row.locator("select[data-picker]").click();
-    await tab.locator(".palette-tokens__more").click();
-    await tab.locator(".palette-tokens .palette-custom input:visible").first().waitFor();
-    expect(await tab.locator(".palette-tokens .palette-custom input:visible").count()).toBeGreaterThanOrEqual(4);
     expect(errors).toEqual([]);
     await close();
   });
@@ -167,7 +166,8 @@ describe.skipIf(!chrome).each([1280, 390])("single-value numeric rows at %ipx", 
     for (let step = 1; step <= 10; step++) await touch("touchMove", [{ x: x + step * 4, y: y - step * 3 }]);
     await touch("touchEnd", []);
     expect(await scrolls()).toEqual(start);
-    expect(await tab.locator("#card").evaluate(node => (node as HTMLElement).style.borderWidth)).toBe("21px");
+    // 40px across at one pixel per pixel, up to the field's 24px limit.
+    expect(await tab.locator("#card").evaluate(node => (node as HTMLElement).style.borderWidth)).toBe("24px");
     expect(errors).toEqual([]);
     await close();
   });

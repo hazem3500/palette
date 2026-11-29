@@ -283,7 +283,9 @@ if (report.optionalInlineTextEditing.gzip > 3_100)
 // 4,800: letter spacing and opacity fields, per-field scrub steps, no Custom popup for keyword
 // fields and the fetch of the field controls chunk below (4,591 -> 4,677), plus ~3%.
 // The field Escape that cancels and lets go of focus fits in the 4,800 above.
-if (report.optionalDesignPanel.gzip > 4_800)
+// 6,200: padding and margin per side, radius per corner, flex and grid layout rows, typed math and the
+// frame-batched scrub (4,677 -> 6,005 measured), plus ~3%. Still a lazy chunk.
+if (report.optionalDesignPanel.gzip > 6_200)
   throw new Error("Palette's design panel chunk exceeds its gzip budget.");
 // The Design panel's styled select popups (listbox, keyboard, flip and check marks)
 // load as their own chunk beside the panel, so neither the panel nor the entry grows.
@@ -363,7 +365,8 @@ if (report.optionalFrameViewport.gzip > 2_300)
 // unit suffixes) are fetched with the panel, like the select menu. 1,834 measured, plus ~3%.
 // 2,100: the font size row keeps its value beside a bound token's chip and trims its popup to the token list (1,834 -> 2,024), plus ~3%.
 // 2,400: every single-value numeric field (line height, letter spacing, gap, border width, and padding, margin and radius with one value) gets that row, with a chip sized to its token's name (2,024 -> 2,351), plus ~2%.
-if (report.optionalFieldControls.gzip > 2_400)
+// 3,100: icon segments for flex direction, wrap, justify and align, and spinbutton values (2,351 -> 3,006 measured), plus ~3%.
+if (report.optionalFieldControls.gzip > 3_100)
   throw new Error("Palette's field controls chunk exceeds its gzip budget.");
 if (report.optionalLiveColors.gzip > 725)
   throw new Error("Palette's live color field chunk exceeds its gzip budget.");

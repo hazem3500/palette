@@ -4,6 +4,7 @@ import { fieldLabel } from "./field-label.js";
 import type { DesignTarget } from "./design-target.js";
 import { designPanelStyles } from "./design-panel-styles.js";
 import { toHex } from "./design-preview.js";
+import { evalMath } from "./css-value-parts.js";
 
 /** The property controls load as their own chunk, so the Design mode entry stays small. */
 export { designPanelStyles };
@@ -24,7 +25,27 @@ export type Field = {
   /** One arrow press or scrub step; 1, or 0.1 for unitless text values. */
   step?: number;
   placeholder?: string;
+  /** Sits in a grouped row: the label is read by assistive tech only, the glyph names it on screen. */
+  compact?: boolean;
 };
+
+const edges = ["top", "right", "bottom", "left"] as const;
+const edgeGlyph = [
+  "M1.5 1.5h9M4 5h4v4H4z", "M10.5 1.5v9M3 4h4v4H3z", "M1.5 10.5h9M4 3h4v4H4z", "M1.5 1.5v9M5 4h4v4H5z",
+];
+const cornerGlyph = [
+  "M1.5 10.5V6A4.5 4.5 0 0 1 6 1.5h4.5", "M1.5 1.5H6a4.5 4.5 0 0 1 4.5 4.5v4.5",
+  "M1.5 10.5H6A4.5 4.5 0 0 0 10.5 6V1.5", "M1.5 1.5V6a4.5 4.5 0 0 0 4.5 4.5h4.5",
+];
+const cornerNames = ["top-left", "top-right", "bottom-right", "bottom-left"];
+const title = (text: string) => text[0].toUpperCase() + text.slice(1);
+const sides = (base: "padding" | "margin"): Field[] => edges.map((edge, index) => ({
+  property: `${base}-${edge}`, label: `${title(base)} ${edge}`, kind: "length", glyph: edgeGlyph[index],
+  compact: true, min: base === "margin" ? -200 : 0, max: 200,
+}));
+const corners: Field[] = cornerNames.map((name, index) => ({
+  property: `border-${name}-radius`, label: `Radius ${name.replace("-", " ")}`, kind: "length", glyph: cornerGlyph[index], compact: true, max: 96,
+}));
 
 export interface PanelContext {
   element: DesignTarget;
@@ -43,11 +64,18 @@ export interface PanelContext {
 export const fields: Field[] = [
   { property: "width", label: "Width", kind: "size", glyph: "W" },
   { property: "height", label: "Height", kind: "size", glyph: "H" },
-  { property: "padding", label: "Padding", kind: "length", glyph: "M1.5 1.5h9v9h-9zM4.5 4.5h3v3h-3z", max: 200 },
+  { property: "padding", label: "Padding", kind: "length", glyph: "M1.5 1.5h9v9h-9zM4.5 4.5h3v3h-3z", max: 200, compact: true },
   { property: "gap", label: "Gap", kind: "length", glyph: "M1.5 1.5h3v9h-3zM7.5 1.5h3v9h-3z", max: 200 },
-  { property: "margin", label: "Margin", kind: "length", glyph: "M4 4h4v4H4zM1 3V1h2m6 0h2v2m0 6v2H9m-6 0H1V9", max: 200 },
-  { property: "border-radius", label: "Corner radius", kind: "length", glyph: "M1.5 10.5V6A4.5 4.5 0 0 1 6 1.5h4.5", max: 96 },
+  { property: "row-gap", label: "Row gap", kind: "length", glyph: "M1.5 1.5h9v3h-9zM1.5 7.5h9v3h-9z", max: 200 },
+  { property: "column-gap", label: "Column gap", kind: "length", glyph: "M1.5 1.5h3v9h-3zM7.5 1.5h3v9h-3z", max: 200 },
+  { property: "margin", label: "Margin", kind: "length", glyph: "M4 4h4v4H4zM1 3V1h2m6 0h2v2m0 6v2H9m-6 0H1V9", min: -200, max: 200, compact: true },
+  { property: "border-radius", label: "Corner radius", kind: "length", glyph: "M1.5 10.5V6A4.5 4.5 0 0 1 6 1.5h4.5", max: 96, compact: true },
+  ...sides("padding"), ...sides("margin"), ...corners,
   { property: "display", label: "Layout", kind: "select", values: ["block", "flex", "grid", "inline-flex", "inline-grid"] },
+  { property: "flex-direction", label: "Direction", kind: "select", values: ["row", "column", "row-reverse", "column-reverse"], wide: true },
+  { property: "flex-wrap", label: "Wrap", kind: "select", values: ["nowrap", "wrap"], wide: true },
+  { property: "justify-content", label: "Justify", kind: "select", values: ["flex-start", "center", "flex-end", "space-between", "space-around"], wide: true },
+  { property: "align-items", label: "Align", kind: "select", values: ["flex-start", "center", "flex-end", "stretch", "baseline"], wide: true },
   { property: "font-family", label: "Font family", kind: "text", wide: true, placeholder: "system-ui, sans-serif" },
   { property: "font-size", label: "Font size", kind: "length", wide: true, glyph: "M2 3V1.5h8V3M6 1.5v9m-1.5 0h3", min: 1, max: 160 },
   { property: "line-height", label: "Line height", kind: "text", glyph: "M1 1.5h10M1 10.5h10M3.5 8.5 6 3l2.5 5.5", placeholder: "1.4 or 24px" },
@@ -116,7 +144,11 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
       control.setAttribute("inputmode", "decimal");
     }
   }
-  const label = fieldLabel(control, field, box);
+  const label = fieldLabel(control, field, box, !!field.compact);
+  if (field.compact) label.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
+  const numeric = field.kind === "length" || field.kind === "size" || (field.kind === "text" && !!field.glyph);
+  // A numeric field is a spinbutton: arrows, scrub and typed math all move its value (aria-valuenow follows in field-controls).
+  if (numeric && field.glyph) control.setAttribute("role", "spinbutton");
   box.append(label);
   control.dataset.property = field.property;
   control.setAttribute("aria-label", field.label);
@@ -135,8 +167,18 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     context.commit(control, field.property, false);
   });
   const commit = () => own(() => context.commit(control, field.property));
+  /** Typed math, "12+4" or "100/3px": the result replaces the expression when the edit is kept. */
+  const solve = () => {
+    if (!numeric || !(control instanceof HTMLInputElement)) return;
+    const result = evalMath(control.value);
+    if (result === undefined) return;
+    control.value = field.kind === "length" ? result.replace(/px$/, "") : result;
+    apply();
+  };
   control.addEventListener("focus", begin);
   control.addEventListener("input", apply);
+  control.addEventListener("change", solve);
+  control.addEventListener("blur", solve);
   control.addEventListener("change", commit);
   control.addEventListener("blur", commit);
   if (field.kind === "color") {
@@ -156,15 +198,22 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     box.append(swatch);
   }
   if (field.glyph) {
-    /** Step a numeric value, keeping its unit; Shift moves ten times as far. */
-    const nudge = (steps: number) => {
+    const unitless = (unit: string) => field.kind === "text" && !unit;
+    const read = () => {
       const match = control.value.trim().match(/^(-?\d*\.?\d+)([a-z%]*)$/i);
       const unit = match ? match[2] : field.kind === "text" ? "px" : "";
-      const start = match ? Number(match[1]) : parseFloat(getComputedStyle(element).getPropertyValue(field.property)) || 0;
-      let next = Math.round((start + steps * (field.step ?? (field.kind === "text" && !unit ? 0.1 : 1))) * 100) / 100;
+      return { unit, start: match ? Number(match[1]) : parseFloat(getComputedStyle(element).getPropertyValue(field.property)) || 0 };
+    };
+    const write = (value: number, unit: string) => {
+      let next = Math.round(value * 100) / 100;
       if (field.kind !== "text" || field.max) next = Math.min(field.max ?? 1e4, Math.max(field.min ?? 0, next));
       control.value = `${next}${unit}`;
       apply();
+    };
+    /** One arrow press moves a step; Shift ten times as far, Alt a tenth. */
+    const nudge = (scale: number) => {
+      const { unit, start } = read();
+      write(start + scale * (field.step ?? (unitless(unit) ? 0.1 : 1)), unit);
     };
     const glyph = document.createElement("span");
     glyph.className = "design-field__glyph";
@@ -180,16 +229,25 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
       event.preventDefault();
       begin();
       handle.setPointerCapture?.(event.pointerId);
-      let x = event.clientX;
+      const { unit, start } = read();
+      const per = field.step ?? (unitless(unit) ? 0.1 : 1);
+      // One value per pixel moved (Shift ten, Alt a tenth); the page is written once per frame, from the total so far.
+      let x = event.clientX, total = 0, frame = 0, queued = false, moved = false;
+      const flush = () => { queued = false; write(start + total * per, unit); };
       const move = (next: PointerEvent) => {
-        const steps = Math.trunc((next.clientX - x) / 2);
-        if (!steps) return;
-        x += steps * 2;
-        nudge(steps * (next.shiftKey ? 10 : 1));
+        const scale = next.altKey ? 0.1 : next.shiftKey ? 10 : 1;
+        total += (next.clientX - x) * scale;
+        x = next.clientX;
+        moved ||= !!total;
+        if (!queued) { queued = true; frame = requestAnimationFrame(flush); }
       };
       const end = () => {
         handle.removeEventListener("pointermove", move);
+        if (queued) cancelAnimationFrame(frame);
+        if (moved) flush();
+        // The whole drag is one undo step, kept here.
         commit();
+        if (!moved && handle === label) control.focus();
       };
       handle.addEventListener("pointermove", move);
       handle.addEventListener("pointerup", end, { once: true });
@@ -198,12 +256,12 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     (control as HTMLElement).addEventListener("keydown", (event) => {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       event.preventDefault();
-      nudge((event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : 1));
+      nudge((event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : event.altKey ? 0.1 : 1));
     });
     box.append(glyph);
   }
   if (control instanceof HTMLInputElement)
-    control.addEventListener("keydown", (event) => { if (event.key === "Enter") control.blur(); });
+    control.addEventListener("keydown", (event) => { if (event.key === "Enter") { solve(); control.blur(); } });
   box.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     // Escape cancels the edit, then lets go of the text field, so the next one leaves Design mode.
@@ -233,6 +291,57 @@ function toolButton(label: string, content: string, action: (event: MouseEvent) 
   return button;
 }
 
+const linkGlyph = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M5 7a2 2 0 0 0 2.8 0l2-2a2 2 0 0 0-2.8-2.8l-.6.6M7 5a2 2 0 0 0-2.8 0l-2 2A2 2 0 0 0 5 9.8l.6-.6"/></svg>';
+
+/**
+ * One value for all four edges (or corners) that unlinks into one field each, as in Figma.
+ * It starts linked when the four computed values agree. Linking again sets every edge to the first.
+ */
+function boxGroup(context: PanelContext, name: string, whole: Field, parts: Field[]) {
+  const wrap = document.createElement("div");
+  wrap.className = "design-box";
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", name);
+  const head = document.createElement("div");
+  head.className = "design-box__head";
+  const caption = document.createElement("span");
+  caption.textContent = name;
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "design-box__link";
+  const body = document.createElement("div");
+  body.className = "design-box__body";
+  const values = () => parts.map((part) => valueFor(part, context.element));
+  let linked = new Set(values()).size === 1;
+  const draw = () => {
+    toggle.setAttribute("aria-pressed", String(linked));
+    toggle.setAttribute("aria-label", linked ? `Edit ${name.toLowerCase()} one by one` : `Link ${name.toLowerCase()}`);
+    toggle.title = toggle.getAttribute("aria-label")!;
+    body.dataset.linked = String(linked);
+    body.replaceChildren(...(linked ? [whole] : parts).map((field) => fieldControl(field, context)));
+    void controls.then((module) => module?.enhance(body, context.element));
+  };
+  toggle.innerHTML = linkGlyph;
+  toggle.addEventListener("click", () => {
+    linked = !linked;
+    if (linked) {
+      // Linking makes the edges agree, as one undoable change.
+      const [first, ...rest] = values();
+      if (rest.some((value) => value !== first)) {
+        const input = document.createElement("input");
+        context.begin(input, whole.property);
+        context.apply(input, whole.property, `${first}px`);
+        context.commit(input, whole.property);
+      }
+    }
+    draw();
+  });
+  head.append(caption, toggle);
+  draw();
+  wrap.append(head, body);
+  return wrap;
+}
+
 function section(context: PanelContext, name: string, properties: string[] | null, tools: HTMLElement[] = []) {
   const wrap = document.createElement("section");
   wrap.className = "design-section";
@@ -253,8 +362,12 @@ function section(context: PanelContext, name: string, properties: string[] | nul
   summary.textContent = name;
   const grid = document.createElement("div");
   grid.className = "design-grid";
+  const find = (property: string) => fields.find((field) => field.property === property)!;
   for (const property of properties) {
-    const field = fields.find((field) => field.property === property)!;
+    if (property === "@padding") { grid.append(boxGroup(context, "Padding", find("padding"), sides("padding"))); continue; }
+    if (property === "@margin") { grid.append(boxGroup(context, "Margin", find("margin"), sides("margin"))); continue; }
+    if (property === "@radius") { grid.append(boxGroup(context, "Corner radius", find("border-radius"), corners)); continue; }
+    const field = find(property);
     grid.append(fieldControl(context.element.namespaceURI === "http://www.w3.org/2000/svg" && property === "color" ? { ...field, label: "Color" } : field, context));
   }
   group.append(summary, grid);
@@ -306,14 +419,19 @@ export function renderPanel(container: HTMLElement, context: PanelContext) {
     context.rerender();
     container.querySelector<HTMLElement>(`[data-property="${focus}"]`)?.focus();
   });
+  const grid = /grid/.test(style.display);
   container.append(section(context, "Layout", [
-    "width", "height", "padding", ...(flex ? ["gap"] : []), "margin", ...(border ? [] : ["border-radius"]), "display",
+    "width", "height", "display",
+    ...(/flex/.test(style.display) ? ["flex-direction", "flex-wrap"] : []),
+    ...(/flex|grid/.test(style.display) ? ["justify-content", "align-items"] : []),
+    ...(grid ? ["row-gap", "column-gap"] : flex ? ["gap"] : []),
+    "@padding", "@margin", ...(border ? [] : ["@radius"]),
   ]));
   if (text) container.append(section(context, "Typography", typography, [context.editText]));
   container.append(
     fill ? section(context, "Fill", ["background-color"]) : section(context, "Fill", null, [add("fill", "background-color", "#ffffff", "background-color")]),
     border
-      ? section(context, "Border", ["border-width", "border-radius", "border-style", "border-color"])
+      ? section(context, "Border", ["border-width", "@radius", "border-style", "border-color"])
       : section(context, "Border", null, [add("border", "border", "1px solid", "border-width")]),
     section(context, "Effects", shadow ? ["opacity", "box-shadow"] : ["opacity"], shadow ? [] : [add("shadow", "box-shadow", "0 1px 3px rgba(0, 0, 0, 0.12)", "box-shadow")]),
   );

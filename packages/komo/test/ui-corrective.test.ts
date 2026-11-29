@@ -286,6 +286,12 @@ describe.skipIf(!chrome)("public UI corrective regressions", () => {
           const original = await target.evaluate(el => [el.className, el.getAttribute('style')]);
           await openDesign(page); await target.click();
           const trigger = page.locator('[data-field-property="color"] select[data-picker]');
+          // A scroll of the sheet closes the popup. Centre the trigger, then leave room below the scroll position so the theme refresh growing and shrinking the sheet does not clamp it.
+          await trigger.evaluate(node => {
+            node.scrollIntoView({ block: 'center' });
+            const sheet = node.closest('.design-inspector__controls') as HTMLElement | null;
+            if (sheet) sheet.scrollTop = Math.max(0, sheet.scrollTop - 60);
+          });
           await trigger.click();
           await page.locator('.palette-tokens__more').click();
           if (kind === 'format') await page.getByRole('combobox', { name: 'Color format', exact: true }).selectOption('CSS');

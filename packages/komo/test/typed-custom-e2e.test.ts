@@ -40,7 +40,7 @@ beforeAll(async () => {
   `, resolveDir: process.cwd(), loader: "ts" }, outdir: directory, entryNames: "entry", bundle: true, splitting: true, format: "esm", platform: "browser", target: "es2022" });
   server = createServer(async (request, response) => {
     const url = new URL(request.url || "/", "http://localhost"), path = url.pathname;
-    if (path === "/") { response.setHeader("content-type", "text/html"); response.end(`<style>body{margin:0}main{padding:36px;min-height:100vh;box-sizing:border-box}#target{width:230px;height:100px;background:#eee;border:1px solid #888;font-family:"Acme, Display", "Fallback Sans", sans-serif}.radius-small{border-radius:8px}.size-small{width:8px}.size-wide{width:300px}.radius-large{border-radius:24px}.space-small{padding:8px}.layout-flex{display:flex}.font-body{font-family:"Body, Face",serif!important}.shadow-soft{box-shadow:0px 2px 4px #00000040}</style><main><button id="target" class="radius-small" ${url.searchParams.has("inline") ? 'style="padding:1rem 2rem !important;border:2px solid red !important;margin:3px !important"' : ""}>Synthetic sample</button></main><script type="module" src="/entry.js"></script>`); return; }
+    if (path === "/") { response.setHeader("content-type", "text/html"); response.end(`<style>body{margin:0}main{padding:36px;min-height:100vh;box-sizing:border-box}#target{width:230px;height:100px;padding:0;background:#eee;border:1px solid #888;font-family:"Acme, Display", "Fallback Sans", sans-serif}.radius-small{border-radius:8px}.size-small{width:8px}.size-wide{width:300px}.radius-large{border-radius:24px}.space-small{padding:8px}.layout-flex{display:flex}.font-body{font-family:"Body, Face",serif!important}.shadow-soft{box-shadow:0px 2px 4px #00000040}</style><main><button id="target" class="radius-small" ${url.searchParams.has("inline") ? 'style="padding:1rem 2rem !important;border:2px solid red !important;margin:3px !important"' : ""}>Synthetic sample</button></main><script type="module" src="/entry.js"></script>`); return; }
     try { const file = resolve(directory, `.${path}`); if (!file.startsWith(directory + "/")) throw Error(); response.setHeader("content-type", "text/javascript"); response.end(await readFile(file)); } catch { response.statusCode = 404; response.end(); }
   }).listen(0);
   origin = `http://localhost:${(server.address() as { port: number }).port}`;
@@ -61,6 +61,8 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     const open = async (property: string) => {
       opened = property;
       const trigger = page.locator(`[data-field-property="${property}"] select[data-picker]`);
+      // Keeping an edit adds the action bar, which shortens the sheet; centred, the trigger stays reachable without scrolling the sheet (a scroll closes the popup).
+      await trigger.evaluate(node => node.scrollIntoView({ block: "center" }));
       await trigger.click();
       await page.locator(".palette-tokens").waitFor(); if (await page.locator(".palette-tokens__more").isVisible()) await page.locator(".palette-tokens__more").click();
       await page.locator(".palette-custom").waitFor();
