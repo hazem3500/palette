@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Palette playground</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f7f7f8; --card: #fff; --ink: #18181b; --muted: #71717a; --line: #e4e4e7; --brand: #2563eb; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0b0b0d; --card: #151518; --ink: #f4f4f5; --muted: #a1a1aa; --line: #27272a; --brand: #3b82f6; } }
+  :root[data-theme="dark"] { --bg: #0b0b0d; --card: #151518; --ink: #f4f4f5; --muted: #a1a1aa; --line: #27272a; --brand: #3b82f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 24px; padding: 16px 32px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 5; }
+  header b { font-size: 16px; }
+  header nav { display: flex; gap: 16px; color: var(--muted); font-size: 14px; }
+  header nav a { color: inherit; text-decoration: none; }
+  main { max-width: 1080px; margin: 0 auto; padding: 40px 32px 160px; }
+  .hero { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; margin-bottom: 32px; }
+  h1 { font-size: 32px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .hero p { margin: 0; color: var(--muted); max-width: 520px; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 9px 16px; border-radius: 8px; font: inherit; font-weight: 500; cursor: pointer; }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: transparent; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card small { color: var(--muted); display: block; margin-bottom: 4px; }
+  .card strong { font-size: 26px; letter-spacing: -0.01em; }
+  .card em { font-style: normal; color: #16a34a; font-size: 13px; margin-left: 8px; }
+  #chart svg { width: 100%; height: 220px; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 12px 8px; border-top: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; border-top: 0; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #dcfce7; color: #166534; }
+  .pill.warn { background: #fef9c3; color: #854d0e; }
+  .grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; margin-bottom: 24px; }
+  @media (max-width: 720px) { header { padding: 12px 16px; } header nav { display: none; } main { padding: 24px 16px 160px; } .grid2 { grid-template-columns: 1fr; } h1 { font-size: 26px; } }
+  .filler { height: 600px; }
+</style>
+<div id="app">
+  <header><b>Northwind</b><nav><a href="#">Overview</a><a href="#">Customers</a><a href="#">Reports</a><a href="#">Settings</a></nav></header>
+  <main>
+    <section class="hero">
+      <div>
+        <h1 id="hero-title">Revenue insights for every team</h1>
+        <p>Track recurring revenue, churn and expansion across every workspace in one place.</p>
+      </div>
+      <div style="display:flex;gap:8px"><button class="btn">Export</button><button class="btn" id="cta">New report</button></div>
+    </section>
+    <section class="kpis">
+      <div class="card" id="kpi-revenue"><small>Monthly revenue</small><strong>$84,210</strong><em>+12.4%</em></div>
+      <div class="card" id="kpi-customers"><small>Active customers</small><strong>1,284</strong><em>+3.1%</em></div>
+      <div class="card" id="kpi-churn"><small>Churn</small><strong>1.8%</strong><em>−0.4%</em></div>
+    </section>
+    <section class="grid2">
+      <div class="card" id="chart"><small>Revenue, last 12 months</small>
+        <svg viewBox="0 0 600 220" preserveAspectRatio="none"><g fill="var(--brand)">
+          <rect x="10" y="120" width="34" height="100" rx="4"/><rect x="60" y="100" width="34" height="120" rx="4"/><rect x="110" y="110" width="34" height="110" rx="4"/><rect x="160" y="80" width="34" height="140" rx="4"/><rect x="210" y="90" width="34" height="130" rx="4"/><rect x="260" y="70" width="34" height="150" rx="4"/><rect x="310" y="60" width="34" height="160" rx="4"/><rect x="360" y="50" width="34" height="170" rx="4"/><rect x="410" y="65" width="34" height="155" rx="4"/><rect x="460" y="40" width="34" height="180" rx="4"/><rect x="510" y="30" width="34" height="190" rx="4"/><rect x="560" y="20" width="34" height="200" rx="4"/></g></svg>
+      </div>
+      <div class="card" id="plan"><small>Plan mix</small><p style="margin:8px 0 0">Starter 42%<br />Team 38%<br />Enterprise 20%</p></div>
+    </section>
+    <section class="card">
+      <table>
+        <thead><tr><th>Customer</th><th>Plan</th><th>MRR</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr id="row-1"><td>Acme Inc.</td><td>Enterprise</td><td>$12,400</td><td><span class="pill">Active</span></td></tr>
+          <tr id="row-2"><td>Globex</td><td>Team</td><td>$3,200</td><td><span class="pill">Active</span></td></tr>
+          <tr id="row-3"><td>Initech</td><td>Team</td><td>$2,950</td><td><span class="pill warn">Past due</span></td></tr>
+          <tr id="row-4"><td>Umbrella</td><td>Starter</td><td>$490</td><td><span class="pill">Active</span></td></tr>
+        </tbody>
+      </table>
+    </section>
+    <div class="filler"></div>
+  </main>
+</div>
+<script type="module" src="/fixture.js"></script>
+</html>

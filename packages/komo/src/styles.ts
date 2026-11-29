@@ -298,13 +298,9 @@ small {
   display: grid;
   justify-items: center;
 }
-.empty svg {
-  width: 32px;
-  height: 32px;
-  color: #bbb6aa;
-}
 .empty strong {
   color: #34332e;
+  font-size: 13px;
 }
 .empty p {
   max-width: 250px;
@@ -364,6 +360,8 @@ small {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: 5px;
+  min-height: 26px;
 }
 .primary {
   background: #282822;
@@ -510,9 +508,6 @@ ${morphingMenuStyles}
   color: #aaa;
   font-weight: 400;
 }
-:host(.review-open) .panel .empty svg {
-  color: #555;
-}
 :host(.review-open) .panel .list {
   padding-bottom: 24px;
 }
@@ -638,12 +633,6 @@ ${morphingMenuStyles}
   padding: 50px 16px;
   gap: 14px;
 }
-.empty svg {
-  display: none;
-}
-.empty strong {
-  font-size: 13px;
-}
 .dialog {
   overflow: hidden;
 }
@@ -692,10 +681,6 @@ ${morphingMenuStyles}
 }
 .message-text {
   letter-spacing: -0.01em;
-}
-.actions {
-  gap: 5px;
-  min-height: 26px;
 }
 .actions > .icon {
   height: 24px;
@@ -810,16 +795,6 @@ ${morphingMenuStyles}
 .comment-menu > summary::-webkit-details-marker {
   display: none;
 }
-.comment-menu-items {
-  position: absolute;
-  top: 30px;
-  right: 0;
-}
-.menu-action {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-}
 .pin-preview {
   position: fixed;
   pointer-events: auto;
@@ -895,6 +870,9 @@ ${morphingMenuStyles}
 
 /* Charcoal action surfaces, with the same row rhythm as the review dock. */
 .comment-menu-items {
+  position: absolute;
+  top: 30px;
+  right: 0;
   min-width: 224px;
   padding: 5px;
   border-radius: 12px;
@@ -906,6 +884,9 @@ ${morphingMenuStyles}
     0 2px 5px #0003;
 }
 .menu-action {
+  width: 100%;
+  text-align: left;
+  background: transparent;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1321,6 +1302,10 @@ ${morphingMenuStyles}
     0 8px 24px #0005;
 }
 .emoji-choice {
+  width: 28px;
+  height: 28px;
+  font-size: 17px;
+  color: #ccc;
   display: grid;
   place-items: center;
   padding: 0;
@@ -1577,12 +1562,6 @@ ${morphingMenuStyles}
   font-size: 14px;
   line-height: 20px;
   white-space: nowrap;
-}
-.emoji-choice {
-  width: 28px;
-  height: 28px;
-  font-size: 17px;
-  color: #ccc;
 }
 .emoji-choice svg { width: 18px; height: 18px; stroke: currentColor; }
 .emoji-choice:hover, .emoji-choice:focus-visible { color: #eee; }
@@ -1867,8 +1846,6 @@ textarea {
 }
 .pin.hot { z-index: 3; transform: translate(var(--pin-x), var(--pin-y, -28px)) scale(1.12); }
 .pins { transition:opacity 120ms ease; }
-.pins[data-scrolling="true"] { opacity:0; }
-.pins[data-scrolling="true"] .pin { pointer-events:none; }
 @media (prefers-reduced-motion: reduce) {
   .pin, .pins { transition: none; }
 }
@@ -2422,7 +2399,7 @@ ${collapsed} .avatar img { display: none; }
 .pin-stack .pin.active { box-shadow: 0 0 0 2px var(--pin-ring), 0 0 0 4px #4388ff, 0 4px 14px #0003; }
 .pin-stack[data-more]::after, .pin-cluster > summary { display: var(--chip, grid); place-content: center; align-self: center; height: 16px; margin: 0 4px; padding: 0 5px; border-radius: 9px; background: var(--bubble, #252522); color: var(--bubble-ink, #fff); font: 650 10px system-ui, sans-serif; box-shadow: 0 0 0 2px var(--pin-ring), var(--pin-drop); }
 .pin-stack[data-more]::after { content: attr(data-more); }
-.pin-cluster { position: fixed; z-index: 2; translate: -50% -50%; pointer-events: auto; }
+.pin-cluster { position: fixed; z-index: 2; transform: translate(-50%, -50%); pointer-events: auto; }
 .pin-cluster > summary { min-width: 26px; height: 26px; margin: 0; border-radius: 13px; font-size: 12px; }
 .pin-cluster:is(:hover, [open]) > summary { scale: 1.1; }
 .pin-cluster > summary:focus-visible { outline: 2px solid var(--accent, #bda6ef); outline-offset: 2px; }
@@ -2432,7 +2409,6 @@ ${collapsed} .avatar img { display: none; }
 .pin-cluster [popover] { max-height: min(320px, 100dvh - 16px); overflow: auto; }
 .pin-cluster .avatar { width: 20px; height: 20px; font-size: 9px; }
 .pin-cluster span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pins[data-scrolling="true"] :is(.pin-stack, .pin-cluster) { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .pin-stack .pin { transition: none; } }
 
 :host { --palette-inset: 16px; --palette-avatar: 24px; --palette-gutter: 8px; --palette-action: 28px; }
