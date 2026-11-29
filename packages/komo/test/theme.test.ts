@@ -58,6 +58,17 @@ it("auto lets an explicit page color-scheme win", () => {
   expect(mount("auto").classList.contains("light")).toBe(false);
 });
 
+it("auto follows a color-scheme set only on body", () => {
+  light = true;
+  document.body.style.colorScheme = "dark";
+  expect(mount("auto").classList.contains("light")).toBe(false);
+  controller?.destroy();
+  light = false;
+  document.body.style.colorScheme = "light";
+  expect(mount("auto").classList.contains("light")).toBe(true);
+  document.body.style.colorScheme = "";
+});
+
 it("auto reads a dark page background when no color-scheme is declared", () => {
   light = true;
   document.body.style.background = "rgb(20, 20, 24)";

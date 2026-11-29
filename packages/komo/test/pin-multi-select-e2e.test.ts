@@ -21,7 +21,7 @@ const fixture = `
   localStorage.setItem(key,'fixture-session');
   localStorage.setItem(key+':user',JSON.stringify({token:'fixture-session',user}));
   const at=(selector)=>{const node=document.querySelector(selector),box=node.getBoundingClientRect(),point={x:box.left+30,y:box.top+box.height/2};return captureAnchor(node,point,point);};
-  const threads=['#a','#b','#c'].map((selector,index)=>({id:'t'+(index+1),page:'/',anchor:at(selector),resolved:false,resolvedBy:null,createdAt:index+1,updatedAt:index+1,tags:[],
+  const threads=['#a','#b','#c','#d','#e'].map((selector,index)=>({id:'t'+(index+1),page:'/',anchor:at(selector),resolved:false,resolvedBy:null,createdAt:index+1,updatedAt:index+1,tags:[],
     comments:[{id:'c'+index,author:{id:'author',name:'Avery Example',verified:true},body:'Synthetic note '+(index+1),createdAt:index+1,editedAt:null,reactions:{}}]}));
   window.__patched=[];
   window.fetch=async(input,init)=>{
@@ -43,7 +43,7 @@ beforeAll(async () => {
     const url = new URL(request.url ?? "/", "http://localhost");
     if (url.pathname === "/") {
       response.setHeader("content-type", "text/html");
-      response.end(`<style>body{margin:0;font:15px system-ui}article{position:absolute;left:96px;width:400px;height:56px;border:1px solid #ccc}#a{top:120px}#b{top:260px}#c{top:400px}</style><article id="a">A</article><article id="b">B</article><article id="c">C</article><script type="module" src="/entry.js"></script>`);
+      response.end(`<style>body{margin:0;font:15px system-ui}article{position:absolute;left:96px;width:400px;height:56px;border:1px solid #ccc}#a{top:120px}#b{top:260px}#c{top:400px}#d{top:560px;height:20px;padding:0}#e{top:582px;height:20px;padding:0}</style><article id="a">A</article><article id="b">B</article><article id="c">C</article><article id="d">D</article><article id="e">E</article><script type="module" src="/entry.js"></script>`);
       return;
     }
     try {
@@ -116,5 +116,84 @@ describe.skipIf(!chrome)("pin multi-select", () => {
     await page.locator(".pick-bar").getByRole("button", { name: "Clear" }).click();
     expect(await pin("t3").evaluate((node) => node.getRootNode() instanceof ShadowRoot && (node.getRootNode() as ShadowRoot).activeElement === node)).toBe(true);
     await page.close();
+  });
+
+  const load = async (options: Parameters<Browser["newContext"]>[0] = {}) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...options });
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto(`${origin}/`);
+    await page.locator('.pin[data-thread="t1"]').waitFor();
+    return { context, page, bar: page.locator(".pick-bar"), pin: (id: string) => page.locator(`.pin[data-thread="${id}"]`) };
+  };
+
+  it("toggles pins with Cmd or Ctrl-click", async () => {
+    const { context, page, bar, pin } = await load();
+    await pin("t1").click({ modifiers: ["Meta"] });
+    await pin("t2").click({ modifiers: ["Control"] });
+    expect(await bar.textContent()).toContain("2 selected");
+    expect(await pin("t2").getAttribute("aria-pressed")).toBe("true");
+    expect(await page.locator("textarea").count()).toBe(0);
+    await context.close();
+  });
+
+  it("toggles the focused pin with Shift+Enter and still opens it with a plain Enter", async () => {
+    const { context, page, bar, pin } = await load();
+    await pin("t1").focus();
+    await page.keyboard.press("Shift+Enter");
+    expect(await bar.textContent()).toContain("1 selected");
+    expect(await pin("t1").getAttribute("aria-pressed")).toBe("true");
+    await page.keyboard.press("Shift+Enter");
+    expect(await bar.isHidden()).toBe(true);
+    await page.keyboard.press("Enter");
+    await page.locator("textarea").waitFor();
+    await context.close();
+  });
+
+  it("selects a pin with a 450 ms touch long press", async () => {
+    const { context, page, bar, pin } = await load({ hasTouch: true });
+    const box = (await pin("t2").boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const press = (type: string) => pin("t2").evaluate((node, [type, x, y]) =>
+      node.dispatchEvent(new PointerEvent(type as string, { pointerType: "touch", pointerId: 7, isPrimary: true, bubbles: true, composed: true, clientX: x as number, clientY: y as number })), [type, x, y]);
+    await press("pointerdown");
+    await page.waitForTimeout(600);
+    await press("pointerup");
+    expect(await bar.textContent()).toContain("1 selected");
+    expect(await pin("t2").getAttribute("aria-pressed")).toBe("true");
+    // The click that follows a long press does not also open the thread.
+    await pin("t2").evaluate((node) => node.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })));
+    expect(await page.locator("textarea").count()).toBe(0);
+    expect(await bar.textContent()).toContain("1 selected");
+    await context.close();
+  });
+
+  it("adds threads from a nearby-comments menu to the selection and opens one on a plain click", async () => {
+    const { context, page, bar, pin } = await load();
+    const rows = page.locator(".pin-cluster .menu-action");
+    await page.locator(".pin-cluster summary").click();
+    await rows.first().waitFor();
+    expect(await rows.count()).toBe(2);
+    await pin("t1").click({ modifiers: ["Shift"] });
+    // The menu closes when focus moves; open it again.
+    if (!(await rows.first().isVisible())) await page.locator(".pin-cluster summary").click();
+    await rows.nth(0).click({ modifiers: ["Shift"] });
+    expect(await bar.textContent()).toContain("2 selected");
+    expect(await rows.nth(0).getAttribute("aria-pressed")).toBe("true");
+    expect(await rows.nth(1).getAttribute("aria-pressed")).toBe("false");
+    // The menu stays open so more rows can be added, with the keyboard too.
+    await rows.nth(1).focus();
+    await page.keyboard.press("Shift+Enter");
+    expect(await bar.textContent()).toContain("3 selected");
+    expect(await rows.nth(1).getAttribute("aria-pressed")).toBe("true");
+    await rows.nth(0).click({ modifiers: ["Control"] });
+    expect(await bar.textContent()).toContain("2 selected");
+    expect(await rows.nth(0).getAttribute("aria-pressed")).toBe("false");
+    expect(await page.locator("textarea").count()).toBe(0);
+    // A plain click opens the thread and drops the selection.
+    await rows.nth(0).click();
+    await page.locator("textarea").waitFor();
+    expect(await bar.isHidden()).toBe(true);
+    await context.close();
   });
 });

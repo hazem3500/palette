@@ -84,7 +84,7 @@ export function icon(name: keyof typeof icons): SVGSVGElement {
 }
 export function button(
   label: string,
-  action: () => void,
+  action: (event: MouseEvent) => void,
   className = "icon",
   glyph?: keyof typeof icons,
 ) {

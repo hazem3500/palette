@@ -15,9 +15,11 @@ export type GroupContext = {
   root: ShadowRoot;
   bounds: Box;
   pin(thread: Thread): HTMLElement;
-  menu(label: string, actions: { label: string; icon: "comment"; onSelect(): void }[]): HTMLDetailsElement;
+  menu(label: string, actions: { label: string; icon: "comment"; onSelect(): void; toggle: { pressed(): boolean; run(): void } }[]): HTMLDetailsElement;
   summary(thread: Thread): string;
   open(thread: Thread): void;
+  picked(thread: Thread): boolean;
+  pick(thread: Thread): void;
 };
 
 // Matches the fanned state in styles.ts.
@@ -80,6 +82,7 @@ export function bubble(units: PinUnit[], threads: Thread[], context: GroupContex
       label: `${thread.comments[0]?.author.name}: ${context.summary(thread)}`,
       icon: "comment",
       onSelect: () => context.open(thread),
+      toggle: { pressed: () => context.picked(thread), run: () => context.pick(thread) },
     })),
   );
   node.className += " pin-cluster";
@@ -87,6 +90,7 @@ export function bubble(units: PinUnit[], threads: Thread[], context: GroupContex
   const toggle = node.firstElementChild!;
   toggle.className = "";
   toggle.textContent = String(threads.length);
+  node.querySelectorAll<HTMLElement>(".menu-action").forEach((row, index) => (row.dataset.thread = threads[index].id));
   node.querySelectorAll(".menu-action svg").forEach((glyph, index) => {
     const author = threads[index].comments[0]?.author;
     if (author) glyph.replaceWith(avatar(author));

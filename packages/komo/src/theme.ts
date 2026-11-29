@@ -14,7 +14,10 @@ function pageLuminance(): number | undefined {
 export function followTheme(host: HTMLElement, theme: PaletteTheme = "auto", signal: AbortSignal): void {
   const query = theme === "auto" && typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)") : undefined;
   const apply = () => {
-    const scheme = getComputedStyle(document.documentElement).colorScheme || "";
+    // An explicit body color-scheme wins over html's: a page toggle may set it on either.
+    const read = (node: Element | null) => (node ? getComputedStyle(node).colorScheme || "" : "");
+    const body = read(document.body);
+    const scheme = /light|dark/.test(body) ? body : read(document.documentElement);
     const luminance = theme === "auto" ? pageLuminance() : undefined;
     const light =
       theme !== "auto"
