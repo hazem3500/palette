@@ -730,7 +730,8 @@ ${morphingMenuStyles}
   height: 15px;
 }
 @media (max-width: 760px) {
-  :host(.mobile-composing) .toolbar { opacity:0; pointer-events:none; visibility:hidden; }
+  :host(.mobile-composing) .toolbar, :host(.mobile-sheet) .toolbar { opacity:0; pointer-events:none; visibility:hidden; transition: opacity 150ms ease, visibility 0s 150ms; }
+  :host .dialog:not(.account-dialog) { width: 100vw; }
   .dialog {
     width: 100vw;
     max-width: none;
@@ -738,11 +739,13 @@ ${morphingMenuStyles}
     max-height: 65vh;
   }
   /* The thread is a sheet that runs under the toolbar to the screen's edge. */
-  :host(:not(.mobile-composing)) .dialog:not(.account-dialog) { border-radius: 20px 20px 0 0; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  :host(:not(.mobile-composing)) .dialog:not(.account-dialog) { border-radius: 20px 20px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
   :host(:not(.mobile-composing)) .dialog:not(.account-dialog)::after { content: ""; position: absolute; top: 6px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: #ffffff38; }
   .dialog .messages {
     max-height: 35vh;
   }
+  /* Only an open thread's sheet gets the taller grip; a new comment's controls sit right under its top edge. */
+  :host(.mobile-sheet) .dialog .comment-drag-handle { height: 44px; }
 }
 
 .component-hover {
@@ -1530,6 +1533,8 @@ ${morphingMenuStyles}
   margin: 0;
 }
 
+.dialog { transition: opacity 150ms ease; }
+.dialog[data-away] { opacity: 0; pointer-events: none; }
 .comment-drag-handle { position: absolute; inset: 0 90px auto 0; height: 34px; z-index: 2; cursor: grab; touch-action: none; }
 [data-dragging="true"], [data-dragging="true"] .comment-drag-handle { cursor: grabbing; user-select: none; }
 [data-snap-x="left"]:not(.toolbar) { box-shadow: -3px 0 0 #ffffff70; }

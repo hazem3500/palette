@@ -41,7 +41,7 @@ beforeAll(async () => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     if (path === "/") {
       response.setHeader("content-type", "text/html");
-      response.end(`<style>body{margin:0;font:15px system-ui}main{padding:80px 120px 1600px;display:grid;grid-template-columns:repeat(3,260px);gap:40px}article{height:160px;padding:20px;border:1px solid #bbb;border-radius:12px;background:#eee}</style><main>${Array.from({ length: 9 }, (_, i) => `<article id="card-${i}">Review card ${i}</article>`).join("")}</main><script type="module" src="/entry.js"></script>`);
+      response.end(`<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font:15px system-ui}main{padding:80px 120px 1600px;display:grid;grid-template-columns:repeat(3,260px);gap:40px}article{height:160px;padding:20px;border:1px solid #bbb;border-radius:12px;background:#eee}@media(max-width:600px){main{padding:80px 20px 1600px;grid-template-columns:repeat(2,165px);gap:20px}}</style><main>${Array.from({ length: 9 }, (_, i) => `<article id="card-${i}">Review card ${i}</article>`).join("")}</main><script type="module" src="/entry.js"></script>`);
       return;
     }
     try {
@@ -132,6 +132,14 @@ it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts t
     await scroll(page);
     await page.waitForTimeout(300);
     expect(await page.evaluate(() => (window as any).shift), `host layout shift at ${viewport.width}px`).toBe(0);
+    if (phone) {
+      // On a phone the open thread is an edge-to-edge sheet with the toolbar tucked away.
+      const sheet = await page.evaluate(() => {
+        const root = document.body.lastElementChild!.shadowRoot!;
+        return { width: root.querySelector(".dialog:not(.account-dialog)")!.getBoundingClientRect().width, toolbar: getComputedStyle(root.querySelector(".toolbar")!).visibility };
+      });
+      expect(sheet).toEqual({ width: viewport.width, toolbar: "hidden" });
+    }
     await context.close();
   }
 });

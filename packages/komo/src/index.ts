@@ -5982,20 +5982,25 @@ export function initComments(options: CommentsOptions): CommentsController {
       dragHandle.onpointerdown = (down) => {
         if (!compactSidebar) return;
         dragHandle.setPointerCapture(down.pointerId);
-        let dy = 0,
-          speed = 0;
+        let dy = 0;
+        // Recent samples give the release speed of a flick (px per ms over the last 80ms).
+        const trail = [[down.timeStamp, down.clientY]];
         dragHandle.onpointermove = (event) => {
-          speed = event.movementY;
+          trail.push([event.timeStamp, event.clientY]);
           dy = Math.max(0, event.clientY - down.clientY);
           dialog.style.transform = `translateY(${dy}px)`;
         };
         dragHandle.onpointerup = dragHandle.onpointercancel = (event) => {
           dragHandle.onpointermove = null;
-          const close = event.type == "pointerup" && (dy > 80 || speed > 8);
+          const i = trail.findIndex(([time]) => event.timeStamp - time < 80);
+          const [t0, y0] = trail[i < 0 ? trail.length - 1 : Math.max(0, i - 1)];
+          const speed = (event.clientY - y0) / Math.max(1, event.timeStamp - t0);
+          const close = event.type == "pointerup" && (dy > 80 || speed > 0.5);
           dialog.style.transform = close ? "translateY(100%)" : "";
-          const settle = reducedMotion() ? 0 : dialog.animate([{ transform: `translateY(${dy}px)` }, {}], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
+          const settle = reducedMotion() ? 0 : dialog.animate([{ transform: `translateY(${dy}px)` }, {}], { duration: close ? 200 : 240, easing: "cubic-bezier(.22,1,.36,1)" });
           // The swiped-away sheet leaves as it is, without the card's fade-out.
-          if (close) settle ? (settle.onfinish = () => (dialog.remove(), dismiss())) : dismiss();
+          const done = () => (dismiss(), dialog.remove(), (live.textContent = "Thread closed"));
+          if (close) settle ? (settle.onfinish = done) : done();
         };
       };
     }
@@ -6233,6 +6238,8 @@ export function initComments(options: CommentsOptions): CommentsController {
       return dismiss();
     }
     const follow = draggedPin?.id === selected;
+    // A card whose pin has scrolled away fades out until it's back, unless it holds a reply.
+    dialog.toggleAttribute("data-away", !compactSidebar && !!pin && (pin.y < 0 || pin.y > availableHeight) && !dialog.querySelector("textarea")?.value.trim());
     const updateOrigin = () => {
       dialog.style.transformOrigin =
         !pin || pin.x < dialog.offsetLeft + dialog.offsetWidth / 2
@@ -6649,6 +6656,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       !account &&
       isCompactReview(innerWidth, innerHeight);
     host.classList.toggle("mobile-composing", composingMobile);
+    host.classList.toggle("mobile-sheet", !!selected && !composingMobile && isCompactReview(innerWidth, innerHeight));
     sidebar.inert = compactSidebar
       ? !expanded || account
       : edgeSidebar
