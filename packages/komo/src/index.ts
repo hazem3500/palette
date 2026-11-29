@@ -107,6 +107,7 @@ import {
 import { matchesShortcut, resolveDesignKeys, resolveShortcuts, type Shortcut } from "./shortcuts.js";
 import { isMac, renderKbd } from "./kbd.js";
 import { styles } from "./styles.js";
+import { followTheme } from "./theme.js";
 import type {
   Anchor,
   Comment,
@@ -700,6 +701,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     zIndex: "2147483647",
     isolation: "isolate",
   });
+  followTheme(host, options.theme, abort.signal);
   const shadow = host.attachShadow({ mode: "open" });
   const snapshotContext: SnapshotContext = {
     root: shadow,
