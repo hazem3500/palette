@@ -3354,6 +3354,55 @@ export function initComments(options: CommentsOptions): CommentsController {
     framed
       ? frameRect()
       : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  // Multi-select: Shift/Cmd/Ctrl-click, Shift+Enter/Space or a long press picks pins for a bulk resolve.
+  const picked = new Set<string>(),
+    pickCount = el("span"),
+    pickBar = el("div", "pick-bar");
+  let pickTouch = false;
+  pickBar.hidden = true;
+  pickBar.setAttribute("role", "group");
+  pickBar.setAttribute("aria-label", "Selected comments");
+  const syncPicks = () => {
+    for (const pin of pins.querySelectorAll<HTMLElement>(".pin[data-thread]")) {
+      const on = picked.has(pin.dataset.thread!);
+      pin.classList.toggle("picked", on);
+      pin.setAttribute("aria-pressed", String(on));
+    }
+    if (!picked.size) pickTouch = false;
+    pickCount.textContent = `${picked.size} selected`;
+    pickBar.hidden = !picked.size;
+    const at = toolbar.getBoundingClientRect();
+    Object.assign(pickBar.style, {
+      left: `${at.left + at.width / 2}px`,
+      top: `${at.top > 64 ? at.top - 56 : at.bottom + 8}px`,
+    });
+  };
+  const clearPicks = () => {
+    picked.clear();
+    syncPicks();
+  };
+  const pick = (id: string) => {
+    if (!picked.delete(id)) picked.add(id);
+    syncPicks();
+  };
+  pickBar.append(
+    pickCount,
+    button("Resolve", () => {
+      const list = threads.filter((t) => picked.has(t.id) && !t.resolved);
+      if (!list.length) return clearPicks();
+      if (!canResolve()) return;
+      if (!api.user && (!guests || !guestName.trim())) return toggleResolved(list[0]);
+      for (const thread of list) toggleResolved(thread);
+      notify(`${list.length} ${list.length > 1 ? "threads" : "thread"} resolved`);
+      clearPicks();
+      toolbar.querySelector<HTMLElement>("button, [tabindex]")?.focus({ preventScroll: true });
+    }, "pick-btn"),
+    button("Clear", () => {
+      clearPicks();
+      toolbar.querySelector<HTMLElement>("button, [tabindex]")?.focus({ preventScroll: true });
+    }, "pick-btn"),
+  );
+  shadow.append(pickBar);
   function renderPins(force = false) {
     const off = hidden || commentsHidden;
     if (off) cancelPinMove();
@@ -3412,6 +3461,11 @@ export function initComments(options: CommentsOptions): CommentsController {
         `.thread-item[data-thread="${CSS.escape(thread.id)}"]`,
       );
       if (item) updateCardPage(item, thread);
+    }
+    const stale = [...picked].filter((id) => !visible.some((t) => t.id === id));
+    if (stale.length) {
+      for (const id of stale) picked.delete(id);
+      syncPicks();
     }
     const snapshot = JSON.stringify([
       selected,
@@ -3495,7 +3549,11 @@ export function initComments(options: CommentsOptions): CommentsController {
         first
           ? `Comment ${number} by ${first.author.name}: ${firstLine(first.body)}`
           : `Comment ${number}`,
-        () => {
+        (event?: Event) => {
+          if (longPressed) return void (longPressed = false);
+          const mouse = event as MouseEvent | undefined;
+          if (pickTouch || mouse?.shiftKey || mouse?.metaKey || mouse?.ctrlKey) return pick(thread.id);
+          if (picked.size) clearPicks();
           // From the keyboard, land in the reply box; Escape brings focus back here.
           const typed = pin.matches(":focus-visible");
           selectThread(thread);
@@ -3503,6 +3561,20 @@ export function initComments(options: CommentsOptions): CommentsController {
         },
         `pin${thread.id === selected ? " active" : ""}${thread.id === hotCard ? " hot" : ""}${thread.resolved ? " resolved" : ""}${rect.attached ? "" : " detached"}`,
       );
+      let longPressed = false,
+        holdTimer = 0;
+      pin.addEventListener("pointerdown", (event) => {
+        if (event.pointerType !== "touch") return;
+        holdTimer = window.setTimeout(() => {
+          longPressed = true;
+          pickTouch = true;
+          if (!picked.has(thread.id)) pick(thread.id);
+        }, 450);
+      });
+      for (const type of ["pointerup", "pointercancel", "pointerleave"])
+        pin.addEventListener(type, () => clearTimeout(holdTimer));
+      pin.setAttribute("aria-pressed", String(picked.has(thread.id)));
+      pin.classList.toggle("picked", picked.has(thread.id));
       pin.textContent = "";
       // The hover card replaces the native tooltip; aria-label stays.
       pin.title = "";
@@ -6969,6 +7041,10 @@ export function initComments(options: CommentsOptions): CommentsController {
       const typing = textEntry(target) || textEntry(active) || event.isComposing;
       if (event.key === "Escape") {
         if (designActive) return;
+        if (picked.size) {
+          event.preventDefault();
+          return clearPicks();
+        }
         if (event.defaultPrevented && !event.composedPath().includes(host)) return;
         // Hidden drafts and selection wait for Show comments; Escape belongs to the page.
         if (commentsHidden && !account) return;

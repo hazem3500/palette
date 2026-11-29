@@ -114,7 +114,7 @@ it("filters rows by label or key and says when nothing matches", () => {
   expect(visibleRows()).toEqual(["Parent element", "Parent element (alternative)", "Move out, after its parent"]);
   expect(headings().filter((_, index) => !root.querySelectorAll("section")[index]!.hidden)).toEqual(["Design canvas", "Experimental geometry"]);
   type("shift k");
-  expect(visibleRows()).toEqual(["Restore feedback"]);
+  expect(visibleRows()).toEqual(["Restore feedback", "Select several pins"]);
   type("escape");
   expect(visibleRows()).toEqual(["Exit Design mode", "Back to the canvas", "Cancel text edit"]);
   expect(root.querySelector<HTMLElement>('[role="status"]')!.hidden).toBe(true);
