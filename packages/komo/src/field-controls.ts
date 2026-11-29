@@ -7,7 +7,7 @@ import { previewStyle } from "./design-preview.js";
 // input and change listeners, Escape, syncFields and token chips keep working unchanged.
 // Comments stay out of the CSS string: they would ship.
 
-const css = `.design-segments{display:flex;flex:1;gap:2px;min-width:0;height:100%;box-sizing:border-box;padding:2px}.design-field:has(>.design-segments)>select{display:none}.design-field:has(>.design-token-binding)>.design-segments{margin-right:24px}.design-segments button{flex:1;display:grid;place-items:center;min-width:0;padding:0;border:0;border-radius:4px;background:none;color:#898680;font:inherit;font-size:10px;cursor:pointer}.design-segments button:hover{color:#f1efeb}.design-segments button[aria-checked=true]{background:#ffffff1a;color:#f1efeb}.design-segments button:focus-visible{outline:1px solid #bda6ef;outline-offset:-1px}.design-segments svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round}.design-field__unit{flex:none;padding-right:8px;color:#77736f;font-size:10px;pointer-events:none}.design-field__unit:empty{display:none}.design-field.design-field:has(>.design-field__unit:not(:empty))>input[data-property]{padding-right:2px}.design-field:has(>.design-token-binding)>.design-field__unit{margin-right:20px}.design-field:is([data-token-mode=token],[data-token-mode=connected])>.design-field__unit{visibility:hidden}.design-field:has(>.design-token-binding>.design-token-off:not([hidden]))>.design-field__unit{margin-right:30px}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected])>:is([data-property],.design-field__unit){visibility:visible}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected])>.design-field__unit{display:block;margin-right:calc(var(--chip,50%) + 30px)}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected]) .design-token-chip{left:auto;width:max-content;max-width:50%;box-sizing:border-box;overflow:clip;overflow-clip-margin:content-box}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected]) .design-token-binding select{left:auto;width:var(--chip,50%)}.design-token-chip__verb{display:contents}.design-field[data-inline-token] .design-token-chip__verb{display:none}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected])>input[data-property]{padding-right:2px}.design-field[data-inline-token]>.palette-tokens:not([data-custom])>.palette-tokens__head,.design-field[data-inline-token] .palette-custom__body>.palette-typed:not(.palette-typed__advanced){display:none}`;
+const css = `.design-box__head{display:flex;align-items:center;justify-content:space-between;height:20px;color:#b5b1ab;font-size:10px}.design-box__link{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:none;color:#77736f;cursor:pointer}.design-box__link:hover{color:#f1efeb}.design-box__link[aria-pressed=true]{background:#ffffff1a;color:#f1efeb}.design-box__link:focus-visible{outline:1px solid #bda6ef}.design-box__link svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round}.design-box__body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 8px}.design-box__body[data-linked=true]{grid-template-columns:minmax(0,1fr)}.design-segments{display:flex;flex:1;gap:2px;min-width:0;height:100%;box-sizing:border-box;padding:2px}.design-field:has(>.design-segments)>select{display:none}.design-field:has(>.design-token-binding)>.design-segments{margin-right:24px}.design-segments button{flex:1;display:grid;place-items:center;min-width:0;padding:0;border:0;border-radius:4px;background:none;color:#898680;font:inherit;font-size:10px;cursor:pointer}.design-segments button:hover{color:#f1efeb}.design-segments button[aria-checked=true]{background:#ffffff1a;color:#f1efeb}.design-segments button:focus-visible{outline:1px solid #bda6ef;outline-offset:-1px}.design-segments svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round}.design-field__unit{flex:none;padding-right:8px;color:#77736f;font-size:10px;pointer-events:none}.design-field__unit:empty{display:none}.design-field.design-field:has(>.design-field__unit:not(:empty))>input[data-property]{padding-right:2px}.design-field:has(>.design-token-binding)>.design-field__unit{margin-right:20px}.design-field:is([data-token-mode=token],[data-token-mode=connected])>.design-field__unit{visibility:hidden}.design-field:has(>.design-token-binding>.design-token-off:not([hidden]))>.design-field__unit{margin-right:30px}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected])>:is([data-property],.design-field__unit){visibility:visible}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected])>.design-field__unit{display:block;margin-right:calc(var(--chip,50%) + 30px)}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected]) .design-token-chip{left:auto;width:max-content;max-width:50%;box-sizing:border-box;overflow:clip;overflow-clip-margin:content-box}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected]) .design-token-binding select{left:auto;width:var(--chip,50%)}.design-token-chip__verb{display:contents}.design-field[data-inline-token] .design-token-chip__verb{display:none}.design-field.design-field[data-inline-token]:is([data-token-mode=token],[data-token-mode=connected])>input[data-property]{padding-right:2px}.design-field[data-inline-token]>.palette-tokens:not([data-custom])>.palette-tokens__head,.design-field[data-inline-token] .palette-custom__body>.palette-typed:not(.palette-typed__advanced){display:none}`;
 
 /** Every option of these fields has a natural icon; other keyword fields keep the listbox. */
 const icons: Record<string, Record<string, string>> = {
@@ -17,6 +17,19 @@ const icons: Record<string, Record<string, string>> = {
     right: "M1.5 2.5h9M4.5 5h6M1.5 7.5h9M4.5 10h6",
     justify: "M1.5 2.5h9M1.5 5h9M1.5 7.5h9M1.5 10h9",
   },
+  "flex-direction": {
+    row: "M1.5 6h8M7 3.5 9.5 6 7 8.5", column: "M6 1.5v8M3.5 7 6 9.5 8.5 7",
+    "row-reverse": "M10.5 6h-8M5 3.5 2.5 6 5 8.5", "column-reverse": "M6 10.5v-8M3.5 5 6 2.5 8.5 5",
+  },
+  "flex-wrap": { nowrap: "M1.5 6h9", wrap: "M1.5 3.5h9M1.5 8.5h9" },
+  "justify-content": {
+    "flex-start": "M1.5 1.5v9M4 3.5v5M6.5 3.5v5", center: "M6 1.5v9M3.5 3.5v5M8.5 3.5v5", "flex-end": "M10.5 1.5v9M8 3.5v5M5.5 3.5v5",
+    "space-between": "M1.5 1.5v9M10.5 1.5v9M6 3.5v5", "space-around": "M3 3.5v5M6 3.5v5M9 3.5v5",
+  },
+  "align-items": {
+    "flex-start": "M1.5 1.5h9M3.5 4v5M7 4v3", center: "M1.5 6h9M3.5 3v6M7 4v4", "flex-end": "M1.5 10.5h9M3.5 3v5M7 5v3",
+    stretch: "M1.5 1.5h9M1.5 10.5h9M3.5 3.5v5M7 3.5v5", baseline: "M1.5 6.5h9M3.5 3v3.5M7 4.5v2",
+  },
   "border-style": {
     none: "M3 3l6 6M9 3 3 9",
     solid: "M1.5 6h9",
@@ -25,7 +38,19 @@ const icons: Record<string, Record<string, string>> = {
   },
 };
 /** Numeric fields edited in the row while they hold one value (a computed shorthand without spaces). */
-const single = new Set(["font-size", "line-height", "letter-spacing", "gap", "border-width", "padding", "margin", "border-radius"]);
+/** Computed keywords that mean one of a segment's values: `start` is left, `normal` stretches or starts. */
+const aliases: Record<string, Record<string, string>> = {
+  "text-align": { start: "left", end: "right" },
+  "justify-content": { start: "flex-start", end: "flex-end", normal: "flex-start", left: "flex-start", right: "flex-end" },
+  "align-items": { start: "flex-start", end: "flex-end", normal: "stretch" },
+};
+/** Spoken and hover names for the layout segments. */
+const names: Record<string, string> = {
+  "flex-start": "Start", "flex-end": "End", center: "Center", "space-between": "Space between", "space-around": "Space around",
+  stretch: "Stretch", baseline: "Baseline", row: "Row", column: "Column", "row-reverse": "Row reversed", "column-reverse": "Column reversed", nowrap: "No wrap", wrap: "Wrap",
+};
+const layout = new Set(["flex-direction", "flex-wrap", "justify-content", "align-items"]);
+const single = new Set(["font-size", "line-height", "letter-spacing", "gap", "row-gap", "column-gap", "border-width", "padding", "margin", "border-radius"]);
 const styled = new WeakSet<Node>();
 /** A bound chip is as wide as its token's name; the value and the chip's hit area make room for it. */
 const chips = globalThis.ResizeObserver && new ResizeObserver((entries) => {
@@ -49,15 +74,23 @@ export function enhance(container: HTMLElement, element: Element): void {
     (root instanceof ShadowRoot ? root : document.head).append(style);
   }
   for (const box of container.querySelectorAll<HTMLElement>(".design-field[data-field-property]")) {
-    if (box.dataset.enhanced) continue;
+    if (box.hasAttribute("data-enhanced")) continue;
     box.dataset.enhanced = "";
     const property = box.dataset.fieldProperty!;
     const control = box.querySelector<HTMLInputElement | HTMLSelectElement>(":scope > [data-property]");
     if (!control) continue;
     if (control instanceof HTMLSelectElement && property === "font-weight")
       for (const option of control.options) option.style.fontWeight = option.value;
-    if (control instanceof HTMLSelectElement && icons[property]) segments(box, control, element, icons[property]);
+    if (control instanceof HTMLSelectElement && icons[property]) segments(box, control, element, icons[property], aliases[property]);
     const inline = single.has(property);
+    // Numeric fields are spinbuttons: the value is announced as a number, with its unit as the text.
+    const spin = control instanceof HTMLInputElement && !!box.querySelector(":scope > .design-field__glyph") ? () => {
+      const text = control.value.trim();
+      if (/^-?\d*\.?\d+[a-z%]*$/i.test(text)) control.setAttribute("aria-valuenow", String(parseFloat(text)));
+      else control.removeAttribute("aria-valuenow");
+      control.setAttribute("aria-valuetext", text || "none");
+    } : undefined;
+    if (spin && !inline && !/design-field--(length|size)/.test(box.className)) follow(control as HTMLInputElement, spin);
     if (!(control instanceof HTMLInputElement) || !(inline || /design-field--(length|size)/.test(box.className))) continue;
     const unit = document.createElement("span");
     unit.className = "design-field__unit";
@@ -78,12 +111,13 @@ export function enhance(container: HTMLElement, element: Element): void {
       // Plain numbers are pixels, except a unitless line height; a value with its own unit or a keyword shows none.
       unit.textContent = property !== "line-height" && /^-?\d*\.?\d+$/.test(control.value.trim()) ? "px" : "";
       settle();
+      spin?.();
     });
   }
 }
 
 /** A radio group of icons: hover previews, a click or an arrow key keeps one change, Escape drops a preview. */
-function segments(box: HTMLElement, select: HTMLSelectElement, element: Element, paths: Record<string, string>) {
+function segments(box: HTMLElement, select: HTMLSelectElement, element: Element, paths: Record<string, string>, alias: Record<string, string> = {}) {
   const group = document.createElement("div");
   group.className = "design-segments";
   group.setAttribute("role", "radiogroup");
@@ -95,8 +129,9 @@ function segments(box: HTMLElement, select: HTMLSelectElement, element: Element,
     button.type = "button";
     button.setAttribute("role", "radio");
     button.value = option.value;
-    button.title = option.label;
-    button.setAttribute("aria-label", option.label);
+    const name = layout.has(select.dataset.property!) ? names[option.value] ?? option.label : option.label;
+    button.title = name;
+    button.setAttribute("aria-label", name);
     button.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="${paths[option.value]}"/></svg>`;
     button.addEventListener("pointerenter", () => {
       drop();
@@ -129,7 +164,7 @@ function segments(box: HTMLElement, select: HTMLSelectElement, element: Element,
   select.after(group);
   // Start and end read as left and right; another value outside the icons checks none.
   follow(select, () => {
-    const value = ({ start: "left", end: "right" } as Record<string, string>)[select.value] ?? select.value;
+    const value = alias[select.value] ?? select.value;
     const at = buttons.findIndex(button => button.value === value);
     buttons.forEach((button, index) => {
       button.setAttribute("aria-checked", String(index === at));

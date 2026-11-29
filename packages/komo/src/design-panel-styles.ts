@@ -36,4 +36,6 @@ export const designPanelStyles = `
 .design-field input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
 .design-field input[type="color"]::-webkit-color-swatch { border:0; border-radius:4px; box-shadow:inset 0 0 0 1px #ffffff26; }
 .design-field input[type="color"]::-moz-color-swatch { border:0; border-radius:4px; }
+.design-box { grid-column:1/-1; min-width:0; }
+.design-box__body .design-field { height:28px; }
 `;
