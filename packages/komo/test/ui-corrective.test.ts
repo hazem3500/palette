@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { expandSheet, openDesign } from "./design-e2e.js";
 
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
@@ -344,6 +344,7 @@ describe.skipIf(!chrome)("public UI corrective regressions", () => {
         await page.goto(origin + '/?case=semantic&baseline=classes');
         await page.waitForFunction(() => !!(window as any).palette);
         await openDesign(page); await page.locator('#target').click();
+        await expandSheet(page);
         const target = page.locator('#target');
         const original = await target.evaluate(el => [el.className, el.getAttribute('style')]);
         const trigger = page.locator('[data-field-property="color"] select[data-picker]');
@@ -396,6 +397,7 @@ describe.skipIf(!chrome)("public UI corrective regressions", () => {
       const original = await target.evaluate(node => [node.className, node.getAttribute("style")]);
       await openDesign(page);
       await target.click();
+      await expandSheet(page);
       const trigger = page.locator('[data-field-property="color"] select[data-picker]');
       await trigger.click();
       await page.locator('.palette-tokens__more').click();
@@ -459,7 +461,7 @@ describe.skipIf(!chrome)("public UI corrective regressions", () => {
       await page.goto(origin + '/?case=radius');
       await page.waitForFunction(() => !!(window as any).palette);
       await openDesign(page); await page.locator('#other').click();
-      const field = page.locator('[data-field-property="border-radius"]');
+      const field = page.locator('.design-inspector [data-field-property="border-radius"]');
       expect(await field.locator('.design-field__label').textContent()).toBe('Corner radius');
       await expect.poll(() => field.locator('.design-field__unit').textContent()).toBe('px');
       await field.locator('select[data-picker]').click();

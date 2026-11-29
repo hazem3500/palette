@@ -81,6 +81,7 @@ export const designModeStyles = `
   .design-inspector[data-empty] .design-inspector__identity { visibility:visible; }
   .design-inspector .design-field { height:34px; }
 }
+@media (max-width:520px) and (pointer:coarse) { .design-inspector .design-field { height:44px; } }
 @media (prefers-reduced-motion:reduce) {
   .design-outline,.design-inspector,.design-inspector__fold svg,.design-inspector__status { transition:none; animation:none; }
 }

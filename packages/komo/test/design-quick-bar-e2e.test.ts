@@ -100,7 +100,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
   it("sits clear of the selection, its handles and the docked inspector, and holds still while edits resize it", async () => {
     const { page, errors } = await open("dark");
     await pick(page, "#card");
-    expect(await page.locator(bar).getAttribute("role")).toBe("toolbar");
+    expect(await page.locator(bar).getAttribute("role")).toBe("group");
     expect(await page.locator(bar).getAttribute("data-mode")).toBe("float");
     expect(await properties(page)).toEqual(["background-color", "border-radius", "font-size"]);
     const card = await rect(page, "#card"), quick = await rect(page, bar), panel = await rect(page, ".design-inspector");
@@ -126,6 +126,38 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.mouse.move(640, 600);
     await page.mouse.wheel(0, 60);
     await expect.poll(async () => (await rect(page, bar)).top).toBeCloseTo(quick.top - 60, -1);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("re-places itself when an edit grows the selection under it, and F2 on the selection enters it", async () => {
+    const { page, errors } = await open("dark");
+    await page.evaluate(() => { document.body.style.minHeight = "3000px"; });
+    await page.locator("#card").evaluate(node => node.scrollIntoView({ block: "start" }));
+    await page.evaluate(() => scrollBy(0, 40));
+    await pick(page, "#card");
+    await page.locator(field("font-size")).fill("90");
+    await page.locator(field("font-size")).press("Enter");
+    await frames(page);
+    expect(overlaps(await rect(page, bar), grow(await rect(page, "#card"), 16))).toBe(false);
+    // F2 on the focused selection frame focuses the bar's first field.
+    await page.locator(field("border-radius")).press("Escape");
+    for (const key of ["F2"]) {
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!.activeElement?.className)).toContain("design-geometry__frame");
+      await page.keyboard.press(key);
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!.activeElement?.getAttribute("data-property"))).toBe("background-color");
+      await page.keyboard.press("Escape");
+    }
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("shows Open panel only while the inspector is folded", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    expect(await page.locator(".design-quickbar__open").isVisible()).toBe(false);
+    await page.locator(".design-inspector__fold").click();
+    expect(await page.locator(".design-quickbar__open").isVisible()).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -194,6 +226,9 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     const card = await rect(page, "#card"), box = await rect(page, ".design-inspector");
     expect(overlaps(card, box)).toBe(false);
     expect(box.bottom).toBeLessThanOrEqual(844);
+    const row = await page.locator(bar).evaluate(node => [...new Set([...node.children].map(child => Math.round(child.getBoundingClientRect().top)))].length);
+    expect(row).toBe(1);
+    expect(await page.getByRole("button", { name: "Open the full inspector" }).innerText()).toBe("");
     if (shots) await page.screenshot({ path: join(shots, "design-quickbar-390.png") });
     await page.locator(field("border-radius")).focus();
     await page.keyboard.press("ArrowUp");

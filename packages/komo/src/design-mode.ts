@@ -410,7 +410,7 @@ export function createDesignMode(options: DesignModeOptions) {
     quickFor = element;
     quick.render(element && fieldContext(element));
   }
-  const quickMode = () => compact() ? "sheet" : media("(max-width:600px),(pointer:coarse)") ? "dock" : "float";
+  const quickMode = () => compact() ? "sheet" : "float";
   /** Scrolling and window resizes move the quick bar with the selection; edits leave it in place. */
   let viewportMoved = false;
   function onViewport() {
@@ -423,6 +423,7 @@ export function createDesignMode(options: DesignModeOptions) {
     // On the compact sheet the bar is the folded inspector; beside the selection it hides with the handles.
     const shown = active && selected?.isConnected && (mode === "sheet" ? panel.hasAttribute("data-folded") : decorating && !showingBefore && !textTools?.element);
     if (!shown) return quick.hide();
+    quick.open.hidden = !panel.hasAttribute("data-folded");
     quick.place(screenRect(selected!), retarget || viewportMoved, mode, (node) => pendingSlot.before(node), panel.hidden ? null : panel.getBoundingClientRect());
     viewportMoved = false;
   }
@@ -433,6 +434,15 @@ export function createDesignMode(options: DesignModeOptions) {
     const focused = options.root.activeElement;
     if (isHTMLElement(focused)) focused.blur();
   }
+  // F2 on the focused selection moves into the quick bar's first field (plain Enter already posts a comment).
+  options.root.addEventListener("keydown", (event) => {
+    const key = event as KeyboardEvent;
+    if (key.key !== "F2" || key.defaultPrevented || key.isComposing || !(key.target as Element | null)?.matches?.(".design-geometry__frame")) return;
+    const first = quick?.first();
+    if (!first || quick!.element.hidden) return;
+    key.preventDefault();
+    first.focus({ preventScroll: true });
+  }, { signal: listeners.signal });
   function openPanel() {
     setFolded(false, true);
     focusSelection();
@@ -538,7 +548,10 @@ export function createDesignMode(options: DesignModeOptions) {
       if (chosen) slim = value;
       value = slim;
     }
+    const changed = value !== panel.hasAttribute("data-folded");
     panel.toggleAttribute("data-folded", value);
+    // Desktop folds and unfolds fade and settle instead of snapping.
+    if (changed && !compact() && !calm() && active) panel.animate([{ opacity: 0.4, transform: "translateY(6px)" }, {}], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
     panel.parentElement?.toggleAttribute("data-design-folded", active && value && !compact());
     fold.setAttribute("aria-expanded", String(!panel.hasAttribute("data-folded")));
     fold.setAttribute("aria-label", panel.hasAttribute("data-folded") ? "Expand inspector" : "Collapse inspector");
@@ -731,12 +744,17 @@ export function createDesignMode(options: DesignModeOptions) {
   heading.addEventListener("pointerdown", (event) => {
     if (!compact() || event.button || (event.target as Element).closest("button")) return;
     const start = event.clientY;
+    const gesture = new AbortController();
+    const stop = () => gesture.abort();
     // A mouse or pen drag leaves the heading; keep its release here, as touch already does.
     try { heading.setPointerCapture(event.pointerId); } catch {}
     heading.addEventListener("pointerup", (end) => {
+      stop();
       const distance = end.clientY - start;
-      if (Math.abs(distance) > 24) setFolded(distance > 0);
-    }, { once: true, signal: listeners.signal });
+      if (Math.abs(distance) > 24) setFolded(distance > 0, true);
+      else if (Math.abs(distance) < 6) setFolded(!panel.hasAttribute("data-folded"), true);
+    }, { signal: AbortSignal.any([gesture.signal, listeners.signal]) });
+    heading.addEventListener("pointercancel", stop, { signal: AbortSignal.any([gesture.signal, listeners.signal]) });
   }, { signal: listeners.signal });
   parent.addEventListener("click", () => select(selected?.parentElement ?? null));
   close.addEventListener("click", () => {

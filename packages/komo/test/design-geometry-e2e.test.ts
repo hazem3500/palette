@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { expandSheet, openDesign } from "./design-e2e.js";
 
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
@@ -100,6 +100,7 @@ describe.skipIf(!chrome)('experimental geometry', () => {
       const sizedStyle = await target.getAttribute('style');
       await drag(page, 'e', 20, 0);
       expect((await target.boundingBox())!.width - sized.width).toBeCloseTo(20, 0);
+      await expandSheet(page);
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       expect(await target.getAttribute('style')).toBe(sizedStyle);
       await keys(page, 'Control+ArrowRight');
@@ -117,6 +118,7 @@ describe.skipIf(!chrome)('experimental geometry', () => {
       await target.hover();
       await handle(page, 'se').waitFor({ state: 'visible' });
       await page.screenshot({ path: join(directory, `geometry-${mode}.png`) });
+      await expandSheet(page);
       await page.getByRole('button', { name: 'Reset', exact: true }).click();
       expect(await target.getAttribute('style')).toBe(baseline);
       await page.evaluate(() => (window as any).palette.destroy());
