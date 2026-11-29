@@ -5979,31 +5979,25 @@ export function initComments(options: CommentsOptions): CommentsController {
         () => !compactSidebar,
       );
       // A phone sheet follows the finger down and closes past 80px or a quick flick.
-      dragHandle.addEventListener("pointerdown", (down) => {
+      dragHandle.onpointerdown = (down) => {
         if (!compactSidebar) return;
         dragHandle.setPointerCapture(down.pointerId);
         let dy = 0,
-          speed = 0,
-          last = down;
-        const move = (event: PointerEvent) => {
-          speed = (event.clientY - last.clientY) / (event.timeStamp - last.timeStamp || 1);
-          last = event;
+          speed = 0;
+        dragHandle.onpointermove = (event) => {
+          speed = event.movementY;
           dy = Math.max(0, event.clientY - down.clientY);
           dialog.style.transform = `translateY(${dy}px)`;
         };
-        const end = (event: PointerEvent) => {
-          dragHandle.removeEventListener("pointermove", move);
-          dragHandle.removeEventListener("pointerup", end);
-          dragHandle.removeEventListener("pointercancel", end);
-          const close = event.type == "pointerup" && (dy > 80 || speed > 0.5);
+        dragHandle.onpointerup = dragHandle.onpointercancel = (event) => {
+          dragHandle.onpointermove = null;
+          const close = event.type == "pointerup" && (dy > 80 || speed > 8);
           dialog.style.transform = close ? "translateY(100%)" : "";
-          const settle = reducedMotion() ? 0 : dialog.animate([{ transform: `translateY(${dy}px)` }, {}], { duration: 200, easing: "cubic-bezier(.32,.72,0,1)" });
-          if (close) settle ? (settle.onfinish = dismiss) : dismiss();
+          const settle = reducedMotion() ? 0 : dialog.animate([{ transform: `translateY(${dy}px)` }, {}], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
+          // The swiped-away sheet leaves as it is, without the card's fade-out.
+          if (close) settle ? (settle.onfinish = () => (dialog.remove(), dismiss())) : dismiss();
         };
-        dragHandle.addEventListener("pointermove", move);
-        dragHandle.addEventListener("pointerup", end);
-        dragHandle.addEventListener("pointercancel", end);
-      });
+      };
     }
     positionDialog();
     if (panel) {
