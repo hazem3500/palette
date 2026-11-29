@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { expandSheet, openDesign } from "./design-e2e.js";
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((path): path is string => !!path && existsSync(path));
 let directory: string, origin: string, server: Server, browser: Browser;
 const evidence = process.env.KOMO_TYPED_EVIDENCE;
@@ -54,13 +54,13 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     page.setDefaultTimeout(5000);
     const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
     await page.goto(`${origin}/?mode=${mode}`); await page.waitForFunction(() => !!(window as any).palette);
-    await openDesign(page); await page.locator("#target").click();
+    await openDesign(page); await page.locator("#target").click(); await expandSheet(page);
     const target = page.locator("#target"), undo = page.locator('.design-inspector__actions [aria-label="Undo"]');
     const original = await target.getAttribute("style");
     let opened = "";
     const open = async (property: string) => {
       opened = property;
-      const trigger = page.locator(`[data-field-property="${property}"] select[data-picker]`);
+      const trigger = page.locator(`.design-inspector__controls [data-field-property="${property}"] select[data-picker]`);
       // Keeping an edit adds the action bar, which shortens the sheet; centred, the trigger stays reachable without scrolling the sheet (a scroll closes the popup).
       await trigger.evaluate(node => node.scrollIntoView({ block: "center" }));
       await trigger.click();
@@ -70,17 +70,17 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     // No Apply button: Enter keeps the value, and closing the popup makes the visit one history entry.
     const keep = async (field: ReturnType<typeof page.locator>) => {
       await field.press("Enter");
-      await page.locator(`[data-field-property="${opened}"] select[data-picker]`).click();
+      await page.locator(`.design-inspector__controls [data-field-property="${opened}"] select[data-picker]`).click();
       await page.locator(".palette-tokens").waitFor({ state: "detached" });
     };
     const close = async () => {
-      await page.locator(`[data-field-property="${opened}"] select[data-picker]`).click();
+      await page.locator(`.design-inspector__controls [data-field-property="${opened}"] select[data-picker]`).click();
       await page.locator(".palette-tokens").waitFor({ state: "detached" });
     };
     const exact = page.getByRole("textbox", { name: "CSS value", exact: true });
     const advanced = async () => { const details = page.locator(".palette-typed__advanced"); if (!await details.evaluate(node => (node as HTMLDetailsElement).open)) await details.locator("summary").click(); };
     expect(await page.getByRole("button", { name: "Apply custom", exact: true }).count()).toBe(0);
-    const radiusTrigger = page.locator('[data-field-property="border-radius"] select[data-picker]');
+    const radiusTrigger = page.locator('.design-inspector__controls [data-field-property="border-radius"] select[data-picker]');
     await radiusTrigger.click();
     await page.locator('.palette-tokens [role="listbox"]').waitFor();
     if (evidence) await page.screenshot({ path: join(evidence, `tokens-${mode}-${width}.png`) });
@@ -105,16 +105,16 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     expect(await target.evaluate(node => node.style.width)).toBe("120px"); expect(await undo.isDisabled()).toBe(true);
     await page.keyboard.press("Escape"); expect(await target.getAttribute("style")).toBe(original);
     await open("width"); await number.fill("8"); await keep(number);
-    expect(await page.locator('[data-field-property="width"]').getAttribute("data-token-mode")).toBe("custom");
+    expect(await page.locator('.design-inspector__controls [data-field-property="width"]').getAttribute("data-token-mode")).toBe("custom");
     // Tokens come first: the chip opens on them.
-    await page.locator('[data-field-property="width"] select[data-picker]').click(); await page.locator('.palette-tokens [role="option"]').filter({ hasText: "Small" }).click();
-    expect(await page.locator('[data-field-property="width"]').getAttribute("data-token-mode")).not.toBe("custom");
+    await page.locator('.design-inspector__controls [data-field-property="width"] select[data-picker]').click(); await page.locator('.palette-tokens [role="option"]').filter({ hasText: "Small" }).click();
+    expect(await page.locator('.design-inspector__controls [data-field-property="width"]').getAttribute("data-token-mode")).not.toBe("custom");
     await undo.click();
-    expect(await page.locator('[data-field-property="width"]').getAttribute("data-token-mode")).toBe("custom");
+    expect(await page.locator('.design-inspector__controls [data-field-property="width"]').getAttribute("data-token-mode")).toBe("custom");
     await undo.click(); expect(await target.getAttribute("style")).toBe(original);
     await open("border-radius"); await advanced(); await exact.fill("25% 30% / 10px 50%"); await exact.press("Enter");
     expect(await target.evaluate(node => node.style.borderRadius)).toBe("25% 30% / 10px 50%");
-    expect(await page.locator('[data-field-property="border-radius"]').getAttribute("data-token-mode")).toBe("custom");
+    expect(await page.locator('.design-inspector__controls [data-field-property="border-radius"]').getAttribute("data-token-mode")).toBe("custom");
     await undo.click(); expect(await target.getAttribute("style")).toBe(original);
     await open("padding"); await advanced(); await exact.fill("calc(1rem + 2px)"); await keep(exact);
     expect(await target.evaluate(node => node.style.padding)).toBe("calc(2px + 1rem)");
@@ -124,9 +124,10 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     expect(await target.evaluate(node => node.style.padding)).toBe("calc(2px + 1rem)");
     await page.keyboard.press("v"); expect(await target.getAttribute("style")).toBe(original);
     await openDesign(page);
+    await expandSheet(page);
     expect(await target.evaluate(node => node.style.padding)).toBe("calc(2px + 1rem)");
     // Layout is a keyword field: its own listbox applies; its token chip lists tokens only.
-    await page.locator('[data-field-property="display"] > select').click();
+    await page.locator('.design-inspector__controls [data-field-property="display"] > select').click();
     await page.locator('.palette-select [role="option"]').filter({ hasText: /^grid$/ }).click();
     expect(await target.evaluate(node => node.style.display)).toBe("grid");
     await undo.click(); expect(await target.evaluate(node => node.style.padding)).toBe("calc(2px + 1rem)");
@@ -169,7 +170,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     await expect.poll(() => target.evaluate(node => node.style.boxShadow)).not.toBe("");
     await page.keyboard.press("Escape");
     await expect.poll(() => target.getAttribute("style")).toBe(original);
-    await openDesign(page);
+    await openDesign(page); await expandSheet(page);
     await open("width");
     await number.fill("1");
     await page.locator('.palette-custom select[aria-label="Width unit"]').selectOption("rem");
@@ -186,7 +187,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     const target = page.locator("#target"), original = await target.getAttribute("style");
     await openDesign(page); await target.click();
     const open = async () => {
-      await page.locator('[data-field-property="width"] select[data-picker]').click();
+      await page.locator('.design-inspector__controls [data-field-property="width"] select[data-picker]').click();
       await page.locator(".palette-tokens").waitFor(); if (await page.locator(".palette-tokens__more").isVisible()) await page.locator(".palette-tokens__more").click();
     };
     const number = page.locator(".palette-tokens").getByRole("textbox", { name: "Width", exact: true });
@@ -203,8 +204,8 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(5000);
     await page.goto(`${origin}/?mode=${mode}`); await page.waitForFunction(() => !!(window as any).palette);
-    await openDesign(page); await page.locator("#target").click();
-    await page.locator('[data-field-property="width"] select[data-picker]').click();
+    await openDesign(page); await page.locator("#target").click(); await expandSheet(page);
+    await page.locator('.design-inspector__controls [data-field-property="width"] select[data-picker]').click();
     await page.locator(".palette-tokens").waitFor(); if (await page.locator(".palette-tokens__more").isVisible()) await page.locator(".palette-tokens__more").click();
     const unit = page.locator('.palette-custom select[aria-label="Width unit"]');
     await unit.click();

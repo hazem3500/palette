@@ -99,7 +99,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("token ownership
     const theme = (id: string) => page.evaluate(id => (window as any).radiusQA.theme(id), id);
     await openDesign(page);
     await target.click();
-    const trigger = page.locator('[data-field-property="color"] select[data-picker]');
+    const trigger = page.locator('.design-inspector__controls [data-field-property="color"] select[data-picker]');
     const choose = async () => {
       await trigger.click();
       await page.locator('.palette-tokens [role="option"]').filter({ hasText: "Accent" }).click();
@@ -122,7 +122,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("token ownership
     expect(await value()).toBe(expected);
     await page.getByRole("button", { name: "After", exact: true }).click();
     expect(await value()).toBe("rgb(34, 34, 34)");
-    const field = page.locator('[data-field-property="color"]');
+    const field = page.locator('.design-inspector__controls [data-field-property="color"]');
     await field.getByRole("button", { name: "Edit color value", exact: true }).click();
     const raw = field.locator('input[data-property="color"]');
     await raw.fill("#ef3340");
@@ -182,7 +182,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("token ownership
     const theme = (id: string) => page.evaluate(id => document.documentElement.setAttribute("data-review-mode", id), id);
     await openDesign(page);
     await target.click();
-    const field = page.locator('[data-field-property="color"]');
+    const field = page.locator('.design-inspector__controls [data-field-property="color"]');
     const trigger = field.locator("select[data-picker]");
     await trigger.waitFor();
     await trigger.click();
@@ -225,7 +225,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("token ownership
     await expect.poll(value).toBe("rgb(187, 187, 187)");
     await openDesign(page);
     await expect.poll(value).toBe("rgb(193, 168, 255)");
-    const fill = page.locator('[data-field-property="background-color"]');
+    const fill = page.locator('.design-inspector__controls [data-field-property="background-color"]');
     await fill.getByRole("button", { name: "Edit background-color value", exact: true }).click();
     await fill.locator('input[data-property="background-color"]').fill("#ef3340");
     await fill.locator('input[data-property="background-color"]').press("Enter");
@@ -267,7 +267,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("token ownership
     const target = page.locator("#target");
     const pick = await target.boundingBox();
     await page.mouse.click(pick!.x + pick!.width * 0.75, pick!.y + pick!.height / 2);
-    const field = page.locator('[data-field-property="border-radius"]');
+    const field = page.locator('.design-inspector__controls [data-field-property="border-radius"]');
     await field.locator("select[data-picker]").waitFor();
     const original = await target.boundingBox();
     const shape = async (id = "target", marker = ".design-outline:not(.design-outline--prospective)") => page.evaluate(({ id, marker }) => {
@@ -358,7 +358,8 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("token ownership
     await page.evaluate(() => { document.querySelector("#radius-link")!.remove(); });
     await aligned();
     const other = page.locator("#other");
-    await other.hover();
+    // The quick bar sits below the selection, over the middle of its neighbour; hover the neighbour's top strip.
+    await other.hover({ position: { x: 8, y: 6 } });
     await other.evaluate(node => { node.className = "surface radius-full"; });
     await aligned("other", ".design-outline--prospective");
     await target.evaluate(node => { node.className = "surface radius-ellipse"; });
@@ -404,7 +405,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("token ownership
     const original = await page.locator("#target").getAttribute("style");
     await openDesign(page);
     await page.locator("#target").click();
-    const field = page.locator(`[data-field-property="${property}"]`);
+    const field = page.locator(`.design-inspector__controls [data-field-property="${property}"]`);
     const input = field.locator(`input[data-property="${property}"]`);
     const value = () => page.locator("#target").evaluate((node, name) => getComputedStyle(node).getPropertyValue(name), property);
     const raw = async (text: string) => {

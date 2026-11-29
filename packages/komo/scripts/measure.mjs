@@ -268,7 +268,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 8,215 -> 8,300: the footer wraps under 420px (count and Before/After, then tools and Comment), so Comment is never clipped; CSS only (8,165 -> 8,255 on main ff2f416).
 // 8,300 -> 8,400: Design mode also opens the props panel for build-time instrumented components (@hazem3500/palette/vite), found on the element's own window (8,255 -> 8,324).
 // Net style and token tracking brings Design mode to 8,449 bytes in CI.
-if (report.optionalDesignMode.gzip > 8_550)
+// 8,550 -> 9,300: the floating quick bar's hooks (placement, Open panel, sheet gestures, F2 entry); the bar itself is its own lazy chunk (8,449 -> 9,239).
+if (report.optionalDesignMode.gzip > 9_300)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).

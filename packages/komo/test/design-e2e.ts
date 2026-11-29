@@ -14,3 +14,10 @@ export async function openDesign(page: Page) {
   await page.keyboard.press("d");
   await waitForInspector(page);
 }
+
+/** On phones a pick leaves the sheet folded to its quick edits; this opens the full inspector. */
+export async function expandSheet(page: Page) {
+  const inspector = page.locator(".design-inspector");
+  if (await inspector.evaluate((node) => node.hasAttribute("data-folded"))) await page.locator(".design-inspector__fold").click();
+  await page.locator(".design-inspector:not([data-folded])").waitFor();
+}

@@ -48,7 +48,7 @@ export function designKeyboard(options: {
     // From the canvas or the focused selection, the selection stays drawn, like any canvas key.
     const selected = options.selected();
     if (selected && (!path.includes(options.host) || focused?.matches(".design-geometry__frame"))) options.select(selected);
-    const back = focused?.isConnected ? focused : field && root?.querySelector(`[data-field-property="${CSS.escape(field)}"] ${focused!.localName}`);
+    const back = focused?.isConnected ? focused : field && root?.querySelector(`:not(.design-quickbar) > [data-field-property="${CSS.escape(field)}"] ${focused!.localName}`);
     if (back instanceof HTMLElement) back.focus({ preventScroll: true });
     // The button takes focus; from the canvas, give it back so canvas keys keep working. Focus in
     // Frame's viewport iframe is on the canvas already, so it stays there.

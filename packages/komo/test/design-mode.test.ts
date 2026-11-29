@@ -879,7 +879,7 @@ describe("design mode preview inspector", () => {
     expect(commentProposals[0]).toMatch(/- color: .* → rgb\(255, 0, 0\)/);
   });
 
-  it("folds the compact sheet while picking and keeps the close control rightmost", () => {
+  it("keeps the compact sheet folded on a pick and keeps the close control rightmost", () => {
     controller.destroy();
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query }));
     vi.stubGlobal("scrollBy", vi.fn());
@@ -893,9 +893,10 @@ describe("design mode preview inspector", () => {
     expect(inspector.hasAttribute("data-folded")).toBe(true);
     expect(fold.getAttribute("aria-expanded")).toBe("false");
     pointer("pointerdown", button);
-    // The sheet unfolds only after the tap completes, never under the finger.
-    expect(inspector.hasAttribute("data-folded")).toBe(true);
     pointer("click", button);
+    // A pick keeps the sheet folded, leaving the quick edits; the fold opens the full inspector.
+    expect(inspector.hasAttribute("data-folded")).toBe(true);
+    fold.click();
     expect(inspector.hasAttribute("data-folded")).toBe(false);
     expect(fold.getAttribute("aria-label")).toBe("Collapse inspector");
     fold.click();

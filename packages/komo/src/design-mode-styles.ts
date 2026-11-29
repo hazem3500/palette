@@ -20,6 +20,7 @@ export const designModeStyles = `
 .design-inspector[hidden] { display:none; }
 /* Frame docks the inspector in the sidebar column beside the scaled page. */
 :host([data-sidebar="background"]) .design-inspector { position:fixed; inset:0 0 0 auto; width:380px; border-radius:0; }
+:host([data-sidebar="background"]) .design-inspector[data-folded] { bottom:auto; }
 /* The floating inspector drags by its heading, like the comment sidebar's grip. */
 :host([data-sidebar="edge"]) .design-inspector__heading { cursor:grab; touch-action:none; padding-top:22px; }
 /* The sidebar's own grip stays visible above the inspector, as it is above Comments. */
@@ -40,10 +41,14 @@ export const designModeStyles = `
 .design-inspector__back svg { rotate:90deg; }
 .design-inspector__back[hidden] { display:none; }
 .design-inspector__back:hover,.design-inspector__parent:hover,.design-inspector__close:hover,.design-inspector__fold:hover,.design-inspector__actions button:hover:not(:disabled) { background:#161616; color:#eee; }
-.design-inspector__fold { display:none; }
+.design-inspector:not([data-ready]) .design-inspector__fold { display:none; }
 .design-inspector__fold svg { transition:rotate .25s var(--ease-smooth-out); }
 .design-inspector[data-folded] .design-inspector__fold svg { rotate:180deg; }
-.design-inspector[data-folded] > :not(.design-inspector__heading) { display:none; }
+.design-inspector[data-folded] > :not(.design-inspector__heading,.design-quickbar) { display:none; }
+/* Slimmed, the docked panel keeps only its heading; the sidebar and its toolbar shrink to fit. */
+:host([data-sidebar="edge"]) .edge-sidebar[data-design-folded]:not([data-morphing]) { height:auto !important; }
+:host([data-sidebar="edge"]) [data-design-folded] > .design-inspector { position:relative; inset:auto; }
+:host([data-sidebar="edge"]) [data-design-folded]:not([data-morphing]) > .toolbar { position:absolute; }
 .design-inspector__controls { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 /* Empty state: the floating sidebar fits a compact, centered hint instead of an empty column. */
 :host([data-sidebar="edge"]) .edge-sidebar[data-design-empty]:not([data-morphing]) { height:auto !important; }
@@ -73,10 +78,10 @@ export const designModeStyles = `
     transform-origin:bottom center;
   }
   .design-inspector__heading { height:52px; padding-left:18px; }
-  .design-inspector__fold { display:grid; }
   .design-inspector[data-empty] .design-inspector__identity { visibility:visible; }
   .design-inspector .design-field { height:34px; }
 }
+@media (max-width:520px) and (pointer:coarse) { .design-inspector .design-field { height:44px; } }
 @media (prefers-reduced-motion:reduce) {
   .design-outline,.design-inspector,.design-inspector__fold svg,.design-inspector__status { transition:none; animation:none; }
 }

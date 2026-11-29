@@ -93,7 +93,7 @@ async function open(mode: string, { theme = "light", viewport = { width: 1280, h
   await openDesign(tab);
   await settle(tab);
   await tab.locator("#card").click();
-  await tab.locator('[data-field-property="background-color"] .design-token-binding').waitFor();
+  await tab.locator('.design-inspector__controls [data-field-property="background-color"] .design-token-binding').waitFor();
   await tab.mouse.move(2, 2);
   await settle(tab);
   return { tab, errors };
@@ -101,7 +101,7 @@ async function open(mode: string, { theme = "light", viewport = { width: 1280, h
 
 /** Opens a field's color popup on Custom from its swatch, once the field is in view. */
 async function picker(tab: Page, property: string) {
-  const field = tab.locator(`[data-field-property="${property}"]`);
+  const field = tab.locator(`.design-inspector__controls [data-field-property="${property}"]`);
   await field.scrollIntoViewIfNeeded();
   await settle(tab);
   await field.locator('input[type="color"]').click();
@@ -175,7 +175,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("the color picke
     await expect.poll(() => tab.locator(".palette-tokens").count()).toBe(0);
     expect(await style(tab)).toBe(original);
     expect(await undo(tab).isDisabled()).toBe(true);
-    expect(await tab.locator('[data-field-property="background-color"] select[data-picker]').evaluate(node => (node.getRootNode() as ShadowRoot).activeElement === node)).toBe(true);
+    expect(await tab.locator('.design-inspector__controls [data-field-property="background-color"] select[data-picker]').evaluate(node => (node.getRootNode() as ShadowRoot).activeElement === node)).toBe(true);
     expect(errors).toEqual([]);
     await tab.close();
   });
@@ -232,7 +232,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("the color picke
     expect(await tab.locator(".palette-color__match").textContent()).toContain("Matches Teal surface");
     await use.click();
     await expect.poll(() => tab.locator(".palette-tokens").count()).toBe(0);
-    await expect.poll(() => tab.locator('[data-field-property="background-color"]').getAttribute("data-token-mode")).toBe("token");
+    await expect.poll(() => tab.locator('.design-inspector__controls [data-field-property="background-color"]').getAttribute("data-token-mode")).toBe("token");
     expect(await entries(tab)).toBe(1);
     await picker(tab, "background-color");
     await tab.getByRole("button", { name: "Document color #c2410c", exact: true }).click();
@@ -249,7 +249,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("the color picke
     await tab.locator(".design-inspector__controls").evaluate(node => { node.scrollTop = node.scrollHeight; });
     await settle(tab);
     const popup = await picker(tab, "border-color");
-    const box = (await popup.boundingBox())!, field = (await tab.locator('[data-field-property="border-color"]').boundingBox())!;
+    const box = (await popup.boundingBox())!, field = (await tab.locator('.design-inspector__controls [data-field-property="border-color"]').boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(256);
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(700);
