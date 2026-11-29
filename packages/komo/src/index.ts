@@ -3364,6 +3364,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   pickBar.hidden = true;
   pickBar.setAttribute("role", "group");
   pickBar.setAttribute("aria-label", "Selected comments");
+  let lastPicked = "";
   const syncPicks = () => {
     for (const pin of pins.querySelectorAll<HTMLElement>(".pin[data-thread]")) {
       const on = picked.has(pin.dataset.thread!);
@@ -3371,7 +3372,9 @@ export function initComments(options: CommentsOptions): CommentsController {
       pin.setAttribute("aria-pressed", String(on));
     }
     if (!picked.size) pickTouch = false;
-    pickCount.textContent = `${picked.size} selected`;
+    const count = `${picked.size} selected`;
+    if (pickCount.textContent !== count && (picked.size || !pickBar.hidden)) live.textContent = picked.size ? count : "Selection cleared";
+    pickCount.textContent = count;
     pickBar.hidden = !picked.size;
     const at = toolbar.getBoundingClientRect();
     Object.assign(pickBar.style, {
@@ -3384,9 +3387,13 @@ export function initComments(options: CommentsOptions): CommentsController {
     syncPicks();
   };
   const pick = (id: string) => {
-    if (!picked.delete(id)) picked.add(id);
+    if (!picked.delete(id)) picked.add(id), (lastPicked = id);
+    else if (lastPicked === id) lastPicked = [...picked].pop() ?? "";
     syncPicks();
   };
+  // After a bulk action, focus goes back to the last pin picked if it is still there, else the toolbar.
+  const refocusPick = (id: string) =>
+    (pins.querySelector<HTMLElement>(`.pin[data-thread="${CSS.escape(id)}"]`) ?? toolbar.querySelector<HTMLElement>("button, [tabindex]"))?.focus({ preventScroll: true });
   pickBar.append(
     pickCount,
     button("Resolve", () => {
@@ -3396,12 +3403,14 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (!api.user && (!guests || !guestName.trim())) return toggleResolved(list[0]);
       for (const thread of list) toggleResolved(thread);
       notify(`${list.length} ${list.length > 1 ? "threads" : "thread"} resolved`);
+      const last = lastPicked;
       clearPicks();
-      toolbar.querySelector<HTMLElement>("button, [tabindex]")?.focus({ preventScroll: true });
+      refocusPick(last);
     }, "pick-btn"),
     button("Clear", () => {
+      const last = lastPicked;
       clearPicks();
-      toolbar.querySelector<HTMLElement>("button, [tabindex]")?.focus({ preventScroll: true });
+      refocusPick(last);
     }, "pick-btn"),
   );
   shadow.append(pickBar);

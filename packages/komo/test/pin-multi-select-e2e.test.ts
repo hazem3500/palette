@@ -93,7 +93,28 @@ describe.skipIf(!chrome)("pin multi-select", () => {
     expect(patched.map((entry) => entry.split(":")[0]).sort()).toEqual(["t1", "t3"]);
     expect(patched.every((entry) => entry.includes('"resolved":true'))).toBe(true);
     expect(await bar.isHidden()).toBe(true);
-    expect(await page.locator("[aria-live=polite]").textContent()).toBe("2 threads resolved");
+    expect(await page.locator(".sr-only[aria-live=polite]").textContent()).toBe("2 threads resolved");
+    await page.close();
+  });
+
+  it("marks picked pins apart from the open one, announces the count and returns focus", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await page.goto(`${origin}/`);
+    const pin = (id: string) => page.locator(`.pin[data-thread="${id}"]`);
+    await pin("t1").waitFor();
+    await pin("t1").click({ modifiers: ["Shift"] });
+    await pin("t3").click({ modifiers: ["Shift"] });
+    const badge = await pin("t1").evaluate((node) => getComputedStyle(node, "::after").content);
+    expect(badge).toBe('""');
+    expect(await pin("t1").evaluate((node) => getComputedStyle(node).boxShadow)).not.toContain("rgb(67, 136, 255)");
+    expect(await page.locator(".pick-bar").textContent()).toContain("2 selected");
+    // The count reaches screen readers through the one shared polite region, not a second live region.
+    expect(await page.locator(".pick-bar [aria-live]").count()).toBe(0);
+    expect(await page.locator('.sr-only[aria-live="polite"]').textContent()).toBe("2 selected");
+    // The fixture page paints no background, so auto follows the light page and the bar uses the light theme variables.
+    expect(await page.locator(".pick-bar").evaluate((node) => getComputedStyle(node).backgroundColor)).toBe("rgb(255, 255, 255)");
+    await page.locator(".pick-bar").getByRole("button", { name: "Clear" }).click();
+    expect(await pin("t3").evaluate((node) => node.getRootNode() instanceof ShadowRoot && (node.getRootNode() as ShadowRoot).activeElement === node)).toBe(true);
     await page.close();
   });
 });
