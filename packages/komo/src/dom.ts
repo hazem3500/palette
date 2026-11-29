@@ -155,3 +155,14 @@ export function googleLogo() {
   image.width = image.height = 18;
   return image;
 }
+
+/** Closes a modal dialog when a press and its release both land on the backdrop outside its box. */
+export function closeOnBackdrop(dialog: HTMLDialogElement, finish: () => void, signal: AbortSignal): void {
+  let outside = false;
+  const beyond = (event: MouseEvent) => {
+    const box = dialog.getBoundingClientRect();
+    return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+  };
+  dialog.addEventListener("pointerdown", (event) => (outside = beyond(event)), { signal });
+  dialog.addEventListener("click", (event) => outside && beyond(event) && finish(), { signal });
+}

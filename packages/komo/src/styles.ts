@@ -352,8 +352,7 @@ small {
   position: absolute;
   inset: 0 0 auto;
   height: 1px;
- left: -16px;
-  right: -16px;  box-shadow: 0 -1px 0 #ffffff08;
+  box-shadow: 0 -1px 0 #ffffff08;
  background: #ffffff08; }
 .author {
   font-weight: 600;
@@ -638,9 +637,11 @@ ${morphingMenuStyles}
 .dialog-head .icon,
 .draft-close,
 .approved-site > .icon {
+  color: #949494;
+}
+.approved-site > .icon {
   width: 25px;
   height: 25px;
-  color: #949494;
 }
 .dialog-head svg,
 .draft-close svg,
@@ -1431,7 +1432,6 @@ ${morphingMenuStyles}
 .dialog:has(.draft-close) .new-comment-composer {
   display: grid;
   gap: 8px;
-  padding: 16px 16px 16px;
   box-shadow: none;
 }
 .new-comment-composer .draft-body {
@@ -1544,8 +1544,7 @@ ${morphingMenuStyles}
 
 .toolbar,
 .panel,
-.dialog-head,
-.comment-drag-handle {
+.dialog-head {
   -webkit-user-select: none;
   user-select: none;
 }

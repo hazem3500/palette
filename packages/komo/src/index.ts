@@ -747,7 +747,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   let previewClosing = false;
   let previewThread: string | null = null;
   let previewMotion: Animation | null = null;
-  let openingPreview: DOMRect | null = null;
+  let openingPreview = false;
   let hoverPreviewKey = "";
   const hidePreview = (immediate = false) => {
     clearTimeout(previewTimer);
@@ -2172,12 +2172,10 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   let appliedScale = 1;
   let appliedViewport = "";
-  const mobileViewportBottom = () =>
-    (window.visualViewport?.offsetTop ?? 0) +
-    Math.min(innerHeight, window.visualViewport?.height ?? innerHeight) -
-    innerHeight;
+  const screenHeight = () => Math.min(innerHeight, window.visualViewport?.height ?? innerHeight);
+  const mobileViewportBottom = () => (window.visualViewport?.offsetTop ?? 0) + screenHeight() - innerHeight;
   function setMobilePanelOrigin() {
-    const panelHeight = Math.max(1, Math.min(innerHeight, window.visualViewport?.height ?? innerHeight) * 0.9);
+    const panelHeight = Math.max(1, screenHeight() * 0.9);
     const bottom = mobileViewportBottom();
     const pill = drawerShell().getBoundingClientRect();
     host.style.setProperty("--mobile-pill-x", `${pill.left + pill.width / 2 - innerWidth / 2}px`);
@@ -2198,10 +2196,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       innerWidth,
       innerHeight,
     )
-      ? Math.min(
-          innerHeight,
-          window.visualViewport?.height ?? innerHeight,
-        )
+      ? screenHeight()
       : innerHeight;
     const viewportKey = `${innerWidth}:${innerHeight}:${viewportHeight}:${zoom}:${expanded}:${account}:${sidebarMode}:${designActive}:${window.visualViewport?.offsetTop ?? 0}`;
     if (appliedViewport === viewportKey) return;
@@ -2949,10 +2944,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       cancelledLinks.delete(thread.id);
       threadRequest = { id: thread.id, inspect: false, pending: false, rejected: false, opened: true };
     }
-    openingPreview =
-      previewThread === thread.id && !pinPreview.hidden
-        ? pinPreview.getBoundingClientRect()
-        : null;
+    openingPreview = previewThread === thread.id && !pinPreview.hidden;
     if (openingPreview) hidePreview(true);
     selected = thread.id;
     draft = null;
@@ -2963,7 +2955,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     const fromMobileSidebar = compactSidebar && expanded;
     if (fromMobileSidebar) toggleExpanded(false);
     const rect = onThreadPage(thread) ? locateAnchor(thread.anchor) : null;
-    const view = Math.min(innerHeight, window.visualViewport?.height ?? innerHeight);
+    const view = screenHeight();
     // On a phone the thread docks at the bottom: bring a low target up above it.
     if (
       rect?.attached &&
@@ -4161,8 +4153,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         };
         previous
           .animate([visible, hidden], { ...timing, fill: "forwards" })
-          .finished.then(() => previous.remove())
-          .catch(() => previous.remove());
+          .finished.then(() => previous.remove(), () => previous.remove());
         next.animate([hidden, visible], timing);
       } else copyPage.replaceChildren(next);
     }
@@ -6101,8 +6092,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           );
           exit.currentTime = elapsed;
           exit.finished
-            .then(() => leaving.remove())
-            .catch(() => leaving.remove());
+            .then(() => leaving.remove(), () => leaving.remove());
           for (const emoji of arriving) {
             const enter = emoji.animate(
               [
@@ -6129,7 +6119,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         }
       }
     }
-    openingPreview = null;
+    openingPreview = false;
     const messages = dialog.querySelector(".messages");
     if (messages) messages.scrollTop = scroll;
     if (account && !changing) dialog.scrollTop = accountScroll;
@@ -6139,7 +6129,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       );
       if (next) {
         next.focus({ preventScroll: true });
-        if (caret !== null && caret !== undefined)
+        if (caret != null)
           next.setSelectionRange(caret, caret);
       }
     }
@@ -6173,10 +6163,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     if (ms) outlineTimer = setTimeout(() => showOutline(outlineHover), ms);
   }
   function positionDialog() {
-    const availableHeight = Math.min(
-      innerHeight,
-      window.visualViewport?.height ?? innerHeight,
-    );
+    const availableHeight = screenHeight();
     const dialog = dialogs.firstElementChild as HTMLElement | null;
     if (!dialog || account) return;
     const thread = threads.find((t) => t.id === selected);
@@ -7162,27 +7149,23 @@ export function initComments(options: CommentsOptions): CommentsController {
     if (linking === request) linking = null;
     if (destroyed || threadRequest !== request || !threads.some((item) => item.id === thread.id)) return;
     const url = new URL(location.href);
-    if (url.searchParams.get("comment") === request.id) {
-      url.searchParams.delete("comment");
-      url.searchParams.delete("comment-view");
-      history.replaceState(history.state, "", url);
-    }
+    if (url.searchParams.get("comment") === request.id) dropDeepLink(url);
     checkPage();
     request.opened = true;
     if (!expanded) toggleExpanded(true);
     selectThread(thread, true);
     if (request.inspect && onThreadPage(thread)) void openThreadInDesign(thread);
   }
+  function dropDeepLink(url: URL) {
+    url.searchParams.delete("comment");
+    url.searchParams.delete("comment-view");
+    history.replaceState(history.state, "", url);
+  }
   /** Open ?comment=<id> once its page and anchor render, then drop the param. */
   async function openDeepLink() {
     const url = new URL(location.href);
     const id = url.searchParams.get("comment");
-    if (id && cancelledLinks.has(id)) {
-      url.searchParams.delete("comment");
-      url.searchParams.delete("comment-view");
-      history.replaceState(history.state, "", url);
-      return;
-    }
+    if (id && cancelledLinks.has(id)) return dropDeepLink(url);
     if (threadRequest?.pending) return;
     // Remember the link before the comments load: a host redirect can drop the query first.
     if (id && threadRequest?.id !== id) {
