@@ -490,10 +490,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
 
   it("eases an interrupted fold from where it is, without a jump", async () => {
     const { page, errors } = await open("dark", { width: 1280, height: 800 }, "no-preference");
+    // No wait for the sidebar's opening spring: a fold lands it at rest first, so the fold ends where the panel settles.
     await pick(page, "#card");
-    // The sidebar's own opening morph overshoots its height; sample the fold, not that.
-    await page.locator(".edge-sidebar:not([data-morphing])").waitFor();
-    await frames(page);
     const heights = await page.evaluate(() => new Promise<number[]>(done => {
       const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!;
       const panel = host.shadowRoot!.querySelector<HTMLElement>(".design-inspector")!;
@@ -509,9 +507,13 @@ describe.skipIf(!chrome)("Design quick bar", () => {
         tick();
       }));
     }));
-    // The re-click starts from the height it interrupted, then eases one way (the curve is steep, so frames are not equal steps).
+    // The re-click starts from the height it interrupted, then eases one way to where the panel settles, with no
+    // snap at the end (the curve is steep, so frames are not equal steps; the start may sit in the opening spring's overshoot).
+    await frames(page);
+    const rest = await page.locator(".design-inspector").evaluate(node => node.getBoundingClientRect().height);
     expect(Math.abs(heights[1] - heights[0]), heights.join()).toBeLessThanOrEqual(2);
-    for (let i = 2; i < heights.length; i++) expect(heights[i] + 1, heights.join()).toBeGreaterThanOrEqual(heights[i - 1]);
+    for (let i = 2; i < heights.length; i++) expect(Math.abs(heights[i] - rest), heights.join()).toBeLessThanOrEqual(Math.abs(heights[i - 1] - rest) + 1);
+    expect(heights.at(-1), heights.join()).toBe(rest);
     expect(errors).toEqual([]);
     await page.close();
   });

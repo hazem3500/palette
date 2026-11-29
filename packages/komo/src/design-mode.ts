@@ -30,6 +30,8 @@ export interface DesignModeOptions {
   /** Configured Before/After and selection keys. */
   keys?: import("./shortcuts.js").DesignKeys;
   page?(): string;
+  /** Ends the sidebar's own open morph, so a fold eases to the panel's resting height. */
+  settle?(): void;
   bounds?(element: Element): { left: number; top: number; right: number; bottom: number } | undefined;
   /** Link for a component's repository-relative source, e.g. through `sourceUrl`. */
   sourceHref?(path: string, line?: number): string | undefined;
@@ -543,6 +545,7 @@ export function createDesignMode(options: DesignModeOptions) {
     }
     const changed = value !== panel.hasAttribute("data-folded");
     const flip = () => {
+      if (changed) options.settle?.();
       panel.toggleAttribute("data-folded", value);
       panel.parentElement?.toggleAttribute("data-design-folded", active && value && !compact());
     };
