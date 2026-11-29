@@ -190,6 +190,18 @@ export function createDesignMode(options: DesignModeOptions) {
     });
   });
 
+  // On-canvas padding and margin handles and distance guides ship with Design mode, not behind the geometry flag.
+  let spacing: ReturnType<typeof import("./design-spacing.js")["bindSpacing"]> | undefined;
+  void import("./design-spacing.js").then(module => {
+    if (listeners.signal.aborted) return;
+    spacing = module.bindSpacing({
+      options, signal: listeners.signal, selected: () => selected, hovered: () => hovered,
+      enabled: () => active && decorating && !showingBefore && !textTools?.element,
+      before: () => showingBefore, remember, track, history, update: updateActions,
+      tokens: () => reactPanelModule,
+    });
+  }, () => undefined);
+
   function remember(element: DesignTarget, property: string, value = element.style.getPropertyValue(property), priority = element.style.getPropertyPriority(property)) {
     const token = reactPanelModule?.originalDesignTokenStyle(element, property);
     let values = originals.get(element);
@@ -234,6 +246,7 @@ export function createDesignMode(options: DesignModeOptions) {
   let fieldsSettling = 0;
   function showBefore(on: boolean, animate = true) {
     geometry?.cancel();
+    spacing?.cancel();
     decorating = false;
     renderOutlines();
     if (on === showingBefore) return;
@@ -418,6 +431,7 @@ export function createDesignMode(options: DesignModeOptions) {
   let peek: DesignTarget | null = null;
   function renderOutlines(retarget = false) {
     geometry?.render();
+    spacing?.render();
     outlineFor(selected ?? hovered ?? peek, selected || !hovered ? "selected" : "hover", retarget);
     outlineFor(selected && hovered !== selected ? hovered : null, "hover", false, prospective);
   }
@@ -671,6 +685,7 @@ export function createDesignMode(options: DesignModeOptions) {
   }
   function cancelPreview() {
     geometry?.cancel();
+    spacing?.cancel();
     options.root.dispatchEvent(new Event("palette-preview-cancel"));
   }
   /** Style rows to propose or copy; a structural move's hidden original is not a `display` change. */
