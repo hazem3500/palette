@@ -5,6 +5,8 @@ type MenuAction = {
   icon: keyof typeof icons;
   onSelect: () => void;
   destructive?: boolean;
+  /** Modified clicks (Shift/Cmd/Ctrl, incl. Shift+Enter) toggle this row instead of selecting it; the menu stays open. */
+  toggle?: { pressed(): boolean; run(): void };
 };
 
 export function actionMenu(label: string, actions: MenuAction[]) {
@@ -22,7 +24,11 @@ export function actionMenu(label: string, actions: MenuAction[]) {
   const items = actions.map((action) => {
     const item = button(
       action.label,
-      () => {
+      (event) => {
+        if (action.toggle && (event.shiftKey || event.metaKey || event.ctrlKey)) {
+          action.toggle.run();
+          return;
+        }
         root.open = false;
         toggle.focus({ preventScroll: true });
         action.onSelect();
@@ -32,6 +38,7 @@ export function actionMenu(label: string, actions: MenuAction[]) {
     );
     item.append(el("span", "", action.label));
     item.setAttribute("role", "menuitem");
+    if (action.toggle) item.setAttribute("aria-pressed", String(action.toggle.pressed()));
     item.tabIndex = -1;
     menu.append(item);
     return item;

@@ -78,6 +78,27 @@ const open = (page: Page) => page.evaluate(async () => {
   return shown - started;
 });
 
+// From the click that places a pin until its composer is on screen.
+async function place(page: Page, selector: string) {
+  await page.evaluate(() => {
+    (window as any).placed = new Promise<number>((done) => {
+      window.addEventListener("pointerdown", () => {
+        const started = performance.now(), root = document.body.lastElementChild!.shadowRoot!;
+        const check = () => {
+          if (performance.now() - started > 3000) return done(-1) // never appeared;
+          const input = root.querySelector<HTMLElement>("textarea,[role=textbox]");
+          if (input && input.getBoundingClientRect().width && getComputedStyle(input).visibility !== "hidden") done(performance.now() - started);
+          else requestAnimationFrame(check);
+        };
+        check();
+      }, { capture: true, once: true });
+    });
+  });
+  const box = (await page.locator(selector).boundingBox())!;
+  await page.mouse.click(box.x + box.width - 20, box.y + box.height - 20);
+  return page.evaluate(() => (window as any).placed as Promise<number>);
+}
+
 const scroll = (page: Page) => page.evaluate(async () => {
   const root = document.body.lastElementChild!.shadowRoot!;
   const pin = root.querySelector<HTMLElement>('.pin[data-thread="thread-4"]')!;
@@ -104,7 +125,7 @@ const scroll = (page: Page) => page.evaluate(async () => {
   return { p95: frames[Math.floor(frames.length * 0.95)], drift: Math.max(...drift), hidden: hidden.length, rebuilt: !pin.isConnected };
 });
 
-it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts the host layout", async () => {
+it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts the host layout", { timeout: 90000 }, async () => {
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     const phone = viewport.width < 600;
     const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
@@ -135,14 +156,14 @@ it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts t
     expect(pins.hidden, "pins stay visible while scrolling").toBe(0);
     expect(pins.rebuilt, "pins are moved, not rebuilt, while scrolling").toBe(false);
     for (const run of [pins, again]) expect(run.drift, "pins stay on their element").toBeLessThan(1.5);
-    for (const run of [pins, again]) expect(run.p95, `scroll frame p95 at ${viewport.width}px`).toBeLessThan(25);
+    // 20 ms rules out 40 fps; real runs measure about 16.7 ms.
+    for (const run of [pins, again]) expect(run.p95, `scroll frame p95 at ${viewport.width}px`).toBeLessThan(20);
 
     await open(page);
-    await scroll(page);
+    const openRun = await scroll(page);
+    expect(openRun.p95, `scroll frame p95 with a thread open at ${viewport.width}px`).toBeLessThan(20);
+    expect(openRun.drift, "pins stay on their element with a thread open").toBeLessThan(1.5);
     await page.waitForTimeout(300);
-    const shift = await page.evaluate(() => (window as any).shift);
-    console.log(`budgets ${viewport.width}px: open median ${opens[2].toFixed(1)}ms, scroll p95 ${pins.p95.toFixed(1)}/${again.p95.toFixed(1)}ms, drift ${pins.drift.toFixed(2)}px, layout shift ${shift}`);
-    expect(shift, `host layout shift at ${viewport.width}px`).toBe(0);
     if (phone) {
       // On a phone the open thread is an edge-to-edge sheet with the toolbar tucked away.
       const sheet = await page.evaluate(() => {
@@ -151,6 +172,27 @@ it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts t
       });
       expect(sheet).toEqual({ width: viewport.width, toolbar: "hidden" });
     }
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(250);
+
+    // Placing a pin: comment mode, a click, and the composer is on screen.
+    const placed = [];
+    for (let i = 0; i < 5; i++) {
+      if (await page.locator(".catch").isHidden()) await page.keyboard.press("c");
+      await page.locator(".catch").waitFor({ timeout: 5000 });
+      placed.push(await place(page, "#card-" + [2, 3, 4, 5, 6][i]));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(250);
+      if (await page.locator(".catch").isVisible()) await page.keyboard.press("Escape");
+      await page.waitForTimeout(150);
+    }
+    expect(placed, `every placement shows its composer at ${viewport.width}px`).not.toContain(-1);
+    placed.sort((a, b) => a - b);
+    expect(placed[2], `pin placement at ${viewport.width}px`).toBeLessThan(100);
+    await page.waitForTimeout(300);
+    const shift = await page.evaluate(() => (window as any).shift);
+    console.log(`budgets ${viewport.width}px: open median ${opens[2].toFixed(1)}ms, scroll p95 ${pins.p95.toFixed(1)}/${again.p95.toFixed(1)}ms, open-thread p95 ${openRun.p95.toFixed(1)}ms drift ${openRun.drift.toFixed(2)}px, placement median ${placed[2].toFixed(1)}ms, drift ${pins.drift.toFixed(2)}px, layout shift ${shift}`);
+    expect(shift, `host layout shift at ${viewport.width}px`).toBe(0);
     await context.close();
   }
 });

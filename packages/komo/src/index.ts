@@ -3380,7 +3380,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   pickBar.setAttribute("aria-label", "Selected comments");
   let lastPicked = "";
   const syncPicks = () => {
-    for (const pin of pins.querySelectorAll<HTMLElement>(".pin[data-thread]")) {
+    for (const pin of pins.querySelectorAll<HTMLElement>(".pin[data-thread], .menu-action[data-thread]")) {
       const on = picked.has(pin.dataset.thread!);
       pin.classList.toggle("picked", on);
       pin.setAttribute("aria-pressed", String(on));
@@ -3756,7 +3756,12 @@ export function initComments(options: CommentsOptions): CommentsController {
       bounds,
       pin: (thread: Thread) => pinFor(thread, measured.get(thread.id)!.rect),
       summary: (thread: Thread) => firstLine(thread.comments[0]?.body ?? ""),
-      open: (thread: Thread) => selectThread(thread),
+      open: (thread: Thread) => {
+        if (picked.size) clearPicks();
+        selectThread(thread);
+      },
+      picked: (thread: Thread) => picked.has(thread.id),
+      pick: (thread: Thread) => pick(thread.id),
       menu: actionMenu,
     };
     // Pins on distinct targets whose 24px hit areas overlap at the current scale merge.
