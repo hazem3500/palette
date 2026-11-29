@@ -114,6 +114,17 @@ describe("card placement", () => {
     expect(place.y).toBeGreaterThanOrEqual(12);
     expect(place.y + 680).toBeLessThanOrEqual(700);
   });
+  it("avoids covering controls and the anchor, and keeps its side while scrolling", () => {
+    const choice: { side?: number } = {};
+    const button = { left: 150, top: 195, right: 400, bottom: 240 };
+    const place = placeCard(pin(100, 200), 320, 140, area, { targets: () => [button], choice });
+    expect(place).toEqual({ x: 100, y: 242 });
+    // The same side holds after the controls scroll out of reach.
+    expect(placeCard(pin(100, 210), 320, 140, area, { targets: () => [], choice })).toEqual({ x: 100, y: 252 });
+    const anchor = { left: 60, top: 150, right: 300, bottom: 400 };
+    const beside = placeCard(pin(100, 200), 200, 140, area, { anchor, choice: {} });
+    expect(beside.x >= anchor.right || beside.y + 140 <= anchor.top || beside.x + 200 <= anchor.left).toBe(true);
+  });
   it("treats a bare point as a pin-sized box", () => {
     expect(pinBox({ x: 100, y: 100 })).toEqual({ left: 96, top: 72, right: 112, bottom: 104 });
   });

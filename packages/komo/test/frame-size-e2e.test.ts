@@ -452,7 +452,8 @@ describe.skipIf(!chrome)("Frame size controls", () => {
         expect(card!.right, `${label} right`).toBeLessThanOrEqual(bounds.right + 1);
         expect(card!.top, `${label} top`).toBeGreaterThanOrEqual(bounds.top - 1);
         expect(card!.bottom, `${label} bottom`).toBeLessThanOrEqual(bounds.bottom + 1);
-        expect(gap(card!, target), `${label} gap to its pin`).toBeLessThanOrEqual(24);
+        // A card may step just past the pinned element so it never covers it or its controls.
+        expect(gap(card!, target), `${label} gap to its pin`).toBeLessThanOrEqual(48);
         // Beside the pin, never over it or the point it marks.
         const overlap = Math.max(0, Math.min(card!.right, target.x + target.width) - Math.max(card!.left, target.x)) *
           Math.max(0, Math.min(card!.bottom, target.y + target.height) - Math.max(card!.top, target.y));
