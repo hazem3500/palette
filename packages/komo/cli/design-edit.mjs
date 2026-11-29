@@ -271,8 +271,20 @@ export function designEditFromProse(body, selector) {
     // Token values from the Tokens view apply page-wide, so they target :root.
     if (header[1] === "token") target ||= ":root";
     let layout = "";
+    // A suggestion's fenced diff: `-  prop: before;` / `+  prop: after;` lines inside the rule block.
+    let fence = false;
+    const diff = { before: new Map(), after: new Map() };
     for (const line of lines.slice(1)) {
-      if (line.startsWith("Target: ")) target ||= line.slice(8).trim();
+      if (fence) {
+        if (/^```/.test(line)) fence = false;
+        else {
+          const declaration = /^([-+])\s+([\w-]+)\s*:\s*(.*?);?\s*$/.exec(line);
+          if (declaration) diff[declaration[1] === "-" ? "before" : "after"].set(declaration[2], declaration[3]);
+        }
+        continue;
+      }
+      if (header[1] === "style" && /^```diff\s*$/.test(line)) fence = true;
+      else if (line.startsWith("Target: ")) target ||= line.slice(8).trim();
       else if (header[1] === "geometry") {
         if (line.startsWith("Layout: ")) layout = line.slice(8).trim().slice(0, 200);
         // "- Move Button “Save”: from Toolbar (3rd) → Sidebar (1st)", then "From: …" and "To: …" lines.
@@ -301,6 +313,10 @@ export function designEditFromProse(body, selector) {
         // Previews can record a property that ended where it started.
         if (item && JSON.stringify(item.from) !== JSON.stringify(item.to)) changes.push(item);
       }
+    }
+    for (const [property, to] of diff.after) {
+      const from = diff.before.get(property);
+      if (from !== to) changes.push({ kind: "css", property, from: from ?? "", to });
     }
   }
   // A move line without its From and To lines can't be applied; keep the rest of the edit.

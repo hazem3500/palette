@@ -108,15 +108,17 @@ export function selectionViews(options: {
     catch { options.message("Couldn't copy changes. Try again."); }
   }), "Copy changes");
   copy.append(icon("copy"));
+  /** One element carries its own comment; several, or tokens, make a page comment. */
+  const send = (format: (text: string) => string) => {
+    const text = proposal();
+    const [only] = items;
+    const target = items.length === 1 && !tokens?.size && only.here ? only.element : pageDocument().body;
+    options.reset();
+    options.mode?.onComment(target, text ? format(text) : undefined);
+  };
   actions.append(
-    button("Comment with changes", () => {
-      const text = proposal();
-      // One element carries its own comment; several, or tokens, make a page comment.
-      const [only] = items;
-      const target = items.length === 1 && !tokens?.size && only.here ? only.element : pageDocument().body;
-      options.reset();
-      options.mode?.onComment(target, text || undefined);
-    }),
+    button("Send as suggestion", () => send(suggestionBody)),
+    button("Comment with changes", () => send(text => text), "design-pending__plain"),
     copy,
     tip(button("Discard all", () => {
       discard();
@@ -245,23 +247,67 @@ export function selectionViews(options: {
 }
 
 /** On-demand helpers for Design mode's footer: Copy CSS, comment proposals and tool tooltips. */
+const GENERATED_ID = /^radix-|^:r|_r_|«r/;
+const TEST_ATTRS = ["data-testid", "data-test-id", "data-test", "data-cy", "data-qa"];
+// State, library and Palette's own attributes change at runtime, so they never name an element.
+const VOLATILE_ATTR = /^data-(state|orientation|highlighted|disabled|side|align|open|selected|active|checked|pressed|expanded|loading|motion|index|key|focus\w*|hover\w*|palette\w*|komo\w*|radix\w*|headlessui\w*|reach\w*|rac\w*|v-\w+|react\w*|astro\w*)$/;
+// Hashed or state-like classes (CSS modules, styled-components, is-open) are not stable across builds or interaction.
+const UNSTABLE_CLASS = /^(css|sc|jsx|svelte|emotion|astro)-|^_|__[\w-]*\d|^(is|has)-|^(active|open|selected|hover|focus|disabled|checked|current|show|hidden)$|^(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{6,}$|[:[\]/.!%]/i;
+
+const unique = (element: Element, selector: string) => {
+  try {
+    const found = (element.getRootNode() as Document | ShadowRoot).querySelectorAll(selector);
+    return found.length === 1 && found[0] === element;
+  } catch { return false; }
+};
+const quoted = (value: string) => `"${value.replace(/["\\]/g, "\\$&")}"`;
+
+/** A node's own handles, most stable first: id, test attributes, data-*, form name, then its classes. */
+function handles(node: Element): string[] {
+  const tag = node.tagName.toLowerCase();
+  const list: string[] = [];
+  if (node.id && !GENERATED_ID.test(node.id) && node.id.length <= 60) list.push(`#${CSS.escape(node.id)}`);
+  const attr = (name: string) => {
+    const value = node.getAttribute(name);
+    return value && value.length <= 48 && !/\s/.test(value) ? `${tag}[${name}=${quoted(value)}]` : "";
+  };
+  for (const name of TEST_ATTRS) list.push(attr(name));
+  for (const { name } of node.attributes) if (name.startsWith("data-") && !TEST_ATTRS.includes(name) && !VOLATILE_ATTR.test(name)) list.push(attr(name));
+  if (/^(input|select|textarea|button|form)$/.test(tag)) list.push(attr("name"));
+  const classes = [...node.classList].filter(name => !UNSTABLE_CLASS.test(name));
+  for (let count = 1; count <= Math.min(3, classes.length); count++) list.push(`${tag}${classes.slice(0, count).map(name => `.${CSS.escape(name)}`).join("")}`);
+  return list.filter(Boolean);
+}
+
 /**
- * A selector that matches exactly `element`: a path of :nth-of-type steps from
- * body or the nearest unique, non-generated id. Utility classes alone match
- * dozens of elements in Tailwind apps, so they only label the last step.
+ * A selector that matches exactly `element`, verified with querySelectorAll. It prefers an
+ * id (not React or Radix generated), a test or data-* attribute, then a short unique class chain
+ * (hashed and state classes skipped), and otherwise a structural path from the nearest id or
+ * data-* anchor (else body), whose steps use those same handles.
  */
 export function cssSelector(element: Element): string {
-  const parts: string[] = [];
+  for (const handle of handles(element)) if (unique(element, handle)) return handle;
+  const steps: string[] = [];
   for (let node: Element | null = element; node; node = node.parentElement) {
-    // React useId and Radix ids change between renders, as in anchors.ts.
-    const id = node.id && !/^radix-|^:r|_r_|«r/.test(node.id) ? `#${CSS.escape(node.id)}` : "";
-    if (id && node.ownerDocument.querySelectorAll(id).length === 1) return [id, ...parts].join(" > ");
-    if (node === node.ownerDocument.body || !node.parentElement) return [node.tagName.toLowerCase(), ...parts].join(" > ");
-    const classes = node === element ? [...node.classList].slice(0, 2).map((name) => `.${CSS.escape(name)}`).join("") : "";
-    const index = [...node.parentElement.children].filter((child) => child.tagName === node!.tagName).indexOf(node) + 1;
-    parts.unshift(`${node.tagName.toLowerCase()}${classes}:nth-of-type(${index})`);
+    const tag = node.tagName.toLowerCase();
+    if (node === node.ownerDocument.body || !node.parentElement) {
+      steps.unshift(tag);
+      break;
+    }
+    const list = handles(node);
+    const same = [...node.parentElement.children].filter(child => child.tagName === node!.tagName);
+    // Only an id or data-* attribute anchors a path; a class chain would be brittle on its own.
+    const anchor = list.find(handle => handle.startsWith("#") || handle.includes("["));
+    if (node !== element && anchor && unique(node, anchor)) {
+      steps.unshift(anchor);
+      break;
+    }
+    const classes = list.filter(handle => !handle.startsWith("#") && !handle.includes("["));
+    // Utility classes match dozens of elements in Tailwind apps, so they only label a step.
+    const label = list.find(handle => handle.includes("[")) ?? classes[Math.min(1, classes.length - 1)] ?? tag;
+    steps.unshift(`${label}${same.length > 1 ? `:nth-of-type(${same.indexOf(node) + 1})` : ""}`);
   }
-  return parts.join(" > ");
+  return steps.join(" > ");
 }
 
 export function cssText(element: Element, values: Map<string, string>): string {
@@ -295,6 +341,27 @@ export function designProposal(
     parts[0] = lines.join("\n");
   }
   return parts.join("\n\n") || undefined;
+}
+
+/**
+ * A proposal as a suggestion an agent can apply: each style section's rows become one rule
+ * block in a fenced diff (`-  prop: before;` / `+  prop: after;`) under a plain summary line.
+ * Other sections, and the Target and context lines, stay as they are; the card parses both forms.
+ */
+export function suggestionBody(proposal: string): string {
+  return proposal.split(/\n{2,}/).map(chunk => {
+    const lines = chunk.split("\n");
+    const target = lines.find(line => line.startsWith("Target: "))?.slice(8);
+    if (!/^Proposed style changes? \(preview only\)$/.test(lines[0]) || !target) return chunk;
+    const rows = lines.flatMap(line => {
+      const [, property, before, after] = /^- ([\w-]+): (.*?) → (.*)$/.exec(line) ?? [];
+      return property ? [{ property, before: before === "(unset)" ? "" : before, after }] : [];
+    });
+    if (!rows.length) return chunk;
+    const diff = rows.flatMap(({ property, before, after }) => [...before ? [`-  ${property}: ${before};`] : [], `+  ${property}: ${after};`]);
+    const summary = rows.map(({ property, before, after }) => before ? `${property} ${before} to ${after}` : `${property} to ${after}`).join(", ");
+    return [...lines.filter(line => !/^- [\w-]+: .* → /.test(line)), `Summary: ${summary}`, "```diff", `${target} {`, ...diff, "}", "```"].join("\n");
+  }).join("\n\n");
 }
 
 /**
