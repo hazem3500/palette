@@ -10,6 +10,7 @@ export function reviewCommands() {
   return [
     command("Post comment", "Enter", "Comments"),
     command("New line", "Enter", "Comments", { shift: true }),
+    { label: "Select several pins", group: "Comments", keys: ["Shift"], gesture: "Click", aria: "Shift + Click" },
   ];
 }
 

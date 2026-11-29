@@ -1,7 +1,7 @@
 import { morphingMenuStyles } from "./morphing-menu-styles.js";
 // Compact and dot pins draw small inside a 24px hit target anchored at the
 // pin's tip; hover, focus, a nearby pointer or selection expand them in place.
-const collapsedPin = `.pin:not(.active, .hot, :hover, :focus-visible, [data-near], [data-moving], [data-dragging])`;
+const collapsedPin = `.pin:not(.active, .picked, .hot, :hover, :focus-visible, [data-near], [data-moving], [data-dragging])`;
 const collapsed = `.pins[data-size] > ${collapsedPin}`;
 // Same-target stacks fan out by swapping custom properties: on hover, focus, the open or
 // highlighted comment, or a tap (data-open). Collapsing waits 150ms so the pointer can travel.
@@ -534,12 +534,24 @@ ${morphingMenuStyles}
   font-size: 13px;
   color: #202124;
 }
-.pin.active {
+.pin.active, .pin.picked {
   box-shadow:
     0 0 0 2px #fff,
     0 0 0 4px #4388ff,
     0 4px 14px #0003;
 }
+.pick-bar {
+  position: fixed; z-index: 6; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px;
+  border-radius: 14px; background: #202124; color: #fff; font-weight: 500;
+  box-shadow: 0 8px 24px #0004; pointer-events: auto; white-space: nowrap;
+  animation: pick-in 160ms cubic-bezier(.22,1,.36,1);
+}
+.pick-bar[hidden] { display: none; }
+.pick-bar button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #ffffff1f; color: inherit; font: inherit; cursor: pointer; }
+@media (pointer: coarse) { .pick-bar button { min-height: 44px; } }
+@keyframes pick-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+@media (prefers-reduced-motion: reduce) { @keyframes pick-in { from { opacity: 0; transform: translateX(-50%); } } }
 .pin.resolved {
   background: #bfc9c4;
   color: #293c31;
