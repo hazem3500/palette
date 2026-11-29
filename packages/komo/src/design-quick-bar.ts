@@ -15,7 +15,7 @@ const calm = () => typeof matchMedia !== "function" || matchMedia("(prefers-redu
 const live = import("./live-colors.js").catch(() => null);
 const controls = import("./field-controls.js").catch(() => null);
 
-export const quickBarStyles = `.design-quickbar{position:fixed;z-index:8;top:0;left:0;display:flex;align-items:center;gap:6px;box-sizing:border-box;padding:6px;border-radius:12px;background:#0d0d0d;box-shadow:0 0 0 1px #ffffff1a,0 8px 28px #0006;color:#e9e6e1;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color-scheme:dark;white-space:nowrap;pointer-events:none}.design-quickbar>*{pointer-events:auto}.design-quickbar[hidden]{display:none}.design-quickbar>.design-field{flex:none;width:calc(var(--lead,24px) + var(--chars,7)*1ch + 22px);margin-top:0!important}.design-quickbar>.design-field--color{width:112px}.design-quickbar .design-field__label{width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%);pointer-events:none}.design-quickbar .design-field:has(.design-field__glyph)>input{padding-left:var(--lead)}.design-quickbar__open{flex:none;display:grid;place-items:center;height:28px;padding:0 10px;border:0;border-radius:7px;background:#ffffff0f;color:#e9e6e1;font:inherit;font-size:11px;font-weight:500;cursor:pointer}.design-quickbar__open:hover{background:#ffffff1a;color:#fff}.design-quickbar :focus-visible{outline:2px solid var(--accent,#bda6ef);outline-offset:2px}.design-quickbar[data-mode=sheet]{position:static;flex-wrap:wrap;margin:0 12px 12px;padding:0;background:none;box-shadow:none;border-radius:0}.design-quickbar[data-mode=sheet]>.design-field{flex:1 1 72px;width:auto;height:34px}@media (pointer:coarse){.design-quickbar[data-mode=sheet]>.design-field{height:44px}}.design-quickbar[data-mode=sheet] .design-quickbar__open{display:none}.design-quickbar[data-mode=sheet]>.design-field--color{flex-basis:120px}.design-quickbar__open[hidden]{display:none}@media (max-width:520px) and (pointer:coarse){.design-inspector .design-inspector__back,.design-inspector .design-inspector__close,.design-inspector .design-inspector__fold{min-width:44px;height:44px}}:host(.light) .design-quickbar{background:#fff;box-shadow:0 0 0 1px #0000001a,0 8px 28px #0000001f;color:#1f1d1b;color-scheme:light}:host(.light) .design-quickbar[data-mode=sheet]{background:none;box-shadow:none}:host(.light) .design-quickbar .design-field{background:#0000000a;color:#6f6b66}:host(.light) .design-quickbar .design-field:hover{box-shadow:inset 0 0 0 1px #0000001f}:host(.light) .design-quickbar .design-field:focus-within{box-shadow:inset 0 0 0 1px #8b6ff0}:host(.light) .design-quickbar .design-field>input:not([type=color]){color:#1f1d1b}:host(.light) .design-quickbar .design-field__unit{color:#8a8580}:host(.light) .design-quickbar__open{background:#0000000a;color:#1f1d1b}:host(.light) .design-quickbar__open:hover{background:#00000014;color:#000}`;
+export const quickBarStyles = `.design-quickbar{position:fixed;z-index:8;top:0;left:0;display:flex;align-items:center;gap:6px;box-sizing:border-box;padding:6px;border-radius:12px;background:#0d0d0d;box-shadow:0 0 0 1px #ffffff1a,0 8px 28px #0006;color:#e9e6e1;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color-scheme:dark;white-space:nowrap;pointer-events:none}.design-quickbar>*{pointer-events:auto}.design-quickbar[hidden]{display:none}.design-quickbar>.design-field{flex:none;width:calc(var(--lead,24px) + var(--chars,7)*1ch + 22px);margin-top:0!important}.design-quickbar>.design-field--color{width:112px}.design-quickbar .design-field__label{width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%);pointer-events:none}.design-quickbar .design-field:has(.design-field__glyph)>input{padding-left:var(--lead)}.design-quickbar__open{flex:none;display:grid;place-items:center;height:28px;padding:0 10px;border:0;border-radius:7px;background:#ffffff0f;color:#e9e6e1;font:inherit;font-size:11px;font-weight:500;cursor:pointer}@media (hover:hover) and (pointer:fine){.design-quickbar__open:hover{background:#ffffff1a;color:#fff}}.design-quickbar :focus-visible{outline:2px solid var(--accent,#bda6ef);outline-offset:2px}.design-quickbar[data-mode=sheet]{position:static;flex-wrap:wrap;margin:0 12px 12px;padding:0;background:none;box-shadow:none;border-radius:0}.design-quickbar[data-mode=sheet]>.design-field{flex:1 1 72px;width:auto;height:34px}@media (pointer:coarse){.design-quickbar[data-mode=sheet]>.design-field{height:44px}}.design-quickbar[data-mode=sheet] .design-quickbar__open{display:none}.design-quickbar[data-mode=sheet]>.design-field--color{flex-basis:120px}.design-quickbar__open[hidden]{display:none}.design-quickbar>.design-field{transition:opacity .12s ease}.design-quickbar[data-upgrading]>.design-field{opacity:0;transition:none}@media (prefers-reduced-motion:reduce){.design-quickbar>.design-field{transition:none}}@media (max-width:520px) and (pointer:coarse){.design-inspector .design-inspector__back,.design-inspector .design-inspector__close,.design-inspector .design-inspector__fold{min-width:44px;height:44px;-webkit-tap-highlight-color:transparent}}:host(.light) .design-quickbar{background:#fff;box-shadow:0 0 0 1px #0000001a,0 8px 28px #0000001f;color:#1f1d1b;color-scheme:light}:host(.light) .design-quickbar[data-mode=sheet]{background:none;box-shadow:none}:host(.light) .design-quickbar .design-field{background:#0000000a;color:#6f6b66}@media (hover:hover) and (pointer:fine){:host(.light) .design-quickbar .design-field:hover{box-shadow:inset 0 0 0 1px #0000001f}}:host(.light) .design-quickbar .design-field:focus-within{box-shadow:inset 0 0 0 1px #8b6ff0}:host(.light) .design-quickbar .design-field>input:not([type=color]){color:#1f1d1b}:host(.light) .design-quickbar .design-field__unit{color:#8a8580}:host(.light) .design-quickbar__open{background:#0000000a;color:#1f1d1b}@media (hover:hover) and (pointer:fine){:host(.light) .design-quickbar__open:hover{background:#00000014;color:#000}}`;
 
 export function createQuickBar(options: { mount: ParentNode; host: Element; signal: AbortSignal; open(): void; leave(): void }) {
   const bar = document.createElement("div");
@@ -27,22 +27,20 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   open.setAttribute("aria-label", "Open the full inspector");
   open.textContent = "Open panel";
   open.addEventListener("click", options.open);
-  // Design mode marks Escape handled before it gets here, so only composing and an open popover hold it back.
-  // Escape lets a field cancel its edit and keeps focus there; one with nothing to cancel hands focus
-  // back to the canvas. Design mode stays open (design-mode.ts). Arrows step values, so Tab moves between the bar's controls.
+  // Escape steps outward: from a field (after it cancels its edit) to the bar itself, then out to the
+  // inspector's heading. Design mode stays open (design-mode.ts); focus never lands on Close.
+  bar.tabIndex = -1;
   bar.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.isComposing || bar.querySelector("[aria-expanded=true]")) return;
-    const target = event.target as HTMLInputElement, before = target.value;
-    setTimeout(() => {
-      if (target.value !== before) target.focus({ preventScroll: true });
-      else options.leave();
-    });
+    const inField = event.target !== bar;
+    setTimeout(() => { if (inField) bar.focus({ preventScroll: true }); else options.leave(); });
   }, true);
   // F2 on the focused selection (also inside Frame's viewport) moves into the first field; plain Enter already posts a comment.
   onPage(options.host, "keydown", (event: KeyboardEvent) => {
     const from = event.composedPath()[0] as Element | undefined;
     if (event.key !== "F2" || event.defaultPrevented || event.isComposing || bar.hidden || !from) return;
-    if (!from.matches?.(".design-geometry__frame") && from.ownerDocument === document) return;
+    // Only the selection frame (or Frame's viewport document) hands F2 over; an editable target in the app keeps it.
+    if (!from.closest?.(".design-geometry__frame")) return;
     const first = bar.querySelector<HTMLElement>("[data-property]");
     if (!first) return;
     event.preventDefault();
@@ -51,23 +49,26 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   // On a phone the folded sheet rises above the on-screen keyboard while a field has focus.
   const lift = () => {
     const sheet = bar.dataset.mode === "sheet" ? bar.closest<HTMLElement>(".design-inspector") : null, vv = window.visualViewport;
-    if (sheet) sheet.style.marginBottom = vv && bar.matches(":focus-within") ? `${Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px` : "";
+    if (sheet) sheet.style.transform = vv && bar.matches(":focus-within") ? `translateY(${-Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px)` : "";
   };
   bar.addEventListener("focusin", lift);
   bar.addEventListener("focusout", () => setTimeout(lift));
   window.visualViewport?.addEventListener("resize", lift, { signal: options.signal });
+  window.visualViewport?.addEventListener("scroll", lift, { signal: options.signal });
   options.mount.append(bar);
 
   let element: DesignTarget | null = null;
-  let at: [number, number] | null = null, side: Side | null = null, motion: Animation | undefined;
-  // The bar's size and the last placement's inputs: unchanged inputs skip the measuring (`stale` forces one).
-  let size: [number, number] | null = null, stale = true, placed = "", placedAt = 0, badges = "";
-  const marks = () => [...options.mount.querySelectorAll<HTMLElement>(".design-spacing__label[data-kind=measure]:not([hidden])")];
+  let at: [number, number] | null = null, side: Side | null = null, motion: Animation | undefined, folding: Animation | undefined;
+  // The bar's size and the last placement's inputs: explicit signals (selection, Open panel, resize, upgrade) drop it.
+  let size: [number, number] | null = null, openHidden = open.hidden;
+  /** The rulers' guides and badges the bar keeps off. */
+  const rulers = () => [...options.mount.querySelectorAll<HTMLElement>(".design-spacing__line,.design-spacing__label")]
+    .map((node) => node.getBoundingClientRect()).filter((box) => box.width || box.height);
+  addEventListener("resize", () => { size = null; }, { signal: options.signal });
 
   /** Each field is as wide as its value and unit need. */
   const fit = () => {
     size = null;
-    stale = true;
     for (const field of bar.querySelectorAll<HTMLElement>(".design-field:not(.design-field--color)")) {
       const input = field.querySelector("input"), unit = field.querySelector(".design-field__unit");
       field.style.setProperty("--chars", String(Math.max(3, input?.value.length ?? 3) + (unit?.textContent?.length ?? 0) + 2));
@@ -82,7 +83,6 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   function render(context: Context | null) {
     if (!context) {
       element = null;
-      stale = true;
       shown = "";
       bar.replaceChildren();
       return void (bar.hidden = true);
@@ -104,7 +104,14 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     }
     bar.append(open);
     fit();
-    void controls.then((module) => { if (element === context.element) { module?.enhance(bar, context.element); size = null; stale = true; } });
+    // The fields stay clear until their controls upgrade, then fade in without moving.
+    bar.dataset.upgrading = "";
+    void controls.then((module) => {
+      if (element !== context.element) return;
+      module?.enhance(bar, context.element);
+      size = null;
+      requestAnimationFrame(() => { if (element === context.element) delete bar.dataset.upgrading; });
+    });
     const color = [...bar.querySelectorAll<HTMLElement>(".design-field--color")];
     void live.then((module) => { if (element === context.element) module?.liveColors(color, context.element, valueFor); });
   }
@@ -129,21 +136,12 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     if (bar.dataset.mode !== mode) {
       bar.dataset.mode = mode;
       at = side = size = null;
-      stale = true;
       bar.style.translate = "";
       if (mode === "sheet") mountSheet(bar);
       else if (bar.parentNode !== options.mount) options.mount.append(bar);
     }
     if (mode !== "float") return;
-    const labels = marks(), signature = labels.map((node) => node.textContent).join();
-    if (signature !== badges) move = true;
-    // Unchanged selection, mode and Open panel state need no measuring; a moved panel settles within a moment of a retarget.
-    const key = `${rect.left},${rect.top},${rect.width},${rect.height},${open.hidden}`, now = performance.now();
-    if (!move && !stale && !wasHidden && key === placed && now - placedAt > 700) return;
-    if (move || stale) placedAt = now;
-    placed = key;
-    stale = false;
-    badges = signature;
+    if (open.hidden !== openHidden) { openHidden = open.hidden; size = null; }
     size ??= [bar.offsetWidth, bar.offsetHeight];
     const [width, height] = size;
     const root = document.documentElement, box = panel();
@@ -160,12 +158,19 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       at = [x, y];
       bar.style.translate = `${x}px ${y}px`;
     };
-    // An edit that grows the selection leaves the bar put (kept inside the viewport and off the panel) unless it now reaches the selection.
+    // The rulers' guides and badges (halfway along each measured gap) are off limits in every slot.
+    const hits = rulers();
+    const clash = (x: number, y: number) => hits.some((b) => x - 4 < b.right && b.left < x + width + 4 && y - 4 < b.bottom && b.top < y + height + 4);
+    // An edit that grows the selection leaves the bar put (kept inside the viewport and off the panel) unless it now
+    // reaches the selection or a ruler; a ruler alone moves it without the entrance fade.
+    let quiet = false;
     if (!move && at && !wasHidden) {
       const x = clampX(at[0]), y = clampY(at[1]);
       const near = rect.left - CLEAR < x + width && x < rect.right + CLEAR && rect.top - CLEAR < y + height && y < rect.bottom + CLEAR;
-      if (!near) return write(x, y);
-      side = null;
+      const blocked = clash(x, y);
+      if (!near && !blocked) return write(x, y);
+      if (near) side = null;
+      else quiet = true;
     }
     // The margin handles sit in the margin box; keep clear of that too.
     const style = styleOf(element);
@@ -177,20 +182,30 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       right: vw - rect.right - CLEAR - width - EDGE,
       left: rect.left - start - CLEAR - width - EDGE,
     };
-    // The distance badges the rulers draw (halfway along each measured gap) are off limits too.
-    const above = [clampX(rect.left), clampY(rect.top - CLEAR - height)];
-    for (const badge of labels) {
-      const b = badge.getBoundingClientRect();
-      if (above[0] - 4 < b.right && b.left < above[0] + width + 4 && above[1] - 4 < b.bottom && b.top < above[1] + height + 4) room.above = -1;
-    }
+    const aligned = (name: Side): [number, number] => [
+      clampX(name === "right" ? rect.right + CLEAR : name === "left" ? rect.left - CLEAR - width : rect.left),
+      clampY(name === "above" ? rect.top - CLEAR - height : name === "below" ? rect.bottom + CLEAR : rect.top),
+    ];
+    // A slot that meets a ruler slides along its edge of the selection to the first clear spot beside that ruler.
+    const slot = (name: Side): [number, number] | null => {
+      if (room[name] < 0) return null;
+      const [x, y] = aligned(name), across = name === "above" || name === "below";
+      const tries: [number, number][] = [[x, y], ...hits.flatMap((b): [number, number][] => across
+        ? [[clampX(b.right + 5), y], [clampX(b.left - width - 5), y]] : [[x, clampY(b.bottom + 5)], [x, clampY(b.top - height - 5)]])];
+      return tries.find(([px, py]) => !clash(px, py) && (across ? px < rect.right && px + width > rect.left : py < rect.bottom && py + height > rect.top)) ?? null;
+    };
     // A scroll keeps the side it has while it fits, so the bar travels with the selection.
     const previous = side;
-    if (!side || room[side] < 0) side = sides.find((name) => room[name] >= 0) ?? sides.reduce((best, name) => room[name] > room[best] ? name : best);
-    const x = clampX(side === "right" ? rect.right + CLEAR : side === "left" ? rect.left - CLEAR - width : rect.left);
-    const y = clampY(side === "above" ? rect.top - CLEAR - height : side === "below" ? rect.bottom + CLEAR : rect.top);
+    if (!side || !slot(side)) {
+      const found = sides.find((name) => slot(name));
+      // Every slot meets a ruler: a ruler-only nudge stays put rather than jump onto another.
+      if (!found && quiet) return;
+      side = found ?? sides.reduce((best, name) => room[name] > room[best] ? name : best);
+    }
+    const [x, y] = slot(side) ?? aligned(side);
     const from = at;
     write(x, y);
-    if (calm() || from && side === previous) return;
+    if (calm() || quiet || from && side === previous) return;
     motion?.cancel();
     // It arrives with a short fade and a 4px drift away from the selection.
     const drift = side === "above" ? "0 4px" : side === "below" ? "0 -4px" : side === "right" ? "-4px 0" : "4px 0";
@@ -204,17 +219,21 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     hide() { last = undefined; bar.hidden = true; },
     /** Folds or unfolds the docked panel (`change` flips it), easing its height; reduced motion snaps. */
     fold(panel: HTMLElement, change: () => void) {
+      // A new fold cancels the one in flight and measures from the settled height.
+      folding?.cancel();
+      folding = undefined;
+      panel.style.overflow = "";
       const from = panel.offsetHeight;
       change();
       const to = panel.offsetHeight;
       if (calm() || from === to) return;
       panel.style.overflow = "hidden";
-      const run = panel.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 200, easing: smooth });
-      run.onfinish = run.oncancel = () => { panel.style.overflow = ""; };
+      const run = folding = panel.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 200, easing: smooth });
+      run.onfinish = run.oncancel = () => { if (folding === run) { folding = undefined; panel.style.overflow = ""; } };
     },
     sync(dirty: (control: Element) => boolean) { if (element) { syncFields(bar, dirty); fit(); } },
     open,
     first: () => bar.querySelector<HTMLElement>("[data-property]"),
-    destroy() { cancelAnimationFrame(pending); motion?.cancel(); bar.remove(); },
+    destroy() { cancelAnimationFrame(pending); motion?.cancel(); folding?.cancel(); bar.remove(); },
   };
 }

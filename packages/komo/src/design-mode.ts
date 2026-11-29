@@ -427,10 +427,11 @@ export function createDesignMode(options: DesignModeOptions) {
     quick.place(screenRect(selected!), retarget || viewportMoved, mode, (node) => pendingSlot.before(node), () => panel.hidden ? null : panel.getBoundingClientRect());
     viewportMoved = false;
   }
-  /** Escape from the quick bar returns to the selection on the canvas, ready for its arrow-key moves; focus never drops to the page. */
+  /** A second Escape leaves the quick bar for the inspector's heading; focus never drops to the page or onto Close. */
   function focusCanvas() {
+    if (title.getClientRects().length) return focusSelection();
     const frame = options.root.querySelector<HTMLElement>(".design-geometry__frame");
-    (frame?.getClientRects().length ? frame : close).focus({ preventScroll: true });
+    if (frame?.getClientRects().length) frame.focus({ preventScroll: true });
   }
   function openPanel() {
     setFolded(false, true);
@@ -666,10 +667,10 @@ export function createDesignMode(options: DesignModeOptions) {
   function escape(event: KeyboardEvent) {
     if (!active || event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
     if (event.defaultPrevented && !event.composedPath().includes(options.host)) return;
+    // The quick bar steps out to the inspector heading instead (design-quick-bar.ts).
+    if (quick && event.composedPath().includes(quick.element)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    // The quick bar hands focus back to the canvas instead (design-quick-bar.ts).
-    if (quick && event.composedPath().includes(quick.element)) return;
     // One press leaves; the selection comes back on the next entry, as do pending previews.
     resume = selected && [selected, page()];
     clearSelection();

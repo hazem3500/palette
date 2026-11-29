@@ -85,6 +85,11 @@ async function open(theme: "light" | "dark", viewport = { width: 1280, height: 8
 
 
 const bar = ".design-quickbar";
+const focused = (page: Page) => page.evaluate(() => {
+  const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
+  const node = host.shadowRoot!.activeElement as HTMLElement | null;
+  return node ? `${node.className}|${node.dataset.property ?? ""}` : "";
+});
 const field = (property: string) => `${bar} [data-field-property="${property}"] [data-property="${property}"]`;
 const properties = (page: Page) => page.locator(`${bar} [data-field-property]`).evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.fieldProperty));
 const translate = (page: Page) => page.locator(bar).evaluate(node => (node as HTMLElement).style.translate);
@@ -149,8 +154,9 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(overlaps(await rect(page, bar), grow(await rect(page, "#card"), 16))).toBe(false);
     // F2 on the focused selection frame focuses the bar's first field.
     await page.locator(field("border-radius")).press("Escape");
+    await page.locator(".design-geometry__frame").focus();
     for (const key of ["F2"]) {
-      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!.activeElement?.className)).toContain("design-geometry__frame");
+      await expect.poll(() => focused(page)).toContain("design-geometry__frame");
       await page.keyboard.press(key);
       await expect.poll(() => page.evaluate(() => [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!.activeElement?.getAttribute("data-property"))).toBe("background-color");
       await page.keyboard.press("Escape");
@@ -202,10 +208,9 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(order.filter((name) => ["border-radius", "font-size", "Open panel", "outside"].includes(name))).toEqual(["border-radius", "font-size", "Open panel", "outside"]);
     await page.locator(field("border-radius")).focus();
     await page.keyboard.press("Escape");
-    await expect.poll(() => page.evaluate(() => {
-      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
-      return host.shadowRoot!.activeElement?.className;
-    })).toContain("design-geometry__frame");
+    await expect.poll(() => focused(page)).toContain("design-quickbar|");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => focused(page)).toContain("design-inspector__target");
     expect(await page.locator('.design-inspector[aria-hidden="false"]').count()).toBe(1);
     await page.getByRole("button", { name: "Open the full inspector" }).click();
     await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
@@ -287,23 +292,74 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
-  it("takes two Escapes: the first cancels an edit and stays, the second returns to the canvas", async () => {
+  it("takes two Escapes: the first cancels an edit and lands on the bar, the second moves to the panel heading, never Close", async () => {
     const { page, errors } = await open("dark");
     await pick(page, "#card");
-    const active = () => page.evaluate(() => {
-      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
-      const node = host.shadowRoot!.activeElement as HTMLElement | null;
-      return node?.dataset.property ?? node?.className ?? "";
-    });
     const radius = page.locator(field("border-radius"));
     await radius.focus();
     await radius.fill("30");
     await page.keyboard.press("Escape");
     await expect.poll(() => radius.inputValue()).toBe("10");
-    await expect.poll(active).toBe("border-radius");
+    await expect.poll(() => focused(page)).toContain("design-quickbar|");
     await page.keyboard.press("Escape");
-    await expect.poll(active).toContain("design-geometry__frame");
+    await expect.poll(() => focused(page)).toContain("design-inspector__target");
+    // Enter on the heading must not close Design mode.
+    await page.keyboard.press("Enter");
+    await frames(page);
+    expect(await page.locator(".design-inspector").getAttribute("data-state")).not.toBe("closing");
+    expect(await page.locator(bar).isVisible()).toBe(true);
     expect(await page.locator(".design-geometry__frame").getAttribute("aria-keyshortcuts")).toBe("F2");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("leaves F2 to an input in the app", async () => {
+    const { page, errors } = await open("dark");
+    await page.evaluate(() => { const input = Object.assign(document.createElement("input"), { id: "app-input" }); document.querySelector("main")!.append(input); });
+    await pick(page, "#card");
+    await page.locator("#app-input").focus();
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe("app-input");
+    const prevented = await page.evaluate(() => new Promise<boolean>(done => {
+      const input = document.getElementById("app-input")!;
+      input.addEventListener("keydown", event => setTimeout(() => done(event.defaultPrevented)), { once: true });
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "F2", bubbles: true, composed: true, cancelable: true }));
+    }));
+    expect(prevented).toBe(false);
+    expect(await focused(page)).not.toContain("design-quickbar");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("holds still while hovering neighbours, and never sits on a ruler guide or distance badge", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const before = await rect(page, bar);
+    await page.locator("#row > span").first().hover();
+    await frames(page);
+    await frames(page);
+    expect(await rect(page, bar)).toEqual(before);
+    for (const target of ["#swatch", "#row > span", "#card"]) {
+      await pick(page, "#swatch");
+      await page.locator(target).first().hover();
+      await frames(page);
+      await frames(page);
+      const quick = await rect(page, bar);
+      const rulers = await page.locator(".design-spacing__line, .design-spacing__label").evaluateAll(nodes =>
+        nodes.map(node => node.getBoundingClientRect().toJSON()).filter(box => box.width || box.height));
+      for (const box of rulers) expect(overlaps(quick, box), `${target} ${JSON.stringify(box)}`).toBe(false);
+    }
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("cancels a fold in flight and never leaves the panel clipped", async () => {
+    const { page, errors } = await open("dark", { width: 1280, height: 800 }, "no-preference");
+    await pick(page, "#card");
+    const overflow = () => page.locator(".design-inspector").evaluate(node => (node as HTMLElement).style.overflow);
+    await page.locator(".design-inspector__fold").dblclick();
+    await expect.poll(() => page.locator(".design-inspector").evaluate(node => node.getAnimations().length)).toBeLessThanOrEqual(1);
+    await expect.poll(overflow).toBe("");
+    expect(await page.locator(".design-inspector").getAttribute("data-folded")).toBeNull();
     expect(errors).toEqual([]);
     await page.close();
   });

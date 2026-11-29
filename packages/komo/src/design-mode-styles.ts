@@ -40,7 +40,7 @@ export const designModeStyles = `
 .design-inspector__back svg,.design-inspector__close svg,.design-inspector__fold svg,.design-inspector__actions svg { width:16px; height:16px; }
 .design-inspector__back svg { rotate:90deg; }
 .design-inspector__back[hidden] { display:none; }
-.design-inspector__back:hover,.design-inspector__parent:hover,.design-inspector__close:hover,.design-inspector__fold:hover,.design-inspector__actions button:hover:not(:disabled) { background:#161616; color:#eee; }
+@media (hover:hover) and (pointer:fine) { .design-inspector__back:hover,.design-inspector__parent:hover,.design-inspector__close:hover,.design-inspector__fold:hover,.design-inspector__actions button:hover:not(:disabled) { background:#161616; color:#eee; } }
 .design-inspector:not([data-ready]) .design-inspector__fold { display:none; }
 .design-inspector__fold svg { transition:rotate .25s var(--ease-smooth-out); }
 .design-inspector[data-folded] .design-inspector__fold svg { rotate:180deg; }
