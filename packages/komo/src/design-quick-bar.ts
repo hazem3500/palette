@@ -11,13 +11,16 @@ type Side = "above" | "below" | "right" | "left";
 const CLEAR = 20, EDGE = 12;
 const sides: Side[] = ["above", "below", "right", "left"];
 const smooth = "cubic-bezier(.22,1,.36,1)";
-const calm = () => typeof matchMedia !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Missing matchMedia (jsdom) reads as a calm, wide screen.
+const query = (text: string) => globalThis.matchMedia?.(text);
+const reduced = query("(prefers-reduced-motion: reduce)"), phone = query("(max-width:520px)");
+const calm = () => !reduced || reduced.matches;
 const live = import("./live-colors.js").catch(() => null);
 const controls = import("./field-controls.js").catch(() => null);
 
-export const quickBarStyles = `.design-quickbar{position:fixed;z-index:8;top:0;left:0;display:flex;align-items:center;gap:6px;box-sizing:border-box;padding:6px;border-radius:12px;background:#0d0d0d;box-shadow:0 0 0 1px #ffffff1a,0 8px 28px #0006;color:#e9e6e1;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color-scheme:dark;white-space:nowrap;pointer-events:none}.design-quickbar:not([data-faded])>*{pointer-events:auto}.design-quickbar[hidden]{display:none}.design-quickbar>.design-field{flex:none;width:calc(var(--lead,24px) + var(--chars,7)*1ch + 22px);margin-top:0!important}.design-quickbar>.design-field--color{width:112px}.design-quickbar .design-field__label{width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%);pointer-events:none}.design-quickbar .design-field:has(.design-field__glyph)>input{padding-left:var(--lead)}.design-quickbar__open{flex:none;display:grid;place-items:center;height:28px;padding:0 10px;border:0;border-radius:7px;background:#ffffff0f;color:#e9e6e1;font:inherit;font-size:11px;font-weight:500;cursor:pointer}@media (hover:hover) and (pointer:fine){.design-quickbar__open:hover{background:#ffffff1a;color:#fff}}.design-quickbar:focus-visible,.design-quickbar :focus-visible{outline:2px solid var(--accent,#bda6ef);outline-offset:2px}.design-quickbar[data-mode=sheet]{position:static;flex-wrap:wrap;margin:0 12px 12px;padding:0;background:none;box-shadow:none;border-radius:0}.design-quickbar[data-mode=sheet]>.design-field{flex:1 1 72px;width:auto;height:34px}@media (pointer:coarse){.design-quickbar[data-mode=sheet]>.design-field{height:44px}}.design-quickbar[data-mode=sheet] .design-quickbar__open{display:none}.design-quickbar[data-mode=sheet]>.design-field--color{flex-basis:120px}.design-quickbar__open[hidden]{display:none}.design-quickbar,.design-quickbar>.design-field{transition:opacity .12s ease}.design-quickbar[data-faded]{opacity:.35}.design-quickbar[data-upgrading]>.design-field{opacity:0;transition:none}@media (prefers-reduced-motion:reduce){.design-quickbar,.design-quickbar>.design-field{transition:none}}@media (max-width:520px) and (pointer:coarse){.design-inspector .design-inspector__back,.design-inspector .design-inspector__close,.design-inspector .design-inspector__fold{min-width:44px;height:44px;-webkit-tap-highlight-color:transparent}}:host(.light) .design-quickbar{background:#fff;box-shadow:0 0 0 1px #0000001a,0 8px 28px #0000001f;color:#1f1d1b;color-scheme:light}:host(.light) .design-quickbar[data-mode=sheet]{background:none;box-shadow:none}:host(.light) .design-quickbar .design-field{background:#0000000a;color:#6f6b66}@media (hover:hover) and (pointer:fine){:host(.light) .design-quickbar .design-field:hover{box-shadow:inset 0 0 0 1px #0000001f}}:host(.light) .design-quickbar .design-field:focus-within{box-shadow:inset 0 0 0 1px #8b6ff0}:host(.light) .design-quickbar .design-field>input:not([type=color]){color:#1f1d1b}:host(.light) .design-quickbar .design-field__unit{color:#8a8580}:host(.light) .design-quickbar__open{background:#0000000a;color:#1f1d1b}@media (hover:hover) and (pointer:fine){:host(.light) .design-quickbar__open:hover{background:#00000014;color:#000}}`;
+export const quickBarStyles = `.design-quickbar{position:fixed;z-index:8;top:0;left:0;display:flex;align-items:center;gap:4px;box-sizing:border-box;padding:4px;border-radius:10px;background:#0d0d0d;box-shadow:0 0 0 1px #ffffff26,0 10px 30px #0000004d,0 2px 6px #00000033;color:#e9e6e1;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color-scheme:dark;white-space:nowrap;pointer-events:auto;transition:opacity .12s ease}.design-quickbar[hidden]{display:none}.design-quickbar>.design-field{flex:none;width:calc(var(--lead,24px) + var(--chars,7)*1ch + 22px);margin-top:0!important}.design-quickbar>.design-field--color{width:112px}.design-quickbar .design-field__label{width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%);pointer-events:none}.design-quickbar .design-field:has(.design-field__glyph)>input{padding-left:var(--lead)}.design-quickbar__open{flex:none;display:grid;place-items:center;height:28px;margin-left:2px;padding:0 10px;border:0;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font:inherit;font-size:11px;font-weight:500;cursor:pointer}.design-quickbar__key{flex:none;margin:0 4px 0 2px;padding:0 4px;border-radius:4px;box-shadow:inset 0 0 0 1px #ffffff1f;color:#77736f;font:500 10px/16px inherit;font-family:inherit}.design-quickbar:focus-within .design-quickbar__key{visibility:hidden}@media (hover:hover) and (pointer:fine){.design-quickbar__open:hover{background:#ffffff1a;color:#fff}}@media (pointer:coarse){.design-quickbar__key{display:none}}.design-quickbar:focus-visible,.design-quickbar :focus-visible{outline:2px solid var(--accent,#bda6ef);outline-offset:2px}.design-quickbar[data-faded]:not(:hover,:focus-within){opacity:.35}.design-quickbar[data-mode=sheet]{position:static;flex-wrap:wrap;gap:6px;margin:0 12px 12px;padding:0;background:none;box-shadow:none;border-radius:0;opacity:1}.design-quickbar[data-mode=sheet]>.design-field{flex:1 1 72px;width:auto;height:34px}@media (pointer:coarse){.design-quickbar[data-mode=sheet]>.design-field{height:44px}}.design-quickbar[data-mode=sheet] :is(.design-quickbar__open,.design-quickbar__key){display:none}.design-quickbar[data-mode=sheet]>.design-field--color{flex-basis:120px}.design-quickbar__open[hidden]{display:none}.design-quickbar>.design-field{transition:opacity .12s ease}.design-quickbar[data-upgrading]>.design-field{opacity:0;transition:none}@media (prefers-reduced-motion:reduce){.design-quickbar,.design-quickbar>.design-field{transition:none}}@media (max-width:520px){.design-inspector__heading{touch-action:none}}@media (max-width:520px) and (pointer:coarse){.design-inspector .design-inspector__back,.design-inspector .design-inspector__close,.design-inspector .design-inspector__fold{min-width:44px;height:44px;-webkit-tap-highlight-color:transparent}}`;
 
-export function createQuickBar(options: { mount: ParentNode; host: Element; signal: AbortSignal; open(): void; leave(): void }) {
+export function createQuickBar(options: { mount: ParentNode; host: Element; signal: AbortSignal; open(): void; leave(): void; setFolded(value: boolean): void }) {
   const bar = document.createElement("div");
   bar.className = "design-quickbar";
   bar.hidden = true;
@@ -27,21 +30,24 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   open.setAttribute("aria-label", "Open the full inspector");
   open.textContent = "Open panel";
   open.addEventListener("click", options.open);
+  const key = document.createElement("kbd");
+  key.className = "design-quickbar__key";
+  key.ariaHidden = "true";
+  key.textContent = "F2";
   // Escape steps outward: from a field (after it cancels its edit) to the bar itself, then out to the
   // inspector's heading. Design mode stays open (design-mode.ts); focus never lands on Close.
   bar.tabIndex = -1;
   bar.title = "Quick edits (F2)";
-  bar.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.isComposing || bar.querySelector("[aria-expanded=true]")) return;
-    const inField = event.target !== bar;
-    setTimeout(() => { fit(); if (inField) bar.focus({ preventScroll: true }); else options.leave(); });
-  }, true);
-  // The bar owns its Escapes: the host page's key listeners never see them.
-  bar.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.isComposing) return;
+  // The bar owns its Escapes before any page listener (window capture runs first); the field inside still
+  // hears a copy that stays in the shadow tree, so it can cancel its edit. An open popup keeps its own.
+  addEventListener("keydown", (event) => {
+    const path = event.composedPath(), from = path[0];
+    if (event.key !== "Escape" || event.isComposing || !path.includes(bar) || bar.querySelector("[aria-expanded=true]")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-  });
+    if (from !== bar) from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: event.code, bubbles: true, cancelable: true }));
+    setTimeout(() => { fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
+  }, { capture: true, signal: options.signal });
   // F2 on the focused selection (also inside Frame's viewport) moves into the first field; plain Enter already posts a comment.
   onPage(options.host, "keydown", (event: KeyboardEvent) => {
     const from = event.composedPath()[0] as Element | undefined;
@@ -53,13 +59,60 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     event.preventDefault();
     first.focus({ preventScroll: true });
   }, { signal: options.signal });
-  // On a phone the folded sheet rises above the on-screen keyboard while a field has focus.
+  // On a phone the sheet rises above the on-screen keyboard while a field has focus, never taller than the room left.
+  const sheet = () => phone?.matches ? options.mount.querySelector<HTMLElement>(".design-inspector") : null;
+  let raised = 0;
   const lift = () => {
-    const sheet = matchMedia("(max-width:520px)").matches ? options.mount.querySelector<HTMLElement>(".design-inspector") : null, vv = window.visualViewport;
-    if (!sheet) return;
+    const node = sheet(), vv = window.visualViewport;
+    if (!node || dragging) return;
     const now = (options.mount as ShadowRoot).activeElement;
-    const typing = now?.matches("input,textarea,select,[contenteditable]");
-    sheet.style.transform = vv && typing ? `translateY(${-Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px)` : "";
+    const typing = vv && now?.matches("input,textarea,select,[contenteditable]");
+    raised = typing ? -Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+    node.style.transform = raised ? `translateY(${raised}px)` : "";
+    node.style.maxHeight = typing ? `min(58dvh,560px,${Math.round(vv.height - 2 * EDGE)}px)` : "";
+  };
+  // The sheet's heading follows the finger: 1:1 the way it can go, rubber-banded the other; a flick or 30px
+  // settles it open or folded, a tap toggles it.
+  let dragging = false;
+  options.mount.addEventListener("pointerdown", (event) => {
+    const down = event as PointerEvent, node = sheet(), heading = (down.target as Element).closest?.(".design-inspector__heading");
+    if (!node || !heading || down.button || (down.target as Element).closest("button:not(.design-inspector__grab)")) return;
+    const folded = node.hasAttribute("data-folded"), start = down.clientY, gesture = new AbortController();
+    const signal = AbortSignal.any([gesture.signal, options.signal]);
+    let samples: [number, number][] = [[down.timeStamp, start]], dy = 0;
+    try { (heading as Element).setPointerCapture(down.pointerId); } catch {}
+    const band = (d: number) => 60 * d / (60 + Math.abs(d));
+    heading.addEventListener("pointermove", (event) => {
+      const move = event as PointerEvent, d = move.clientY - start;
+      if (!dragging && Math.abs(d) < 6) return;
+      dragging = true;
+      dy = (folded ? d < 0 : d > 0) ? d : band(d);
+      node.style.transition = "none";
+      node.style.transform = `translateY(${raised + dy}px)`;
+      samples = [...samples.filter(([t]) => move.timeStamp - t < 100), [move.timeStamp, move.clientY]];
+    }, { signal });
+    heading.addEventListener("pointerup", (event) => {
+      gesture.abort();
+      const end = event as PointerEvent, d = end.clientY - start, [t0, y0] = samples[0];
+      const v = (end.clientY - y0) / Math.max(1, end.timeStamp - t0), toward = folded ? -1 : 1;
+      const was = dragging;
+      dragging = false;
+      settle(node, !was ? !folded : v * toward > .5 || d * toward > 30 ? !folded : folded);
+    }, { signal });
+    heading.addEventListener("pointercancel", () => { gesture.abort(); dragging = false; settle(node, folded); }, { signal });
+  }, { signal: options.signal });
+  /** Opens or folds the sheet, gliding its heading from where the finger left it. */
+  const settle = (node: HTMLElement, fold: boolean) => {
+    const heading = node.querySelector(".design-inspector__heading")!, before = heading.getBoundingClientRect().top;
+    node.style.transform = raised ? `translateY(${raised}px)` : "";
+    if (fold !== node.hasAttribute("data-folded")) options.setFolded(fold);
+    const offset = before - heading.getBoundingClientRect().top;
+    if (calm() || !offset) return void (node.style.transition = "");
+    node.style.transform = `translateY(${raised + offset}px)`;
+    void node.offsetHeight;
+    node.style.transition = `transform 250ms ${smooth}`;
+    node.style.transform = raised ? `translateY(${raised}px)` : "";
+    node.addEventListener("transitionend", () => { if (!dragging) node.style.transition = ""; }, { once: true });
   };
   options.mount.addEventListener("focusin", lift, { signal: options.signal });
   options.mount.addEventListener("focusout", () => setTimeout(lift), { signal: options.signal });
@@ -71,9 +124,10 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   let at: [number, number] | null = null, side: Side | null = null, motion: Animation | undefined, folding: Animation | undefined;
   // The bar's size and the last placement's inputs: explicit signals (selection, Open panel, resize, upgrade) drop it.
   let size: [number, number] | null = null, openHidden = open.hidden;
-  /** The rulers' guides and badges the bar keeps off. */
-  const rulers = () => [...options.mount.querySelectorAll<HTMLElement>(".design-spacing__line,.design-spacing__label")]
-    .map((node) => node.getBoundingClientRect()).filter((box) => box.width || box.height);
+  /** The rulers' guides and badges, and the frame-size controls, that the bar keeps off, measured at most once a frame. */
+  let ruled: DOMRect[] | null = null;
+  const rulers = () => ruled ??= (requestAnimationFrame(() => { ruled = null; }), [...options.mount.querySelectorAll<HTMLElement>(".design-spacing__line,.design-spacing__label,.frame-bar>:not([hidden])")]
+    .map((node) => node.getBoundingClientRect()).filter((box) => box.width || box.height));
   addEventListener("resize", () => { size = null; }, { signal: options.signal });
 
   /** Each field is as wide as its value and unit need. */
@@ -112,7 +166,7 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       const field = fields.find((field) => field.property === property)!;
       bar.append(fieldControl({ ...field, wide: false }, context));
     }
-    bar.append(open);
+    bar.append(key, open);
     fit();
     // The fields stay clear until their controls upgrade, then fade in without moving.
     if (!upgraded) bar.dataset.upgrading = "";
@@ -122,6 +176,8 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       fit();
       size = null;
       upgraded = true;
+      // The upgraded controls change the bar's width; place it again with its real size.
+      if (last) place(...last);
       requestAnimationFrame(() => { if (element === context.element) delete bar.dataset.upgrading; });
     });
     const color = [...bar.querySelectorAll<HTMLElement>(".design-field--color")];
@@ -136,20 +192,17 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   type Args = [DOMRect | null, boolean, Mode, (bar: HTMLElement) => void, () => DOMRect | null];
   let last: Args | undefined, pending = 0, seen = "";
   const signature = (hits: DOMRect[]) => hits.map((b) => [b.left, b.top, b.width, b.height].map(Math.round)).join(";");
-  /** The rulers draw their badges a frame after the outline, so a placement is checked again after it, but only if they changed. */
+  /** The rulers draw their badges a frame after the outline, so a placement is checked again after it, but only if they (or the bar's size) changed. */
   function place(...args: Args) {
     last = args;
     run(...args);
     pending ||= requestAnimationFrame(() => {
       pending = 0;
-      if (!last) return;
-      const hits = rulers();
-      if (signature(hits) !== seen) run(...last, hits);
+      if (last?.[2] === "float" && (!size || signature(rulers()) !== seen)) run(...last);
     });
   }
   const fade = (on: boolean) => { if (bar.hasAttribute("data-faded") !== on) bar.toggleAttribute("data-faded", on); };
-  function run(rect: DOMRect | null, move: boolean, mode: Mode, mountSheet: (bar: HTMLElement) => void, panel: () => DOMRect | null, hits = rulers()) {
-    seen = signature(hits);
+  function run(rect: DOMRect | null, move: boolean, mode: Mode, mountSheet: (bar: HTMLElement) => void, panel: () => DOMRect | null) {
     if (!element || !rect || !rect.width && !rect.height) return void (bar.hidden = true);
     const wasHidden = bar.hidden;
     bar.hidden = false;
@@ -157,10 +210,13 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       bar.dataset.mode = mode;
       at = side = size = null;
       bar.style.translate = "";
+      fade(false);
       if (mode === "sheet") mountSheet(bar);
       else if (bar.parentNode !== options.mount) options.mount.append(bar);
     }
     if (mode !== "float") return;
+    const hits = rulers();
+    seen = signature(hits);
     if (open.hidden !== openHidden) { openHidden = open.hidden; size = null; }
     size ??= [bar.offsetWidth, bar.offsetHeight];
     const [width, height] = size;
@@ -178,7 +234,7 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       at = [x, y];
       bar.style.translate = `${x}px ${y}px`;
     };
-    // The rulers' guides and badges (halfway along each measured gap) are off limits in every slot.
+    // The rulers' guides and badges (halfway along each measured gap) and the frame-size controls are off limits in every slot.
     const clash = (x: number, y: number) => hits.some((b) => x - 4 < b.right && b.left < x + width + 4 && y - 4 < b.bottom && b.top < y + height + 4);
     // While the selection is unchanged the bar never re-slots: it stays put (kept inside the viewport and off the
     // panel) and a ruler badge on top of it only dims it. Growing into the bar, or a new selection, places it again.
@@ -239,7 +295,7 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     hide() { last = undefined; bar.hidden = true; fade(false); },
     /** Folds or unfolds the docked panel (`change` flips it), easing its height; reduced motion snaps. */
     fold(panel: HTMLElement, change: () => void) {
-      // A new fold cancels the one in flight and measures from the settled height.
+      // A new fold cancels the one in flight and eases on from the height that one had reached.
       const from = panel.getBoundingClientRect().height;
       folding?.cancel();
       folding = undefined;

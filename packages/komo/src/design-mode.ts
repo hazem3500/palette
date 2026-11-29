@@ -62,7 +62,7 @@ export function createDesignMode(options: DesignModeOptions) {
   const quickReady = ready.then(() => panelModule && import("./design-quick-bar.js")).then((module) => {
     if (!module || listeners.signal.aborted) return;
     style.textContent += module.quickBarStyles;
-    quick = module.createQuickBar({ mount: options.root, host: options.host, signal: listeners.signal, open: openPanel, leave: focusCanvas });
+    quick = module.createQuickBar({ mount: options.root, host: options.host, signal: listeners.signal, open: openPanel, leave: focusCanvas, setFolded: (value) => setFolded(value, true) });
     renderQuick();
     renderOutlines(true);
   }, () => {});
@@ -549,7 +549,7 @@ export function createDesignMode(options: DesignModeOptions) {
     // Desktop folds and unfolds ease the panel's height instead of snapping.
     if (changed && !compact() && active && quick) quick.fold(panel, flip);
     else flip();
-    fold.setAttribute("aria-expanded", String(!panel.hasAttribute("data-folded")));
+    for (const button of [fold, grab]) button.setAttribute("aria-expanded", String(!panel.hasAttribute("data-folded")));
     fold.setAttribute("aria-label", panel.hasAttribute("data-folded") ? "Expand inspector" : "Collapse inspector");
     placeQuick(false);
   }
@@ -736,22 +736,6 @@ export function createDesignMode(options: DesignModeOptions) {
   }
 
   fold.addEventListener("click", () => setFolded(!panel.hasAttribute("data-folded"), true));
-  // On the compact sheet a swipe up on the heading opens the full inspector; a swipe down folds it.
-  heading.addEventListener("pointerdown", (event) => {
-    if (!compact() || event.button || (event.target as Element).closest("button:not(.design-inspector__grab)")) return;
-    const start = event.clientY;
-    const gesture = new AbortController();
-    const stop = () => gesture.abort();
-    // A mouse or pen drag leaves the heading; keep its release here, as touch already does.
-    try { heading.setPointerCapture(event.pointerId); } catch {}
-    heading.addEventListener("pointerup", (end) => {
-      stop();
-      const distance = end.clientY - start;
-      if (Math.abs(distance) > 30) setFolded(distance > 0, true);
-      else if (Math.abs(distance) < 6) setFolded(!panel.hasAttribute("data-folded"), true);
-    }, { signal: AbortSignal.any([gesture.signal, listeners.signal]) });
-    heading.addEventListener("pointercancel", stop, { signal: AbortSignal.any([gesture.signal, listeners.signal]) });
-  }, { signal: listeners.signal });
   parent.addEventListener("click", () => select(selected?.parentElement ?? null));
   close.addEventListener("click", () => {
     if (textTools?.element) finishTextEdit();
