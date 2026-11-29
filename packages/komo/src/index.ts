@@ -69,6 +69,7 @@ import {
   mobileComposerPosition,
   pinBox,
   placeCard,
+  type Edges,
   reviewLayout,
 } from "./review-layout.js";
 import type { FrameSizeControls } from "./frame-size.js";
@@ -6287,6 +6288,25 @@ export function initComments(options: CommentsOptions): CommentsController {
     updateHover();
     if (ms) outlineTimer = setTimeout(() => showOutline(outlineHover), ms);
   }
+  let cardChoice: { view?: string; side?: number } = {};
+  const CONTROLS =
+    'button,a[href],input,select,textarea,summary,[role="button"],[role="link"],[role="checkbox"],[role="switch"],[role="tab"],[role="menuitem"],[tabindex]:not([tabindex="-1"]),[contenteditable="true"],label';
+  /** Visible host controls a card at this pin could reach: read once per placement decision. */
+  function nearbyControls(pin: Edges, width: number, height: number): Edges[] {
+    const reach = { left: pin.left - width - 16, right: pin.right + width + 16, top: pin.top - height - 16, bottom: pin.bottom + height + 16 };
+    const found: Edges[] = [];
+    for (const element of document.querySelectorAll(CONTROLS)) {
+      if (element === host || host.contains(element)) continue;
+      const r = element.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4 || r.width * r.height > 60000) continue;
+      if (r.right < reach.left || r.left > reach.right || r.bottom < reach.top || r.top > reach.bottom) continue;
+      // The pin's own target is the anchor, scored separately.
+      if (r.left <= pin.left && r.right >= pin.right && r.top <= pin.top && r.bottom >= pin.bottom) continue;
+      found.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+      if (found.length >= 200) break;
+    }
+    return found;
+  }
   function positionDialog() {
     const availableHeight = screenHeight();
     const dialog = dialogs.firstElementChild as HTMLElement | null;
@@ -6332,6 +6352,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     // Areas and design changes are about a region: open beside it, not over it.
     let around: { left: number; top: number; right: number; bottom: number } | undefined;
     let pinRect: ReturnType<typeof pinEdges> | undefined;
+    let anchorBox: Edges | undefined;
     const pin =
       draggedPin?.id === selected
         ? draggedPin
@@ -6344,6 +6365,7 @@ export function initComments(options: CommentsOptions): CommentsController {
                 return { x: around.left, y: around.top };
               }
               attachedKey = dialogKey;
+              anchorBox = rect.component;
               around =
                 rect.width > 16 && rect.height > 16
                   ? { left: rect.x, top: rect.y, right: rect.x + rect.width, bottom: rect.y + rect.height }
@@ -6401,9 +6423,17 @@ export function initComments(options: CommentsOptions): CommentsController {
       h = dialog.offsetHeight;
     // The pin's point is on screen, after any Frame scale; the card itself is never scaled.
     if (pin && !compactSidebar)
-      ({ x, y } = placeCard(pinRect?.width && !follow ? pinRect : pinBox(pin), w, h, {
-        left: 12, top: 12, right: innerWidth - right, bottom,
+    {
+      const spot = pinRect?.width && !follow ? pinRect : pinBox(pin);
+      // One decision per open and per viewport size; scrolling and typing keep the side.
+      const view = `${dialogKey}|${innerWidth}x${innerHeight}`;
+      if (cardChoice.view !== view) cardChoice = { view };
+      ({ x, y } = placeCard(spot, w, h, { left: 12, top: 12, right: innerWidth - right, bottom }, {
+        anchor: anchorBox && anchorBox.right > anchorBox.left ? anchorBox : undefined,
+        targets: () => nearbyControls(spot, w, h),
+        choice: cardChoice,
       }));
+    }
     // Right, then left, then below, then above the region, 14px clear of it.
     // A region too wide for either side takes the roomier of below and above,
     // shortening the card to fit rather than covering the region.
