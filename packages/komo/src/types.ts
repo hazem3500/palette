@@ -197,7 +197,11 @@ export interface PaletteSnapshots {
 /** @deprecated Use `PaletteSnapshots`. */
 export type KomoSnapshots = PaletteSnapshots;
 
+export type PaletteTheme = "auto" | "light" | "dark";
+
 export interface CommentsOptions {
+  /** Inline surfaces follow the page ("auto", the default), or stay "light" or "dark". */
+  theme?: PaletteTheme;
   /** Used by the hosted setup screen to reuse the sidebar account UI. */
   onboarding?: OnboardingOptions;
   /** Shared API URL. Never put a private credential here. */
