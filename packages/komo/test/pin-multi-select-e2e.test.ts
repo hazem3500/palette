@@ -107,8 +107,10 @@ describe.skipIf(!chrome)("pin multi-select", () => {
     const badge = await pin("t1").evaluate((node) => getComputedStyle(node, "::after").content);
     expect(badge).toBe('""');
     expect(await pin("t1").evaluate((node) => getComputedStyle(node).boxShadow)).not.toContain("rgb(67, 136, 255)");
-    const count = page.locator(".pick-bar [aria-live=polite]");
-    expect(await count.textContent()).toBe("2 selected");
+    expect(await page.locator(".pick-bar").textContent()).toContain("2 selected");
+    // The count reaches screen readers through the one shared polite region, not a second live region.
+    expect(await page.locator(".pick-bar [aria-live]").count()).toBe(0);
+    expect(await page.locator('.sr-only[aria-live="polite"]').textContent()).toBe("2 selected");
     // The fixture page paints no background, so auto follows the light page and the bar uses the light theme variables.
     expect(await page.locator(".pick-bar").evaluate((node) => getComputedStyle(node).backgroundColor)).toBe("rgb(255, 255, 255)");
     await page.locator(".pick-bar").getByRole("button", { name: "Clear" }).click();
