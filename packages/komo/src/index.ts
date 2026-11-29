@@ -3364,8 +3364,6 @@ export function initComments(options: CommentsOptions): CommentsController {
   pickBar.hidden = true;
   pickBar.setAttribute("role", "group");
   pickBar.setAttribute("aria-label", "Selected comments");
-  pickCount.setAttribute("role", "status");
-  pickCount.setAttribute("aria-live", "polite");
   let lastPicked = "";
   const syncPicks = () => {
     for (const pin of pins.querySelectorAll<HTMLElement>(".pin[data-thread]")) {
@@ -3374,7 +3372,9 @@ export function initComments(options: CommentsOptions): CommentsController {
       pin.setAttribute("aria-pressed", String(on));
     }
     if (!picked.size) pickTouch = false;
-    pickCount.textContent = `${picked.size} selected`;
+    const count = `${picked.size} selected`;
+    if (pickCount.textContent !== count && (picked.size || !pickBar.hidden)) live.textContent = picked.size ? count : "Selection cleared";
+    pickCount.textContent = count;
     pickBar.hidden = !picked.size;
     const at = toolbar.getBoundingClientRect();
     Object.assign(pickBar.style, {
