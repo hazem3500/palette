@@ -62,7 +62,7 @@ export function createDesignMode(options: DesignModeOptions) {
   const quickReady = ready.then(() => panelModule && import("./design-quick-bar.js")).then((module) => {
     if (!module || listeners.signal.aborted) return;
     style.textContent += module.quickBarStyles;
-    quick = module.createQuickBar({ mount: options.root, open: openPanel, leave: focusCanvas });
+    quick = module.createQuickBar({ mount: options.root, host: options.host, signal: listeners.signal, open: openPanel, leave: focusCanvas });
     renderQuick();
     renderOutlines(true);
   }, () => {});
@@ -424,25 +424,14 @@ export function createDesignMode(options: DesignModeOptions) {
     const shown = active && selected?.isConnected && (mode === "sheet" ? panel.hasAttribute("data-folded") : decorating && !showingBefore && !textTools?.element);
     if (!shown) return quick.hide();
     quick.open.hidden = !panel.hasAttribute("data-folded");
-    quick.place(screenRect(selected!), retarget || viewportMoved, mode, (node) => pendingSlot.before(node), panel.hidden ? null : panel.getBoundingClientRect());
+    quick.place(screenRect(selected!), retarget || viewportMoved, mode, (node) => pendingSlot.before(node), () => panel.hidden ? null : panel.getBoundingClientRect());
     viewportMoved = false;
   }
-  /** Escape from the quick bar returns to the selection on the canvas, ready for its arrow-key moves. */
+  /** Escape from the quick bar returns to the selection on the canvas, ready for its arrow-key moves; focus never drops to the page. */
   function focusCanvas() {
     const frame = options.root.querySelector<HTMLElement>(".design-geometry__frame");
-    if (frame?.getClientRects().length) return frame.focus({ preventScroll: true });
-    const focused = options.root.activeElement;
-    if (isHTMLElement(focused)) focused.blur();
+    (frame?.getClientRects().length ? frame : close).focus({ preventScroll: true });
   }
-  // F2 on the focused selection moves into the quick bar's first field (plain Enter already posts a comment).
-  options.root.addEventListener("keydown", (event) => {
-    const key = event as KeyboardEvent;
-    if (key.key !== "F2" || key.defaultPrevented || key.isComposing || !(key.target as Element | null)?.matches?.(".design-geometry__frame")) return;
-    const first = quick?.first();
-    if (!first || quick!.element.hidden) return;
-    key.preventDefault();
-    first.focus({ preventScroll: true });
-  }, { signal: listeners.signal });
   function openPanel() {
     setFolded(false, true);
     focusSelection();
@@ -549,10 +538,13 @@ export function createDesignMode(options: DesignModeOptions) {
       value = slim;
     }
     const changed = value !== panel.hasAttribute("data-folded");
-    panel.toggleAttribute("data-folded", value);
-    // Desktop folds and unfolds fade and settle instead of snapping.
-    if (changed && !compact() && !calm() && active) panel.animate([{ opacity: 0.4, transform: "translateY(6px)" }, {}], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
-    panel.parentElement?.toggleAttribute("data-design-folded", active && value && !compact());
+    const flip = () => {
+      panel.toggleAttribute("data-folded", value);
+      panel.parentElement?.toggleAttribute("data-design-folded", active && value && !compact());
+    };
+    // Desktop folds and unfolds ease the panel's height instead of snapping.
+    if (changed && !compact() && active && quick) quick.fold(panel, flip);
+    else flip();
     fold.setAttribute("aria-expanded", String(!panel.hasAttribute("data-folded")));
     fold.setAttribute("aria-label", panel.hasAttribute("data-folded") ? "Expand inspector" : "Collapse inspector");
     placeQuick(false);

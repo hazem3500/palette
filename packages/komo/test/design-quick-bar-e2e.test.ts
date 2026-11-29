@@ -17,7 +17,7 @@ const shots = process.env.KOMO_SHOT_DIR;
 let directory: string, origin: string;
 let server: Server, browser: Browser;
 
-const html = `<html><style>
+const html = `<html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 :root{--color-text:#131213;--color-page:#fafafa;--color-surface:#e8e8e8}
 [data-mode=dark]{--color-text:#ededed;--color-page:#141414;--color-surface:#2a2a2a}
 body{margin:0;background:var(--color-page);color:var(--color-text);font:16px system-ui,sans-serif}
@@ -72,8 +72,8 @@ const rect = (page: Page, selector: string): Promise<Box> => page.locator(select
 const frames = (page: Page) => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-async function open(theme: "light" | "dark", viewport = { width: 1280, height: 800 }, reducedMotion: "reduce" | "no-preference" = "reduce") {
-  const page = await browser.newPage({ viewport, reducedMotion });
+async function open(theme: "light" | "dark", viewport = { width: 1280, height: 800 }, reducedMotion: "reduce" | "no-preference" = "reduce", touch = false) {
+  const page = await browser.newPage({ viewport, reducedMotion, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   page.setDefaultTimeout(5000);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(`${error.message}\n${error.stack}`));
@@ -126,9 +126,13 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.locator('.design-inspector__actions [aria-label="Undo"]').click();
     await expect.poll(() => page.locator(field("font-size")).inputValue()).toBe("16");
     // A scroll moves it with the selection, by translate alone.
-    await page.mouse.move(640, 600);
-    await page.mouse.wheel(0, 60);
-    await expect.poll(async () => (await rect(page, bar)).top).toBeCloseTo(quick.top - 60, -1);
+    await page.locator("#card").hover();
+    await frames(page);
+    const before = { bar:(await rect(page, bar)).top, card: (await rect(page, "#card")).top };
+    await page.evaluate(() => scrollBy(0, 60));
+    await expect.poll(async () => (await rect(page, "#card")).top).toBeCloseTo(before.card - 60, -1);
+    // It stays beside the card: above while there is room, else below, never over it.
+    await expect.poll(async () => overlaps(await rect(page, bar), grow(await rect(page, "#card"), 8)) || (await rect(page, bar)).bottom <= 0).toBe(false);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -229,9 +233,10 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     const card = await rect(page, "#card"), box = await rect(page, ".design-inspector");
     expect(overlaps(card, box)).toBe(false);
     expect(box.bottom).toBeLessThanOrEqual(844);
-    const row = await page.locator(bar).evaluate(node => [...new Set([...node.children].map(child => Math.round(child.getBoundingClientRect().top)))].length);
+    const row = await page.locator(bar).evaluate(node => [...new Set([...node.children].filter(child => child.getClientRects().length).map(child => Math.round(child.getBoundingClientRect().top)))].length);
     expect(row).toBe(1);
-    expect(await page.getByRole("button", { name: "Open the full inspector" }).innerText()).toBe("");
+    // The heading's chevron is the one way up; the bar carries no second expand control.
+    expect(await page.getByRole("button", { name: "Open the full inspector" }).isVisible()).toBe(false);
     if (shots) await page.screenshot({ path: join(shots, "design-quickbar-390.png") });
     await page.locator(field("border-radius")).focus();
     await page.keyboard.press("ArrowUp");
@@ -245,8 +250,72 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
     await page.locator(".design-inspector__fold").click();
     expect(await sheet.getAttribute("data-folded")).toBe("");
-    await page.getByRole("button", { name: "Open the full inspector" }).click();
+    await page.locator(".design-inspector__fold").click();
     await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the bar inside the viewport and off the docked panel when it widens in place", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const panel = await rect(page, ".design-inspector"), width = (await rect(page, bar)).width;
+    // Park the selection so the bar just fits beside the panel; Open panel then widens it.
+    await page.locator("#card").evaluate((node, left) => { (node as HTMLElement).style.marginLeft = `${left}px`; dispatchEvent(new Event("resize")); }, panel.left - width - 12 - 40);
+    await frames(page);
+    expect((await rect(page, bar)).right).toBeLessThanOrEqual(panel.left);
+    await page.locator(".design-inspector__fold").click();
+    await frames(page);
+    const widened = await rect(page, bar);
+    expect(widened.width).toBeGreaterThan(width + 20);
+    expect(widened.right).toBeLessThanOrEqual((await rect(page, ".design-inspector")).left);
+    expect(widened.left).toBeGreaterThanOrEqual(0);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps clear of the distance badge between the selection and a hovered element", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#swatch");
+    await page.locator("#card").hover();
+    await page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").first().waitFor();
+    await frames(page);
+    const quick = await rect(page, bar);
+    for (const badge of await page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").all())
+      expect(overlaps(quick, await badge.evaluate(node => node.getBoundingClientRect().toJSON()))).toBe(false);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("takes two Escapes: the first cancels an edit and stays, the second returns to the canvas", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const active = () => page.evaluate(() => {
+      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
+      const node = host.shadowRoot!.activeElement as HTMLElement | null;
+      return node?.dataset.property ?? node?.className ?? "";
+    });
+    const radius = page.locator(field("border-radius"));
+    await radius.focus();
+    await radius.fill("30");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => radius.inputValue()).toBe("10");
+    await expect.poll(active).toBe("border-radius");
+    await page.keyboard.press("Escape");
+    await expect.poll(active).toContain("design-geometry__frame");
+    expect(await page.locator(".design-geometry__frame").getAttribute("aria-keyshortcuts")).toBe("F2");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("gives the sheet's fold, close and back buttons 44px touch targets on a phone", async () => {
+    const { page, errors } = await open("dark", { width: 390, height: 844 }, "reduce", true);
+    await pick(page, "#card");
+    for (const name of ["fold", "close", "back"]) {
+      const box = await rect(page, `.design-inspector__${name}`);
+      if (box.width) { expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44); }
+    }
+    expect((await rect(page, ".design-inspector__fold")).width).toBeGreaterThanOrEqual(44);
     expect(errors).toEqual([]);
     await page.close();
   });
