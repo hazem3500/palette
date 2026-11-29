@@ -743,6 +743,7 @@ ${morphingMenuStyles}
   .dialog .messages {
     max-height: 35vh;
   }
+  .dialog .comment-drag-handle { height: 44px; }
 }
 
 .component-hover {

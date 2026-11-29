@@ -5995,7 +5995,8 @@ export function initComments(options: CommentsOptions): CommentsController {
           dialog.style.transform = close ? "translateY(100%)" : "";
           const settle = reducedMotion() ? 0 : dialog.animate([{ transform: `translateY(${dy}px)` }, {}], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
           // The swiped-away sheet leaves as it is, without the card's fade-out.
-          if (close) settle ? (settle.onfinish = () => (dialog.remove(), dismiss())) : dismiss();
+          const done = () => (dismiss(), dialog.remove(), (live.textContent = "Thread closed"));
+          if (close) settle ? (settle.onfinish = done) : done();
         };
       };
     }
