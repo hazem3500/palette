@@ -1,5 +1,5 @@
 import { designCommands, designGestures, frameCommands, reviewCommands } from "./design-commands.js";
-import { button, el } from "./dom.js";
+import { button, closeOnBackdrop, el } from "./dom.js";
 import { renderKbd, renderKeycaps, shortcutKeys } from "./kbd.js";
 import type { DesignKeys, Shortcut } from "./shortcuts.js";
 
@@ -130,13 +130,7 @@ export function showShortcutHelp(root: ShadowRoot, commands: HelpCommand[], desi
     }
   }, { capture: true, signal });
   // The backdrop belongs to the dialog: a press and release both outside its box close it.
-  let outside = false;
-  const beyond = (event: MouseEvent) => {
-    const box = dialog.getBoundingClientRect();
-    return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
-  };
-  dialog.addEventListener("pointerdown", event => { outside = beyond(event); }, { signal });
-  dialog.addEventListener("click", event => { if (outside && beyond(event)) finish(); }, { signal });
+  closeOnBackdrop(dialog, finish, signal);
   root.append(dialog);
   dialog.showModal();
 }

@@ -7,7 +7,7 @@
 // URLs: each is fetched once it is on screen, kept per URL (the URL's `v=` changes
 // when a snapshot is replaced) and shown through a blob URL that is revoked as soon
 // as its element leaves Palette's UI. HTML is only ever shown as text.
-import { button, el } from "./dom.js";
+import { button, closeOnBackdrop, el } from "./dom.js";
 import type { CapturedSnapshot } from "./snapshot.js";
 import type { Thread } from "./types.js";
 
@@ -294,13 +294,7 @@ export async function openSnapshotViewer(root: ShadowRoot, content: { src?: stri
     },
     { capture: true, signal },
   );
-  let outside = false;
-  const beyond = (event: MouseEvent) => {
-    const box = dialog.getBoundingClientRect();
-    return event.target === dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
-  };
-  dialog.addEventListener("pointerdown", (event) => (outside = beyond(event)), { signal });
-  dialog.addEventListener("click", (event) => outside && beyond(event) && finish(), { signal });
+  closeOnBackdrop(dialog, finish, signal);
   root.append(dialog);
   dialog.showModal();
   close.focus();

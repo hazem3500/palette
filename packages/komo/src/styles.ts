@@ -352,8 +352,7 @@ small {
   position: absolute;
   inset: 0 0 auto;
   height: 1px;
- left: -16px;
-  right: -16px;  box-shadow: 0 -1px 0 #ffffff08;
+  box-shadow: 0 -1px 0 #ffffff08;
  background: #ffffff08; }
 .author {
   font-weight: 600;
@@ -638,9 +637,11 @@ ${morphingMenuStyles}
 .dialog-head .icon,
 .draft-close,
 .approved-site > .icon {
+  color: #949494;
+}
+.approved-site > .icon {
   width: 25px;
   height: 25px;
-  color: #949494;
 }
 .dialog-head svg,
 .draft-close svg,
@@ -731,10 +732,14 @@ ${morphingMenuStyles}
 @media (max-width: 760px) {
   :host(.mobile-composing) .toolbar { opacity:0; pointer-events:none; visibility:hidden; }
   .dialog {
-    width: calc(100vw - 32px);
-    left: 16px !important;
+    width: 100vw;
+    max-width: none;
+    left: 0 !important;
     max-height: 65vh;
   }
+  /* The thread is a sheet that runs under the toolbar to the screen's edge. */
+  :host(:not(.mobile-composing)) .dialog:not(.account-dialog) { border-radius: 20px 20px 0 0; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  :host(:not(.mobile-composing)) .dialog:not(.account-dialog)::after { content: ""; position: absolute; top: 6px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: #ffffff38; }
   .dialog .messages {
     max-height: 35vh;
   }
@@ -1143,7 +1148,8 @@ ${morphingMenuStyles}
 .new-comment-composer .draft-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
 .draft-share { font-size: 12px; color: #a5a5a5; }
 .draft-share:has(:focus-visible) { color: #e6e6e6; }
-@media (hover: hover) and (pointer: fine) { .draft-share:hover { color: #e6e6e6; } }
+/* On desktop an unused reaction button waits for the pointer or keyboard. */
+@media (hover: hover) and (pointer: fine) { .draft-share:hover { color: #e6e6e6; } .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
 .new-comment-composer .draft-image { flex: none; min-height: 32px; color: #e6e6e6; background: #ffffff14; }
 .message-text code { padding: 0 3px; border-radius: 3px; background: #8882; }
 .message-text pre { margin: 4px 0; padding: 8px; overflow: auto; border-radius: 6px; background: #8882; white-space: pre; }
@@ -1428,7 +1434,6 @@ ${morphingMenuStyles}
 .dialog:has(.draft-close) .new-comment-composer {
   display: grid;
   gap: 8px;
-  padding: 16px 16px 16px;
   box-shadow: none;
 }
 .new-comment-composer .draft-body {
@@ -1541,8 +1546,7 @@ ${morphingMenuStyles}
 
 .toolbar,
 .panel,
-.dialog-head,
-.comment-drag-handle {
+.dialog-head {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -2401,7 +2405,6 @@ ${collapsed} .avatar img { display: none; }
 .dialog > .composer.reply-composer { padding: 12px var(--palette-inset); }
 .thread-pane .dialog > .composer.reply-composer { margin-top: auto; }
 .dialog > .reply-composer::before { content: ""; position: absolute; top: 0; left: var(--palette-inset); right: var(--palette-inset); height: 1px; background: #ffffff0c; }
-.dialog > .reply-composer:focus-within::before { background: #ffffff2e; }
 .sidebar-replies .composer.reply-composer { --palette-avatar: var(--palette-reply); margin: 0 -6px; padding: 3px 6px; border-radius: 10px; box-shadow: inset 0 0 0 1px #ffffff14; }
 .sidebar-replies .reply-composer:focus-within { box-shadow: inset 0 0 0 1px #ffffff30; }
 .dialog:has(.draft-close) .new-comment-composer { padding: 16px var(--palette-inset); }

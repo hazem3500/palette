@@ -75,6 +75,32 @@ const css = `
 .new-comment-composer .draft-body:not(:has(.avatar)) .tag-slot { grid-column: 1; }
 `;
 
+/** The stylesheet and the labelled group a row of tag chips lives in. */
+function tagRow(): [HTMLStyleElement, HTMLDivElement] {
+  const style = document.createElement("style");
+  style.textContent = css;
+  const row = document.createElement("div");
+  row.className = "tag-row";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", "Tags");
+  return [style, row];
+}
+
+/** Title and label a tags button by whether any tags exist yet. */
+function labelTrigger(trigger: HTMLElement, count: number) {
+  const label = count ? "Manage tags" : "Add tag";
+  trigger.title = label;
+  trigger.setAttribute("aria-label", label);
+}
+
+/** A chip showing one tag's name. */
+function tagChip(tag: string) {
+  const chip = document.createElement("span");
+  chip.className = "tag-chip";
+  chip.append(Object.assign(document.createElement("span"), { textContent: `#${tag}` }));
+  return chip;
+}
+
 /** Lowercase and validate a typed tag; returns null when it isn't a valid tag. */
 export function normalizeTag(value: string): string | null {
   const tag = value.trim().replace(/^#/, "").toLocaleLowerCase("en-US");
@@ -107,22 +133,12 @@ export function tagEditor(slot: HTMLElement, options: TagEditorOptions): void {
     closeMenu();
     slot.hidden = !!options.trigger && !tags.length && !typing;
     if (options.trigger) {
-      const label = tags.length ? "Manage tags" : "Add tag";
-      options.trigger.title = label;
-      options.trigger.setAttribute("aria-label", label);
+      labelTrigger(options.trigger, tags.length);
       options.trigger.setAttribute("aria-expanded", String(typing));
     }
-    const style = document.createElement("style");
-    style.textContent = css;
-    const row = document.createElement("div");
-    row.className = "tag-row";
-    row.setAttribute("role", "group");
-    row.setAttribute("aria-label", "Tags");
+    const [style, row] = tagRow();
     for (const tag of tags) {
-      const chip = document.createElement("span");
-      chip.className = "tag-chip";
-      const label = document.createElement("span");
-      label.textContent = `#${tag}`;
+      const chip = tagChip(tag);
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "×";
@@ -140,7 +156,7 @@ export function tagEditor(slot: HTMLElement, options: TagEditorOptions): void {
           (slot.querySelectorAll<HTMLButtonElement>(".tag-chip button")[Math.min(index, tags.length - 1)]
             ?? options.trigger ?? slot.querySelector<HTMLButtonElement>(".tag-add"))?.focus();
       });
-      chip.append(label, remove);
+      chip.append(remove);
       row.append(chip);
     }
     if (typing) {
@@ -323,24 +339,15 @@ function headerTagEditor(slot: HTMLElement, options: TagEditorOptions, trigger: 
   };
   const dismiss = () => close();
   const renderChips = () => {
-    const style = document.createElement("style");
-    style.textContent = css;
-    const row = document.createElement("div");
-    row.className = "tag-row";
-    row.setAttribute("role", "group");
-    row.setAttribute("aria-label", "Tags");
+    const [style, row] = tagRow();
     for (const tag of tags) {
-      const chip = document.createElement("span");
-      chip.className = "tag-chip";
+      const chip = tagChip(tag);
       chip.title = tag;
-      chip.append(Object.assign(document.createElement("span"), { textContent: `#${tag}` }));
       row.append(chip);
     }
     slot.replaceChildren(style, row);
     slot.hidden = !tags.length;
-    const label = tags.length ? "Manage tags" : "Add tag";
-    trigger.title = label;
-    trigger.setAttribute("aria-label", label);
+    labelTrigger(trigger, tags.length);
   };
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-controls", id);
