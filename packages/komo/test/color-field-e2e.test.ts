@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { openDesign, expandSheet } from "./design-e2e.js";
 
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
@@ -104,7 +104,7 @@ const settle = (tab: Page) => tab.evaluate(async () => {
 /** The field's text, its swatch, the open popup's Custom color and the element's computed value, as canvas colors. */
 const read = (tab: Page, selector: string, property: string) => tab.evaluate(([selector, property]) => {
   const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
-  const field = root.querySelector(`[data-field-property="${property}"]`)!;
+  const field = root.querySelector(`.design-inspector__controls [data-field-property="${property}"]`)!;
   const color = (value: string | undefined) => {
     if (!value) return undefined;
     const context = document.createElement("canvas").getContext("2d")!;
@@ -122,9 +122,9 @@ const read = (tab: Page, selector: string, property: string) => tab.evaluate(([s
 
 /** Opens the field's popup from the keyboard, so the pointer stays where it is, on its Custom tab. */
 async function openCustom(tab: Page, property: string) {
-  const trigger = tab.locator(`[data-field-property="${property}"] select[data-picker]`);
+  const trigger = tab.locator(`.design-inspector__controls [data-field-property="${property}"] select[data-picker]`);
   // Bring the field into view first: a scroll that lands after the popup opens closes it.
-  await tab.locator(`[data-field-property="${property}"]`).scrollIntoViewIfNeeded();
+  await tab.locator(`.design-inspector__controls [data-field-property="${property}"]`).scrollIntoViewIfNeeded();
   await frames(tab);
   await trigger.focus();
   await tab.keyboard.press("Enter");
@@ -165,7 +165,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("color fields in
     // Selected while hovered, mid-transition: the fields settle on the hovered value.
     await target.hover();
     await target.click();
-    await tab.locator(`[data-field-property="${properties[0]}"] .design-token-binding`).waitFor();
+    await tab.locator(`.design-inspector__controls [data-field-property="${properties[0]}"] .design-token-binding`).waitFor();
     for (const property of properties) await agrees(tab, selector, property, true);
     // A popup opened while hovered follows the settled value once the pointer leaves.
     const last = properties.at(-1)!;
@@ -189,7 +189,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("color fields in
       }
     }
     if (selector === "#chip")
-      expect(await tab.locator('[data-field-property="color"]').getAttribute("data-token-mode")).toBe("connected");
+      expect(await tab.locator('.design-inspector__controls [data-field-property="color"]').getAttribute("data-token-mode")).toBe("connected");
     expect(errors).toEqual([]);
     await tab.evaluate(() => (window as any).palette.destroy());
     await tab.close();
@@ -201,7 +201,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("color fields in
   ])("keeps the open popup above later fields and inside the viewport in a $name panel", async ({ name, viewport }) => {
     const { tab, errors } = await open(mode, viewport);
     const probe = async (property: string, shot: string) => {
-      const field = tab.locator(`[data-field-property="${property}"]`);
+      const field = tab.locator(`.design-inspector__controls [data-field-property="${property}"]`);
       await field.scrollIntoViewIfNeeded();
       await frames(tab);
       await field.locator('input[type="color"]').click();
@@ -211,7 +211,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("color fields in
         const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!;
         const root = host.shadowRoot!;
         const popup = root.querySelector<HTMLElement>(".palette-tokens")!;
-        const anchor = root.querySelector(`[data-field-property="${property}"]`)!.getBoundingClientRect();
+        const anchor = root.querySelector(`.design-inspector__controls [data-field-property="${property}"]`)!.getBoundingClientRect();
         const rect = popup.getBoundingClientRect();
         const center = (node: Element | null) => {
           const box = node!.getBoundingClientRect();
@@ -242,11 +242,12 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("color fields in
     };
     await tab.mouse.move(2, 2);
     await tab.locator("#icon").click();
-    await tab.locator('[data-field-property="color"] .design-token-binding').waitFor();
+    await expandSheet(tab);
+    await tab.locator('.design-inspector__controls [data-field-property="color"] .design-token-binding').waitFor();
     // The first Appearance field: Fill, Stroke and Stroke width follow it.
     await probe("color", "icon");
     await tab.locator("#chip").click();
-    await tab.locator('[data-field-property="background-color"] .design-token-binding').waitFor();
+    await tab.locator('.design-inspector__controls [data-field-property="background-color"] .design-token-binding').waitFor();
     // The only field in Fill, with the Border section after it.
     await probe("background-color", "fill");
     // The panel scrolled to its end: the last field, near the bottom, opens upward when there is no room below.

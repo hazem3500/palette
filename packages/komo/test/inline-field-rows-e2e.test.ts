@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { expandSheet, openDesign } from "./design-e2e.js";
 
 // Every single-value numeric field works like the font size row: the value stays beside a bound
 // token's chip and scrubs live, and the chip's popup is the token list with Edit as CSS collapsed.
@@ -80,16 +80,17 @@ async function open(width: number, touch = false, target = "#card") {
   await openDesign(tab);
   await tab.locator(target).click();
   await tab.mouse.move(2, 2);
-  await tab.locator('[data-field-property="font-size"] .design-field__unit').waitFor({ state: "attached" });
+  await expandSheet(tab);
+  await tab.locator('.design-inspector__controls [data-field-property="font-size"] .design-field__unit').waitFor({ state: "attached" });
   return { tab, errors, close: () => context.close() };
 }
 
-const inline = (tab: Page, property: string) => tab.locator(`[data-field-property="${property}"]`).evaluate(node => node.hasAttribute("data-inline-token"));
+const inline = (tab: Page, property: string) => tab.locator(`.design-inspector__controls [data-field-property="${property}"]`).evaluate(node => node.hasAttribute("data-inline-token"));
 
 describe.skipIf(!chrome).each([1280, 390])("single-value numeric rows at %ipx", width => {
   it.each(fields)("$property keeps its value beside the chip, scrubs live and opens the token list alone", async ({ property, token }) => {
     const { tab, errors, close } = await open(width);
-    const row = tab.locator(`[data-field-property="${property}"]`);
+    const row = tab.locator(`.design-inspector__controls [data-field-property="${property}"]`);
     await row.locator(".design-token-binding").waitFor();
     await row.scrollIntoViewIfNeeded();
     expect(await inline(tab, property)).toBe(true);
@@ -146,7 +147,7 @@ describe.skipIf(!chrome).each([1280, 390])("single-value numeric rows at %ipx", 
 
   it("scrubs on a touch drag across a field's name without scrolling the panel", async () => {
     const { tab, errors, close } = await open(width, true);
-    const row = tab.locator('[data-field-property="border-width"]');
+    const row = tab.locator('.design-inspector__controls [data-field-property="border-width"]');
     await row.scrollIntoViewIfNeeded();
     const label = row.locator("label");
     expect(await label.evaluate(node => getComputedStyle(node).touchAction)).toBe("none");

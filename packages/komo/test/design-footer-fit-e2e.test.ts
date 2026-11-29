@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e";
+import { expandSheet, openDesign } from "./design-e2e";
 
 // The Design footer at every panel width: with a change count, Before/After, Undo, Redo, Reset,
 // Copy CSS and Comment all showing, every control stays inside the panel and Comment keeps its
@@ -88,6 +88,7 @@ describe.skipIf(!chrome).each(["light", "dark"])("Design footer on a %s page", t
     await openDesign(page);
     await page.locator(".design-inspector__empty").waitFor();
     await page.locator("#card").click();
+    await expandSheet(page);
     const field = page.locator('.design-inspector [data-property="width"]');
     await field.fill("240");
     await field.press("Enter");

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { expandSheet, openDesign } from "./design-e2e.js";
 
 // Palette's select menus show every label in full: in the color popup's format menu, in a unit
 // select inside a Custom popup, and in the panel's own selects. Only the viewport may cut one short.
@@ -100,6 +100,7 @@ describe.skipIf(!chrome).each([{ width: 1280, height: 860 }, { width: 390, heigh
     await settle(tab);
     await tab.locator("#card").click();
     await tab.mouse.move(2, 2);
+    await expandSheet(tab);
     const shots: string[] = [];
     const shot = async (name: string) => {
       const path = join(tmpdir(), `palette-select-labels-${name}-${viewport.width}.png`);
@@ -108,7 +109,7 @@ describe.skipIf(!chrome).each([{ width: 1280, height: 860 }, { width: 390, heigh
     };
 
     // The color popup's format menu.
-    const color = tab.locator('[data-field-property="color"]');
+    const color = tab.locator('.design-inspector__controls [data-field-property="color"]');
     await color.locator(".design-token-binding").waitFor();
     await color.scrollIntoViewIfNeeded();
     await settle(tab);
@@ -124,7 +125,7 @@ describe.skipIf(!chrome).each([{ width: 1280, height: 860 }, { width: 390, heigh
     await expect.poll(() => tab.locator(".palette-tokens").count()).toBe(0);
 
     // A unit select inside the Custom popup: Width, which keeps the typed single-length editor (radius, padding and other one-value rows edit inline).
-    const radius = tab.locator('[data-field-property="width"]');
+    const radius = tab.locator('.design-inspector__controls [data-field-property="width"]');
     await radius.scrollIntoViewIfNeeded();
     await settle(tab);
     await radius.locator("select[data-picker]").click();

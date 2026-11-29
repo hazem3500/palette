@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { expandSheet, openDesign } from "./design-e2e.js";
 
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
@@ -89,15 +89,16 @@ async function open(mode: string, viewport = { width: 1280, height: 800 }, theme
   await openDesign(tab);
   await settle(tab);
   await tab.locator("#card").click();
-  await tab.locator('[data-field-property="border-radius"] .design-token-binding').waitFor();
+  await expandSheet(tab);
+  await tab.locator('.design-inspector__controls [data-field-property="border-radius"] .design-token-binding').waitFor();
   await tab.mouse.move(2, 2);
   await settle(tab);
   return { tab, errors };
 }
 
-const trigger = (tab: Page, property: string) => tab.locator(`[data-field-property="${property}"] select[data-picker]`);
+const trigger = (tab: Page, property: string) => tab.locator(`.design-inspector__controls [data-field-property="${property}"] select[data-picker]`);
 async function custom(tab: Page, property: string) {
-  const field = tab.locator(`[data-field-property="${property}"]`);
+  const field = tab.locator(`.design-inspector__controls [data-field-property="${property}"]`);
   await field.scrollIntoViewIfNeeded();
   await settle(tab);
   await trigger(tab, property).click();
@@ -181,7 +182,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("compact typed C
     await value.fill("8");
     await value.press("Enter");
     await close(tab, "width");
-    expect(await tab.locator('[data-field-property="width"]').getAttribute("data-token-mode")).toBe("custom");
+    expect(await tab.locator('.design-inspector__controls [data-field-property="width"]').getAttribute("data-token-mode")).toBe("custom");
     expect(await card(tab).evaluate(node => [node.className, node.style.width])).toEqual(["", "8px"]);
     expect(await entries(tab)).toBe(1);
     expect(errors).toEqual([]);
@@ -233,7 +234,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("compact typed C
     // Font size edits its value in the row; its popup is the token list (font-size-row-e2e).
     for (const property of ["box-shadow", "width", "font-family"]) {
       const popup = await custom(tab, property);
-      const box = (await popup.boundingBox())!, field = (await tab.locator(`[data-field-property="${property}"]`).boundingBox())!;
+      const box = (await popup.boundingBox())!, field = (await tab.locator(`.design-inspector__controls [data-field-property="${property}"]`).boundingBox())!;
       // One width for every Custom editor, colors included.
       expect(box.width).toBe(Math.min(256, box.width));
       expect(box.width).toBeGreaterThanOrEqual(Math.min(240, viewport.width - 40));

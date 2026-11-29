@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import { extname, join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { expandSheet, openDesign } from "./design-e2e.js";
 
 // Drives the real examples/react-props demo in Chrome, built once against React 19 and once
 // against React 18: pick an unregistered component in Design mode and read what it shows.
@@ -158,6 +158,7 @@ describe.skipIf(!chrome).each([18, 19] as const)("react-fiber adapter in the dem
   it.skipIf(react !== 19)("keeps mobile Tab navigation inside Design and commits before advancing", async () => {
     const { page, errors } = await open(react, { width: 390, height: 844 }, "&edit&theme");
     await pick(page, ".team-badge", { x: 4, y: 4 });
+    await expandSheet(page);
     const team = page.getByRole("textbox", { name: "TeamBadge team", exact: true });
     await team.fill("A longer runtime preview on a narrow screen");
     await team.press("Tab");
