@@ -241,7 +241,10 @@ await writeFile(
 // Area capture, rich comments, saved review state and image markup measured
 // 256,655 bytes in CI with the optional chunks included.
 // Native overlay support and capture-before-focus bring that to 257,287. Keep the startup limit.
-if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 257_500)
+// 257,500 -> 263,500: inline-first review. Pins and open threads that follow the page, the phone thread
+// sheet, resolving several pins at once and a light theme that follows the host all run at mount with
+// the pins they draw (~6 KB gzip together), so they can't move to an on-demand chunk.
+if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
   throw new Error("Palette exceeds its core production consumer bundle budget.");
 // The inline-text feature adds a small button/state bridge to the optional
 // Design mode entry. Its editor remains a separate on-demand chunk below.
