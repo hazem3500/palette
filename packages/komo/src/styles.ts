@@ -735,6 +735,9 @@ ${morphingMenuStyles}
     left: 16px !important;
     max-height: 65vh;
   }
+  /* The thread is a sheet that runs under the toolbar to the screen's edge. */
+  :host(:not(.mobile-composing)) .dialog:not(.account-dialog) { border-radius: 20px 20px 0 0; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  :host(:not(.mobile-composing)) .dialog:not(.account-dialog)::after { content: ""; position: absolute; top: 6px; left: calc(50% - 18px); width: 36px; height: 4px; border-radius: 2px; background: #ffffff38; }
   .dialog .messages {
     max-height: 35vh;
   }
@@ -2401,7 +2404,9 @@ ${collapsed} .avatar img { display: none; }
 .dialog > .composer.reply-composer { padding: 12px var(--palette-inset); }
 .thread-pane .dialog > .composer.reply-composer { margin-top: auto; }
 .dialog > .reply-composer::before { content: ""; position: absolute; top: 0; left: var(--palette-inset); right: var(--palette-inset); height: 1px; background: #ffffff0c; }
-.dialog > .reply-composer:focus-within::before { background: #ffffff2e; }
+.dialog > .reply-composer:focus-within::before { background: var(--accent, #c8b5f4); }
+/* An unused reaction button waits for the pointer or keyboard on desktop. */
+@media (hover: hover) and (pointer: fine) { .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
 .sidebar-replies .composer.reply-composer { --palette-avatar: var(--palette-reply); margin: 0 -6px; padding: 3px 6px; border-radius: 10px; box-shadow: inset 0 0 0 1px #ffffff14; }
 .sidebar-replies .reply-composer:focus-within { box-shadow: inset 0 0 0 1px #ffffff30; }
 .dialog:has(.draft-close) .new-comment-composer { padding: 16px var(--palette-inset); }

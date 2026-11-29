@@ -494,7 +494,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     renderToolbar();
     clearTimeout(profileSaveTimer);
     if (immediate) run(saveProfile);
-    else profileSaveTimer = window.setTimeout(() => run(saveProfile), 500);
+    else profileSaveTimer = setTimeout(() => run(saveProfile), 500);
   }
   function googleSignIn() {
     const control = button(
@@ -750,7 +750,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   let openingPreview: DOMRect | null = null;
   let hoverPreviewKey = "";
   const hidePreview = (immediate = false) => {
-    window.clearTimeout(previewTimer);
+    clearTimeout(previewTimer);
     if (pinPreview.hidden || (previewClosing && !immediate)) return;
     // Undo a Before/After preview started from the hover card, keeping the open comment's.
     designModule?.resetDesignPreviews(
@@ -783,7 +783,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   pinPreview.addEventListener("pointerenter", () => {
     if (previewSuppressed || movingThread || draggedPin) return;
     previewClosing = false;
-    window.clearTimeout(previewTimer);
+    clearTimeout(previewTimer);
     previewMotion?.cancel();
   });
   pinPreview.addEventListener("pointerleave", () => hidePreview());
@@ -1599,19 +1599,19 @@ export function initComments(options: CommentsOptions): CommentsController {
         };
         const end = (e: PointerEvent) => {
           if (e.pointerId !== event.pointerId) return;
-          window.removeEventListener("pointermove", move, true);
-          window.removeEventListener("pointerup", end, true);
-          window.removeEventListener("pointercancel", end, true);
+          removeEventListener("pointermove", move, true);
+          removeEventListener("pointerup", end, true);
+          removeEventListener("pointercancel", end, true);
           sidebar.style.transition = "";
           persistSidebarPlacement();
           positionSidebar();
         };
-        window.addEventListener("pointermove", move, {
+        addEventListener("pointermove", move, {
           capture: true,
           passive: false,
         });
-        window.addEventListener("pointerup", end, true);
-        window.addEventListener("pointercancel", end, true);
+        addEventListener("pointerup", end, true);
+        addEventListener("pointercancel", end, true);
       },
       { signal: abort.signal },
     );
@@ -1630,7 +1630,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   });
   sidebar.addEventListener("pointerenter", () => peek(true));
   sidebar.addEventListener("pointerleave", () => peek(false));
-  window.addEventListener(
+  addEventListener(
     "resize",
     () => {
       if (destroyed || !edgeSidebar || edgeMorphing) return;
@@ -1807,7 +1807,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         { duration: 250, easing: "cubic-bezier(.22,1,.36,1)" },
       );
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => dismissNotice(toast), 5000);
+    toastTimer = setTimeout(() => dismissNotice(toast), 5000);
   }
   function positionNotice() {
     for (const toast of shadow.querySelectorAll<HTMLElement>(
@@ -2221,7 +2221,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         appliedScale = 1;
       }
       if (scroll !== null)
-        window.scrollTo({ top: scroll, behavior: "instant" });
+        scrollTo({ top: scroll, behavior: "instant" });
       // Preserve the fixed bottom inset when Safari's top chrome resizes.
       host.style.height = compactSidebar ? `${innerHeight}px` : "";
       host.style.top = compactSidebar ? "" : "0px";
@@ -2295,7 +2295,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       // This page stays as it was beneath the iframe; leave a placeholder frame first.
       if (wasFramed && !laidViewport) {
         restorePage();
-        window.scrollTo({ left: frameBox.pan ? 0 : scrollX, top: scroll * zoom, behavior: "instant" });
+        scrollTo({ left: frameBox.pan ? 0 : scrollX, top: scroll * zoom, behavior: "instant" });
       }
       html.style.overflow = "hidden";
       appliedScale = 1;
@@ -2374,7 +2374,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       surface.scrollTop = scroll;
     } else {
       restorePage();
-      if (framed && !laidViewport) window.scrollTo({ left: scrollX, top: scroll * zoom, behavior: "instant" });
+      if (framed && !laidViewport) scrollTo({ left: scrollX, top: scroll * zoom, behavior: "instant" });
       appliedScale = 1;
       frameBox.pan = false;
     }
@@ -3284,7 +3284,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     pins.style.setProperty("--pin-breathe-delay", "0ms");
     pins.dataset.breathe = "";
     clearTimeout(breatheTimer);
-    breatheTimer = window.setTimeout(() => delete pins.dataset.breathe, 5400);
+    breatheTimer = setTimeout(() => delete pins.dataset.breathe, 5400);
   }
   let pinSnapshot = "";
   // Threads on this page whose element can no longer be found or is not visible.
@@ -3540,7 +3540,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         )
           return;
         previewClosing = false;
-        window.clearTimeout(previewTimer);
+        clearTimeout(previewTimer);
         const wasHidden = pinPreview.hidden || previewThread !== thread.id;
         previewMotion?.cancel();
         previewThread = thread.id;
@@ -3633,7 +3633,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       pin.addEventListener("focus", () => pin.matches(":focus-visible") && showPreview());
       pin.addEventListener("blur", () => hidePreview());
       pin.addEventListener("pointerleave", () => {
-        previewTimer = window.setTimeout(hidePreview, 120);
+        previewTimer = setTimeout(hidePreview, 120);
       });
       pin.dataset.thread = thread.id;
       return pin;
@@ -3712,7 +3712,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     clearTimeout(copiedPromptTimer);
     renderToolbar();
     renderList();
-    copiedPromptTimer = window.setTimeout(() => {
+    copiedPromptTimer = setTimeout(() => {
       copiedPrompt = null;
       renderToolbar();
       renderList();
@@ -4106,7 +4106,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           tip.dataset.open = "true";
         };
         if (tip.dataset.open || Date.now() < tipWarmUntil) reveal();
-        else tipTimer = window.setTimeout(reveal, 400);
+        else tipTimer = setTimeout(reveal, 400);
       };
       tools.querySelectorAll("button").forEach(tipFor);
       sidebarTip = { show: showTip, hide: hideTip };
@@ -4278,7 +4278,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       () => {
         list.dataset.scrolling = "true";
         clearTimeout(listScrollTimer);
-        listScrollTimer = window.setTimeout(() => {
+        listScrollTimer = setTimeout(() => {
           delete list.dataset.scrolling;
         }, 800);
       },
@@ -4904,7 +4904,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     frame.src = url.href;
     const signedIn = await new Promise<SignedIn | null>((resolve) => {
       const finish = (result: SignedIn | null) => {
-        window.removeEventListener("message", listen);
+        removeEventListener("message", listen);
         abort.signal.removeEventListener("abort", cancel);
         clearTimeout(timer);
         frame.remove();
@@ -4917,8 +4917,8 @@ export function initComments(options: CommentsOptions): CommentsController {
         const message = signInMessage(event.data);
         if (message) finish(message);
       };
-      const timer = window.setTimeout(cancel, 10000);
-      window.addEventListener("message", listen);
+      const timer = setTimeout(cancel, 10000);
+      addEventListener("message", listen);
       abort.signal.addEventListener("abort", cancel);
       (document.body ?? document.documentElement).append(frame);
     });
@@ -4953,7 +4953,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         api.save(signedIn);
         hydrateThreads();
         profileDraft = null;
-        window.removeEventListener("message", listen);
+        removeEventListener("message", listen);
         clearTimeout(githubTimer);
         popup.close();
         account = !!options.onboarding;
@@ -4965,9 +4965,9 @@ export function initComments(options: CommentsOptions): CommentsController {
           notify(`Signed in as ${user.name}`);
         }
       };
-      window.addEventListener("message", listen, { signal: abort.signal });
-      githubTimer = window.setTimeout(() => {
-        window.removeEventListener("message", listen);
+      addEventListener("message", listen, { signal: abort.signal });
+      githubTimer = setTimeout(() => {
+        removeEventListener("message", listen);
       }, 600000);
       popup.location.href = start.url;
     } catch (reason) {
@@ -5367,7 +5367,6 @@ export function initComments(options: CommentsOptions): CommentsController {
     const wasDocked = dialogs.classList.contains("thread-pane");
     const changing = dialogKey !== nextKey;
     if (changing) attachedKey = null;
-    const previousRect = previousDialog?.getBoundingClientRect();
     const previousReactions = new Map(
       [
         ...(previousDialog?.querySelectorAll<HTMLElement>("[data-comment]") ??
@@ -5985,7 +5984,25 @@ export function initComments(options: CommentsOptions): CommentsController {
         },
         abort.signal,
         () => cardFollow.stop(),
+        undefined,
+        () => !compactSidebar,
       );
+      // A phone sheet follows the finger down and closes past 80px or a quick flick.
+      dragHandle.addEventListener("pointerdown", (down) => {
+        if (!compactSidebar) return;
+        let dy = 0;
+        const move = (event: PointerEvent) => {
+          dy = Math.max(0, event.clientY - down.clientY);
+          dialog.style.transform = `translateY(${dy}px)`;
+        };
+        addEventListener("pointermove", move);
+        addEventListener("pointerup", (event) => {
+          removeEventListener("pointermove", move);
+          if (dy > 80 || dy / (event.timeStamp - down.timeStamp) > 0.5) return dismiss();
+          dialog.style.transform = "";
+          dialog.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" });
+        }, { once: true });
+      });
     }
     positionDialog();
     if (panel) {
@@ -6013,8 +6030,6 @@ export function initComments(options: CommentsOptions): CommentsController {
       );
     }
     if (!account && !reducedMotion()) {
-      const target = dialog.getBoundingClientRect();
-      const origin = openingPreview ?? (!changing ? previousRect : null);
       if (panel) {
         if (changing)
           dialog.animate(
@@ -6024,38 +6039,14 @@ export function initComments(options: CommentsOptions): CommentsController {
             ],
             { duration: 250, easing: "cubic-bezier(.22,1,.36,1)" },
           );
-      } else if (
-        origin &&
-        (openingPreview ||
-          Math.abs(origin.height - target.height) > 1 ||
-          Math.abs(origin.width - target.width) > 1)
-      ) {
+      } else if (changing || openingPreview) {
+        // Grows from its pin's corner; on a phone the sheet rises once the page has scrolled.
         dialog.animate(
           [
-            {
-              left: `${origin.left}px`,
-              top: `${origin.top}px`,
-              width: `${origin.width}px`,
-              height: `${origin.height}px`,
-              opacity: 1,
-            },
-            {
-              left: `${target.left}px`,
-              top: `${target.top}px`,
-              width: `${target.width}px`,
-              height: `${target.height}px`,
-              opacity: 1,
-            },
-          ],
-          { duration: 250, easing: "cubic-bezier(.22,1,.36,1)" },
-        );
-      } else if (changing) {
-        dialog.animate(
-          [
-            { opacity: 0, transform: "translateY(6px) scale(.97)" },
+            { opacity: 0, transform: compactSidebar ? "translateY(24px)" : "scale(.96)" },
             { opacity: 1, transform: "none" },
           ],
-          { duration: 250, easing: "cubic-bezier(.22,1,.36,1)" },
+          { duration: compactSidebar ? 240 : 180, delay: compactSidebar ? 120 : 0, fill: "backwards", easing: "cubic-bezier(.22,1,.36,1)" },
         );
       }
       for (const item of dialog.querySelectorAll<HTMLElement>(
@@ -6169,7 +6160,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     clearTimeout(outlineTimer);
     outlineShown = on;
     updateHover();
-    if (ms) outlineTimer = window.setTimeout(() => showOutline(outlineHover), ms);
+    if (ms) outlineTimer = setTimeout(() => showOutline(outlineHover), ms);
   }
   function positionDialog() {
     const availableHeight = Math.min(
@@ -6212,7 +6203,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     // Stay inside what's visible: the frame when framed, above the toolbar otherwise.
     // Content that loads later (design change cards) re-runs this through the observer.
-    const bottom = framed ? Math.min(availableHeight, frameRect().bottom) - 12 : availableHeight - 92;
+    const bottom = framed ? Math.min(availableHeight, frameRect().bottom) - 12 : compactSidebar ? availableHeight : availableHeight - 92;
     dialog.style.maxHeight = `${bottom - 12}px`;
     (dialogSize ??= new ResizeObserver(() => positionDialog())).observe(dialog);
     const anchor = draft ?? (thread && onThreadPage(thread) ? thread.anchor : null);
@@ -6271,7 +6262,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       positionNotice();
       return;
     }
-    // Phones dock the thread as a sheet above the toolbar, clear of its element.
+    // Phones dock the thread as a sheet behind the toolbar, clear of its element.
     let x = (innerWidth - 354) / 2,
       y = compactSidebar ? bottom : availableHeight - 450;
     const right =
@@ -6887,7 +6878,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         pinsScrolling = true;
         cardFollow.hold(true);
         clearTimeout(pinScrollTimer);
-        pinScrollTimer = window.setTimeout(() => {
+        pinScrollTimer = setTimeout(() => {
           if (destroyed) return;
           pinSnapshot = "";
           pinsScrolling = false;
@@ -6922,7 +6913,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     },
     { signal: abort.signal },
   );
-  window.addEventListener(
+  addEventListener(
     "resize",
     () => {
       syncResponsiveSidebar();
@@ -7082,7 +7073,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     // Background host churn needs one refresh per burst, not per animation frame.
     if (draft || selected || mode || activeNotice) return geometry();
     if (!mutationTimer)
-      mutationTimer = window.setTimeout(() => {
+      mutationTimer = setTimeout(() => {
         mutationTimer = 0;
         geometry();
       }, 80);
@@ -7113,7 +7104,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   // away from the threads already in memory. The poll below still catches
   // routers that update the URL after these events fire.
   const onNavigate = () => setTimeout(() => (checkPage(), openDeepLink()));
-  window.addEventListener("popstate", onNavigate, { signal: abort.signal });
+  addEventListener("popstate", onNavigate, { signal: abort.signal });
   (
     window as Window & { navigation?: EventTarget }
   ).navigation?.addEventListener("navigatesuccess", onNavigate, {
@@ -7231,7 +7222,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     run(loadProject);
     return true;
   }
-  window.addEventListener(
+  addEventListener(
     "storage",
     (event) => {
       if (
@@ -7243,7 +7234,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     },
     { signal: abort.signal },
   );
-  window.addEventListener(
+  addEventListener(
     "focus",
     () => {
       if (!syncSession()) polling?.wake();
@@ -7257,7 +7248,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   // Moving between cards crosses gaps; settle briefly instead of flickering.
   const settleHot = () => {
     clearTimeout(hotTimer);
-    hotTimer = window.setTimeout(() => setHot(), 80);
+    hotTimer = setTimeout(() => setHot(), 80);
   };
   for (const [type, handle] of [
     ["pointerover", (event: Event) => (hoverCard = cardAt(event)) ? setHot() : settleHot()],
@@ -7281,7 +7272,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     },
   });
   for (const event of ["online", "offline"])
-    window.addEventListener(event, () => polling?.wake(), {
+    addEventListener(event, () => polling?.wake(), {
       signal: abort.signal,
     });
   host.addEventListener("click", () => polling?.wake(false), {
@@ -7389,7 +7380,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       framePortals();
       if (framed || !edgeSidebar) {
         restorePage();
-        window.scrollTo({ top: scroll, behavior: "instant" });
+        scrollTo({ top: scroll, behavior: "instant" });
       }
       toolbarSize.disconnect();
       toolbarRoot.unmount();
