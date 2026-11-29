@@ -1,0 +1,343 @@
+import { clientPoint, isHTMLElement, onFrame, screenRect } from './frame-target.js';
+import { changePreviewStyles, inlineStyleSnapshot } from './design-preview.js';
+import type { DesignTarget } from './design-target.js';
+
+type Hooks = {
+  signal: AbortSignal;
+  options: { root: ShadowRoot | HTMLElement; host: HTMLElement };
+  selected(): DesignTarget | null;
+  /** The element under the pointer, as Design mode's canvas tracks it. */
+  hovered(): DesignTarget | null;
+  enabled(): boolean;
+  before(): boolean;
+  remember(element: DesignTarget, property: string): void;
+  track(element: DesignTarget, property: string): void;
+  tokens(): typeof import('./react-props-panel.js') | null;
+  history: unknown[];
+  update(): void;
+};
+
+type Side = 'top' | 'right' | 'bottom' | 'left';
+type Kind = 'padding' | 'margin';
+const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
+const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+const num = (value: string) => parseFloat(value) || 0;
+const round = (value: number) => Math.round(value * 10) / 10;
+const prop = (kind: Kind, side: Side) => `${kind}-${side}`;
+// Fine pointers get 16px handle hit areas and coarse ones 28px; a handle's centre sits half a hit area off the edge.
+const FINE = 16, COARSE = 28, STEP = 4;
+
+const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f24822;--sp-ink:#fff;position:fixed;inset:0;pointer-events:none;z-index:2;contain:layout style}
+:host(.light) .design-spacing{--sp-pad:#2e8b3a;--sp-mar:#c2650d}
+.design-spacing[hidden],.design-spacing [hidden]{display:none}
+:host(.design-active[data-palette-overlays-hidden]) .design-spacing{visibility:hidden}
+.design-spacing>*{position:fixed;left:0;top:0;box-sizing:border-box;transform-origin:0 0;will-change:transform}
+.design-spacing__band{width:1px;height:1px}
+.design-spacing__band[data-kind=padding]{background:color-mix(in oklab,var(--sp-pad) 34%,transparent)}
+.design-spacing__band[data-kind=margin]{background:color-mix(in oklab,var(--sp-mar) 30%,transparent)}
+.design-spacing__line{width:1px;height:1px;background:var(--sp-red)}
+.design-spacing__label{padding:1px 5px;border-radius:4px;font:600 10px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;background:#1c1c1ce6;color:#fff;box-shadow:0 0 0 1px #ffffff40}
+:host(.light) .design-spacing__label{background:#fffffff2;color:#1c1c1c;box-shadow:0 0 0 1px #00000026}
+.design-spacing__label[data-kind=padding]{color:#b8e6b8}.design-spacing__label[data-kind=margin]{color:#ffd0a0}
+:host(.light) .design-spacing__label[data-kind=padding]{color:#1f6a29}:host(.light) .design-spacing__label[data-kind=margin]{color:#8f4a06}
+.design-spacing__label[data-kind=measure]{background:var(--sp-red);color:var(--sp-ink);box-shadow:none}
+.design-spacing__handle{pointer-events:auto;touch-action:none;width:var(--hit);height:var(--hit)}
+.design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:var(--hue);box-shadow:0 0 0 1.5px #fff,0 1px 3px #0004}
+.design-spacing__handle[data-side=top]::after,.design-spacing__handle[data-side=bottom]::after{width:18px;height:5px}
+.design-spacing__handle[data-side=left]::after,.design-spacing__handle[data-side=right]::after{width:5px;height:18px}
+.design-spacing__handle[data-kind=padding]{--hue:var(--sp-pad)}.design-spacing__handle[data-kind=margin]{--hue:var(--sp-mar)}
+.design-spacing__handle[data-side=top],.design-spacing__handle[data-side=bottom]{cursor:ns-resize}
+.design-spacing__handle[data-side=left],.design-spacing__handle[data-side=right]{cursor:ew-resize}
+.design-spacing__handle[data-active]::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}
+.design-spacing[data-dragging] .design-spacing__line,.design-spacing[data-dragging] .design-spacing__label[data-kind=measure]{display:none}
+.design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}`;
+
+type Drag = {
+  element: DesignTarget; kind: Kind; side: Side; pointer: number; source: Element;
+  x: number; y: number; start: Record<Side, number>; scale: number;
+  before: Map<string, ReturnType<typeof inlineStyleSnapshot>>;
+  values: Map<string, string>;
+};
+
+export function bindSpacing(hooks: Hooks) {
+  const root = hooks.options.root;
+  const style = document.createElement('style');
+  style.textContent = styles;
+  const surface = document.createElement('div');
+  surface.className = 'design-spacing';
+  surface.setAttribute('aria-hidden', 'true');
+  surface.hidden = true;
+  const make = (className: string, data: Record<string, string> = {}) => {
+    const node = surface.appendChild(Object.assign(document.createElement('div'), { className: `design-spacing__${className}` }));
+    Object.assign(node.dataset, data);
+    node.hidden = true;
+    return node;
+  };
+  const bands = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('band', { kind, side }) })));
+  const lines = Array.from({ length: 6 }, () => make('line'));
+  const tags = Array.from({ length: 6 }, () => make('label', { kind: 'measure' }));
+  const values = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('label', { kind, side }) })));
+  const handles = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('handle', { kind, side }) })));
+  root.append(style, surface);
+
+  const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  let touch = false, alt = false;
+  let drag: Drag | undefined;
+  let frame = 0;
+  const controller = new AbortController();
+  const signal = AbortSignal.any ? AbortSignal.any([controller.signal, hooks.signal]) : controller.signal;
+
+  const place = (node: HTMLElement, x: number, y: number, w = 1, h = 1) => {
+    node.hidden = false;
+    node.style.transform = `translate(${x}px,${y}px) scale(${w},${h})`;
+  };
+  const centre = (node: HTMLElement, x: number, y: number) => {
+    node.hidden = false;
+    node.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  };
+  const sides = (css: CSSStyleDeclaration, kind: string, suffix = '') => SIDES.map(side => num(css.getPropertyValue(`${kind}-${side}${suffix}`))) as [number, number, number, number];
+
+  function reset() {
+    for (const { node } of [...bands, ...values, ...handles]) node.hidden = true;
+    for (const node of [...lines, ...tags]) node.hidden = true;
+  }
+
+  /** The box a guide measures against, or null: another element, else the selection's parent. */
+  function reference(element: DesignTarget) {
+    const over = hooks.hovered();
+    const inside = !over || over === element || element.contains(over);
+    if (!inside && over!.isConnected) return over!;
+    if (!inside || (!alt && !touch && !over)) return null;
+    let parent = element.parentElement;
+    while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
+    return parent;
+  }
+
+  type Rect = { left: number; top: number; right: number; bottom: number };
+  const clip = (rect: DOMRect): Rect => ({
+    left: Math.max(rect.left, 0), top: Math.max(rect.top, 0),
+    right: Math.min(rect.right, document.documentElement.clientWidth || innerWidth),
+    bottom: Math.min(rect.bottom, document.documentElement.clientHeight || innerHeight),
+  });
+  const within = (inner: Rect, outer: Rect) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
+
+  /** Red measurements between two boxes in screen pixels; text is in the selection's CSS pixels. */
+  function measure(a: Rect, b: Rect, sx: number, sy: number) {
+    const out: Array<{ x1: number; y1: number; x2: number; y2: number; text: string }> = [];
+    const mid = (lo: number, hi: number) => (lo + hi) / 2;
+    const horizontal = (x1: number, x2: number, y: number) => x2 - x1 > 0.5 && out.push({ x1, y1: y, x2, y2: y, text: String(round((x2 - x1) / sx)) });
+    const vertical = (y1: number, y2: number, x: number) => y2 - y1 > 0.5 && out.push({ x1: x, y1, x2: x, y2, text: String(round((y2 - y1) / sy)) });
+    if (within(a, b) || within(b, a)) {
+      const [inner, outer] = within(a, b) ? [a, b] : [b, a];
+      const cx = mid(inner.left, inner.right), cy = mid(inner.top, inner.bottom);
+      horizontal(outer.left, inner.left, cy); horizontal(inner.right, outer.right, cy);
+      vertical(outer.top, inner.top, cx); vertical(inner.bottom, outer.bottom, cx);
+      return out;
+    }
+    const overlapY = Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top), overlapX = Math.min(a.right, b.right) > Math.max(a.left, b.left);
+    const y = overlapY ? mid(Math.max(a.top, b.top), Math.min(a.bottom, b.bottom)) : mid(a.top, a.bottom);
+    const x = overlapX ? mid(Math.max(a.left, b.left), Math.min(a.right, b.right)) : mid(a.left, a.right);
+    if (a.right <= b.left) horizontal(a.right, b.left, y); else if (b.right <= a.left) horizontal(b.right, a.left, y);
+    if (a.bottom <= b.top) vertical(a.bottom, b.top, x); else if (b.bottom <= a.top) vertical(b.bottom, a.top, x);
+    return out;
+  }
+
+  /** One batched read-then-write pass; every overlay moves by transform only. */
+  function draw() {
+    frame = 0;
+    reset();
+    const element = hooks.selected();
+    const visible = hooks.enabled() && !hooks.before() && !!element?.isConnected && isHTMLElement(element);
+    surface.hidden = !visible;
+    if (!visible) { if (drag) finish(true); return; }
+    const el = element as HTMLElement;
+    const rect = screenRect(el);
+    if (!rect.width || !rect.height || getComputedStyle(el).display === 'none') return;
+    const css = getComputedStyle(el);
+    const sx = el.offsetWidth ? rect.width / el.offsetWidth : 1, sy = el.offsetHeight ? rect.height / el.offsetHeight : 1;
+    const pad = sides(css, 'padding'), mar = sides(css, 'margin'), border = sides(css, 'border', '-width');
+    const dpr = devicePixelRatio || 1, whole = (value: number) => Math.round(value * dpr) / dpr;
+    const L = whole(rect.left), T = whole(rect.top), R = whole(rect.right), B = whole(rect.bottom);
+    const iL = L + border[3] * sx, iT = T + border[0] * sy, iR = R - border[1] * sx, iB = B - border[2] * sy;
+    const scale = (side: Side) => side === 'top' || side === 'bottom' ? sy : sx;
+    const index = (side: Side) => SIDES.indexOf(side);
+    const hit = touch ? COARSE : FINE, half = hit / 2;
+    const at = (kind: Kind, side: Side) => (kind === 'padding' ? pad : mar)[index(side)];
+    const frames = { padding: { L: iL, T: iT, R: iR, B: iB }, margin: { L, T, R, B } };
+    const bandRects: Record<Kind, Record<Side, [number, number, number, number]>> = {
+      padding: {
+        top: [iL, iT, iR - iL, pad[0] * sy],
+        bottom: [iL, iB - pad[2] * sy, iR - iL, pad[2] * sy],
+        left: [iL, iT + pad[0] * sy, pad[3] * sx, Math.max(0, iB - iT - (pad[0] + pad[2]) * sy)],
+        right: [iR - pad[1] * sx, iT + pad[0] * sy, pad[1] * sx, Math.max(0, iB - iT - (pad[0] + pad[2]) * sy)],
+      },
+      margin: {
+        top: [L - mar[3] * sx, T - mar[0] * sy, R - L + (mar[1] + mar[3]) * sx, mar[0] * sy],
+        bottom: [L - mar[3] * sx, B, R - L + (mar[1] + mar[3]) * sx, mar[2] * sy],
+        left: [L - mar[3] * sx, T, mar[3] * sx, B - T],
+        right: [R, T, mar[1] * sx, B - T],
+      },
+    };
+    for (const { kind, side, node } of bands) {
+      const [x, y, w, h] = bandRects[kind][side];
+      if (w > 0 && h > 0) place(node, x, y, w, h);
+    }
+    const roomy = rect.width >= 3 * hit && rect.height >= 3 * hit;
+    for (const { kind, side, node } of values) {
+      const value = at(kind, side), active = drag?.kind === kind && drag.side === side;
+      if (!active && Math.abs(value) < 0.05) continue;
+      const [x, y, w, h] = bandRects[kind][side];
+      node.textContent = String(round(value));
+      centre(node, x + w / 2, y + h / 2);
+    }
+    for (const { kind, side, node } of handles) {
+      node.style.setProperty('--hit', `${hit}px`);
+      if (kind === 'padding' && !roomy) continue;
+      const f = frames[kind], value = Math.max(at(kind, side) * scale(side), half);
+      const sign = kind === 'padding' ? 1 : -1;
+      const x = side === 'left' ? f.L + sign * value : side === 'right' ? f.R - sign * value : (f.L + f.R) / 2;
+      const y = side === 'top' ? f.T + sign * value : side === 'bottom' ? f.B - sign * value : (f.T + f.B) / 2;
+      place(node, whole(x - half), whole(y - half));
+    }
+    const other = !drag && reference(el);
+    if (other) {
+      const target = screenRect(other);
+      const b = other.contains(el) ? clip(target) : target;
+      measure({ left: L, top: T, right: R, bottom: B }, b, sx, sy).slice(0, 6).forEach((segment, i) => {
+        const x = Math.min(segment.x1, segment.x2), y = Math.min(segment.y1, segment.y2);
+        place(lines[i], x, y, Math.max(1, Math.abs(segment.x2 - segment.x1)), Math.max(1, Math.abs(segment.y2 - segment.y1)));
+        tags[i].textContent = segment.text;
+        centre(tags[i], (segment.x1 + segment.x2) / 2, (segment.y1 + segment.y2) / 2);
+      });
+    }
+    if (drag) hooks.update();
+  }
+  const request = () => { if (!frame) frame = requestAnimationFrame(draw); };
+
+  function apply(event: PointerEvent) {
+    const current = drag;
+    if (!current) return;
+    const { element, kind, side, start, scale } = current;
+    const point = clientPoint(event);
+    const horizontal = side === 'left' || side === 'right';
+    const delta = (horizontal ? point.x - current.x : point.y - current.y) / scale;
+    // Dragging the inner edge inward grows padding; dragging the outer edge outward grows margin.
+    const direction = (side === 'top' || side === 'left' ? 1 : -1) * (kind === 'padding' ? 1 : -1);
+    let value = start[side] + delta * direction;
+    if (event.shiftKey) value = Math.round(value / STEP) * STEP;
+    value = Math.max(0, Math.round(value));
+    const write = new Map<string, string>([[prop(kind, side), `${value}px`]]);
+    if (event.altKey) write.set(prop(kind, OPPOSITE[side]), `${value}px`);
+    changePreviewStyles(element, current.before.keys(), () => {
+      for (const [name, snapshot] of current.before) {
+        const next = write.get(name);
+        if (next === undefined) snapshot.restore();
+        else element.style.setProperty(name, next, snapshot.priority);
+      }
+    }, false);
+    current.values = write;
+    hooks.track(element, prop(kind, side));
+    surface.dataset.dragging = '';
+    request();
+  }
+
+  function finish(cancel = false) {
+    const current = drag;
+    if (!current) return;
+    drag = undefined;
+    surface.removeAttribute('data-dragging');
+    const { element, before, values: written } = current;
+    const final = new Map<string, [string, string]>();
+    for (const [name, snapshot] of before) {
+      const value = written.get(name);
+      if (value !== undefined && !cancel && value !== snapshot.value) final.set(name, [value, snapshot.priority]);
+    }
+    const restore = () => [...before.values()].reverse().forEach(snapshot => snapshot.restore());
+    changePreviewStyles(element, before.keys(), restore, false);
+    restore();
+    if (!cancel && final.size) {
+      const bindings: Array<(() => void) | undefined> = [];
+      for (const name of final.keys()) hooks.remember(element, name);
+      const redo = () => {
+        for (const [name, [value, priority]] of final) {
+          element.style.setProperty(name, value, priority);
+          hooks.tokens()?.syncDesignTokenBinding(element, name);
+          hooks.track(element, name);
+        }
+      };
+      for (const [name, [value, priority]] of final) {
+        const binding = hooks.tokens()?.noteDesignTokenOverride(element, name, value);
+        bindings.push(binding?.undo);
+        element.style.setProperty(name, value, binding?.priority ?? priority);
+        hooks.track(element, name);
+      }
+      // One drag is one undo step, however many sides it set.
+      hooks.history.push({
+        element,
+        undo() {
+          restore();
+          bindings.reverse().forEach(undo => undo?.());
+          for (const name of before.keys()) { hooks.tokens()?.syncDesignTokenBinding(element, name); hooks.track(element, name); }
+        },
+        redo,
+      });
+      surface.dispatchEvent(new CustomEvent('palette-announce', { detail: `${current.kind} ${current.side} ${[...final.values()][0][0]}`, bubbles: true, composed: true }));
+    }
+    try { if (current.source.hasPointerCapture(current.pointer)) current.source.releasePointerCapture(current.pointer); } catch { /* Already released. */ }
+    current.source.removeAttribute('data-active');
+    hooks.update();
+    request();
+  }
+
+  for (const { kind, side, node } of handles) {
+    node.addEventListener('pointerdown', event => {
+      const element = hooks.selected();
+      if (event.button !== 0 || !hooks.enabled() || !element || !isHTMLElement(element)) return;
+      event.preventDefault(); event.stopPropagation();
+      finish(true);
+      const css = getComputedStyle(element);
+      const rect = screenRect(element);
+      const horizontal = side === 'left' || side === 'right';
+      const scale = (horizontal ? (element.offsetWidth ? rect.width / element.offsetWidth : 1) : (element.offsetHeight ? rect.height / element.offsetHeight : 1)) || 1;
+      const point = clientPoint(event);
+      const names = [prop(kind, side), prop(kind, OPPOSITE[side])];
+      for (const name of names) hooks.remember(element, name);
+      drag = {
+        element, kind, side, pointer: event.pointerId, source: node, x: point.x, y: point.y, scale,
+        start: Object.fromEntries(SIDES.map(s => [s, num(css.getPropertyValue(prop(kind, s)))])) as Record<Side, number>,
+        before: new Map(names.map(name => [name, inlineStyleSnapshot(element, name)])), values: new Map(),
+      };
+      node.setAttribute('data-active', '');
+      node.setPointerCapture(event.pointerId);
+      request();
+    });
+    node.addEventListener('pointermove', event => { if (drag?.source === node && event.pointerId === drag.pointer) apply(event); });
+    node.addEventListener('pointerup', event => { if (drag?.source === node) { apply(event); finish(); } });
+    node.addEventListener('pointercancel', () => finish(true));
+    node.addEventListener('lostpointercapture', () => finish());
+  }
+
+  const listen = (type: string, listener: (event: never) => void, options: AddEventListenerOptions = {}) => {
+    const full = { capture: true, passive: true, ...options, signal };
+    window.addEventListener(type, listener as EventListener, full);
+    onFrame(type, listener, full, 'window');
+  };
+  listen('scroll', request);
+  listen('resize', request);
+  listen('pointermove', ((event: PointerEvent) => {
+    touch = event.pointerType === 'touch' || (event.pointerType === '' && coarse());
+    if (alt !== event.altKey) { alt = event.altKey; request(); }
+  }) as never);
+  listen('pointerdown', ((event: PointerEvent) => { if (event.pointerType === 'touch') { touch = true; request(); } }) as never);
+  const keys = ((event: KeyboardEvent) => {
+    if (event.key === 'Escape' && drag) { event.preventDefault(); event.stopImmediatePropagation(); finish(true); return; }
+    if (event.key === 'Alt' || alt !== event.altKey) { alt = event.type === 'keydown' ? true : event.altKey && event.key !== 'Alt'; request(); }
+  }) as never;
+  listen('keydown', keys, { passive: false });
+  listen('keyup', keys);
+  window.addEventListener('blur', () => { alt = false; request(); }, { signal });
+  touch = coarse();
+  hooks.signal.addEventListener('abort', () => { cancelAnimationFrame(frame); controller.abort(); surface.remove(); style.remove(); }, { once: true });
+  request();
+  return { render: request, cancel: () => finish(true) };
+}

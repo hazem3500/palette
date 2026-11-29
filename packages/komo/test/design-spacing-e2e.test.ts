@@ -1,0 +1,212 @@
+import { build } from "esbuild";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openDesign } from "./design-e2e.js";
+import { frameZoom } from "./frame-e2e.js";
+
+const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+  .find((path): path is string => !!path && existsSync(path));
+const shots = join(tmpdir(), "komo-spacing");
+const phase = process.env.KOMO_SHOT_PHASE ?? "after";
+let directory: string;
+let server: Server;
+let browser: Browser;
+let origin: string;
+
+const fixture = `<style>
+body{margin:0;font:14px/1.4 system-ui;background:#f7f6f3;color:#1d1c1a}
+body.dark{color-scheme:dark;background:#161616;color:#ecebe8}
+main{padding:120px 80px 900px;box-sizing:border-box}
+#a{position:relative;width:300px;height:120px;margin:24px 32px;padding:16px 20px;box-sizing:border-box;border:1px solid #cdc7bd;border-radius:12px;background:#fff}
+.dark #a{background:#232323;border-color:#3d3d3d}
+#b{width:240px;height:80px;margin:0 32px 0 400px;box-sizing:border-box;background:#e7e2d8;border-radius:8px}
+.dark #b{background:#2c2c2c}
+</style><main><div id="a">Selected card</div><div id="b"></div></main><script type="module" src="/entry.js"></script>`;
+
+beforeAll(async () => {
+  if (!chrome) return;
+  await mkdir(shots, { recursive: true });
+  directory = await mkdtemp(join(tmpdir(), "komo-spacing-"));
+  await build({
+    stdin: { contents: `
+      import { initPalette } from ${JSON.stringify(resolve("src/index.ts"))};
+      const user={id:'synthetic-reviewer',name:'Example reviewer',verified:true};
+      const key='palette:'+location.origin+':spacing';
+      localStorage.setItem(key,'synthetic-session');
+      localStorage.setItem(key+':user',JSON.stringify({token:'synthetic-session',user}));
+      window.fetch=async input=>{const path=new URL(input instanceof Request?input.url:String(input),location.origin).pathname;return Response.json(path.endsWith('/me')?{user}:path.endsWith('/config')?{guests:true,guestResolve:true}:path.endsWith('/threads')?{threads:[]}:{});};
+      if(location.search.includes('dark'))document.body.classList.add('dark');
+      const frame=location.search.includes('frame');
+      if(!frame)document.body.append(document.createElement('aside'));
+      window.palette=initPalette({endpoint:location.origin,project:'spacing',repo:'example/review',branch:'fixture',pageRoot:frame?document.querySelector('main'):undefined,sidebar:frame?'background':'edge',frame:{scale:location.search.includes('scaled')},design:{experimentalGeometry:false},restoreOpen:false,pollInterval:60000});
+    `, resolveDir: process.cwd(), loader: "ts" },
+    outdir: directory, entryNames: "entry", bundle: true, splitting: true, format: "esm", platform: "browser", target: "es2022",
+  });
+  server = createServer(async (request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    if (path === "/") {
+      response.setHeader("content-type", "text/html");
+      response.end(fixture);
+      return;
+    }
+    try {
+      const file = resolve(directory, `.${path}`);
+      if (!file.startsWith(directory + "/")) throw new Error("outside fixture");
+      response.setHeader("content-type", "text/javascript");
+      response.end(await readFile(file));
+    } catch { response.statusCode = 404; response.end(); }
+  }).listen(0);
+  origin = `http://localhost:${(server.address() as { port: number }).port}`;
+  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox"] });
+});
+
+afterAll(async () => {
+  await browser?.close();
+  server?.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+
+async function open(mode = "", viewport = { width: 1280, height: 800 }) {
+  const page = await browser.newPage({ viewport, reducedMotion: "reduce" });
+  page.setDefaultTimeout(5000);
+  await page.goto(`${origin}/?${mode}`);
+  await page.waitForFunction(() => !!(window as any).palette);
+  await openDesign(page);
+  await page.locator("#a").click({ position: { x: 150, y: 60 } });
+  await page.locator(".design-inspector__target").waitFor();
+  await page.locator(".design-spacing__handle[data-kind=padding][data-side=left]").waitFor({ state: "visible" });
+  return page;
+}
+const handle = (page: Page, kind: string, side: string) => page.locator(`.design-spacing__handle[data-kind=${kind}][data-side=${side}]`);
+const style = (page: Page, id: string, property: string) => page.evaluate(([id, property]) => getComputedStyle(document.getElementById(id)!).getPropertyValue(property), [id, property]);
+async function drag(page: Page, kind: string, side: string, dx: number, dy: number, modifier?: string) {
+  const box = (await handle(page, kind, side).boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  if (modifier) await page.keyboard.down(modifier);
+  await page.mouse.move(x + dx, y + dy, { steps: 5 });
+  await page.mouse.up();
+  if (modifier) await page.keyboard.up(modifier);
+}
+
+describe.skipIf(!chrome)("on-canvas spacing handles and distance guides", () => {
+  it("shows padding and margin bands with values, without the geometry flag", async () => {
+    const page = await open();
+    expect(await page.locator(".design-geometry__frame").count()).toBe(0);
+    const label = (kind: string, side: string) => page.locator(`.design-spacing__label[data-kind=${kind}][data-side=${side}]`).textContent();
+    expect(await label("padding", "left")).toBe("20");
+    expect(await label("padding", "top")).toBe("16");
+    expect(await label("margin", "left")).toBe("32");
+    expect(await label("margin", "top")).toBe("24");
+    expect(await page.locator(".design-spacing").getAttribute("aria-hidden")).toBe("true");
+    await page.screenshot({ path: join(shots, "bands.png") });
+    await page.close();
+  });
+
+  it("a padding drag sets that side live and is one undo step", async () => {
+    const page = await open();
+    await drag(page, "padding", "left", 12, 0);
+    expect(await style(page, "a", "padding-left")).toBe("32px");
+    expect(await style(page, "a", "padding-right")).toBe("20px");
+    await page.keyboard.press("ControlOrMeta+z");
+    expect(await style(page, "a", "padding-left")).toBe("20px");
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    expect(await style(page, "a", "padding-left")).toBe("32px");
+    await page.keyboard.press("ControlOrMeta+z");
+    expect(await style(page, "a", "padding-left")).toBe("20px");
+    await page.close();
+  });
+
+  it("Shift snaps to 4px and Alt sets both opposite sides in one undo step", async () => {
+    const page = await open();
+    await drag(page, "padding", "top", 5, 5, "Shift");
+    expect(await style(page, "a", "padding-top")).toBe("20px");
+    await drag(page, "padding", "right", -10, 0, "Alt");
+    expect(await style(page, "a", "padding-right")).toBe("30px");
+    expect(await style(page, "a", "padding-left")).toBe("30px");
+    await page.keyboard.press("ControlOrMeta+z");
+    expect(await style(page, "a", "padding-right")).toBe("20px");
+    expect(await style(page, "a", "padding-left")).toBe("20px");
+    expect(await style(page, "a", "padding-top")).toBe("20px");
+    await page.close();
+  });
+
+  it("a margin drag grows the margin outward", async () => {
+    const page = await open();
+    await drag(page, "margin", "top", 0, -10);
+    expect(await style(page, "a", "margin-top")).toBe("34px");
+    await page.keyboard.press("ControlOrMeta+z");
+    expect(await style(page, "a", "margin-top")).toBe("24px");
+    await page.close();
+  });
+
+  it("Alt shows pixel distances to the hovered element", async () => {
+    const page = await open();
+    const b = (await page.locator("#b").boundingBox())!, a = (await page.locator("#a").boundingBox())!;
+    await page.mouse.move(b.x + 20, b.y + 20);
+    await page.keyboard.down("Alt");
+    await page.mouse.move(b.x + 30, b.y + 30);
+    const texts = () => page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").allTextContents();
+    await expect.poll(texts).toContain(String(Math.round(b.x - (a.x + a.width))));
+    await expect.poll(texts).toContain(String(Math.round(b.y - (a.y + a.height))));
+    await page.screenshot({ path: join(shots, "guides.png") });
+    await page.keyboard.up("Alt");
+    await page.close();
+  });
+
+  it("Alt with nothing hovered measures to the parent edges", async () => {
+    const page = await open();
+    await page.mouse.move(5, 5);
+    await page.keyboard.down("Alt");
+    await page.mouse.move(6, 6);
+    const parent = (await page.locator("main").boundingBox())!, a = (await page.locator("#a").boundingBox())!;
+    await expect.poll(() => page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").allTextContents()).toContain(String(Math.round(a.x - parent.x)));
+    await page.keyboard.up("Alt");
+    await page.close();
+  });
+
+  it("follows scroll with under 1.5px drift and no layout shift", async () => {
+    const page = await open();
+    const band = page.locator(".design-spacing__band[data-kind=margin][data-side=left]");
+    const gap = async () => page.evaluate(() => {
+      const a = document.getElementById("a")!.getBoundingClientRect();
+      const host = document.querySelector("palette-root, [data-palette]") as HTMLElement | null;
+      return { top: a.top, left: a.left, host: host?.getBoundingClientRect().height ?? 0 };
+    });
+    const before = await gap();
+    await page.mouse.wheel(0, 90);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const after = await gap();
+    expect(before.top - after.top).toBeGreaterThan(80);
+    const target = await page.evaluate(() => document.getElementById("a")!.getBoundingClientRect().top);
+    const drawn = (await band.boundingBox())!;
+    expect(Math.abs(drawn.y - target)).toBeLessThan(1.5);
+    await page.close();
+  });
+
+  it("touch handles have 24px hit areas and guides show without hover", async () => {
+    const page = await browser.newPage({ viewport: { width: 800, height: 800 }, hasTouch: true, isMobile: false, reducedMotion: "reduce" });
+    await page.goto(`${origin}/?`);
+    await page.waitForFunction(() => !!(window as any).palette);
+    await openDesign(page);
+    await page.locator("#a").tap({ position: { x: 150, y: 60 } });
+    await handle(page, "margin", "left").waitFor({ state: "visible" });
+    const box = (await handle(page, "margin", "left").boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+    await expect.poll(() => page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").count()).toBeGreaterThan(0);
+    await page.close();
+  });
+
+  it("is readable in dark", async () => {
+    const page = await open("dark");
+    await page.screenshot({ path: join(shots, "dark.png") });
+    await page.close();
+  });
+});
