@@ -111,14 +111,14 @@ describe.skipIf(!chrome).each([1280, 390])("the font size row at %ipx", width =>
     expect(await row.getAttribute("data-token-mode")).toBe("connected");
     await tab.keyboard.press("Enter");
 
-    // Dragging the name scrubs, two pixels a step.
+    // Dragging the name scrubs, one value per pixel moved (20px of drag from 14 lands on 34).
     const label = (await row.locator("label").boundingBox())!;
     await tab.mouse.move(label.x + 10, label.y + label.height / 2);
     await tab.mouse.down();
     await tab.mouse.move(label.x + 30, label.y + label.height / 2, { steps: 5 });
-    expect(await fontSize(tab)).toBe("24px");
+    expect(await fontSize(tab)).toBe("34px");
     await tab.mouse.up();
-    expect(await input.inputValue()).toBe("24");
+    expect(await input.inputValue()).toBe("34");
     expect(await row.getAttribute("data-token-mode")).not.toBe("connected");
     expect(errors).toEqual([]);
     await tab.close();
