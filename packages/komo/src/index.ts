@@ -282,7 +282,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       /* Read state lasts for this page when storage is blocked. */
     }
   }
-  let compactSidebar = isCompactReview(window.innerWidth, window.innerHeight);
+  let compactSidebar = isCompactReview(innerWidth, innerHeight);
   let edgeSidebar = !compactSidebar && sidebarMode === "edge";
   // Set while Design mode has temporarily framed a floating sidebar, moved it
   // off its target, or the user has dragged it this session.
@@ -934,7 +934,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     viewportOpening = true;
     frameControls?.status({ active: false, loading: true });
     // Where the reviewer was reading, before Frame moves this page.
-    const scroll = framed && !laidViewport ? surface.scrollTop : window.scrollY / htmlZoom();
+    const scroll = framed && !laidViewport ? surface.scrollTop : scrollY / htmlZoom();
     void import("./frame-iframe.js").then(({ openFrameViewport }) => {
       viewportOpening = false;
       if (destroyed || !framed || viewport || !wantsViewport()) return;
@@ -1053,7 +1053,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     const zoom = htmlZoom();
     const view = frameControls.view(
       { left: frameArea.left / zoom, top: frameArea.top / zoom, width: frameArea.width / zoom, height: frameArea.height / zoom },
-      [window.innerWidth / zoom, window.innerHeight / zoom],
+      [innerWidth / zoom, innerHeight / zoom],
     );
     frameBox.left = view.left;
     frameBox.top = view.top;
@@ -1180,7 +1180,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       toolbar.offsetWidth,
       toolbar.offsetHeight,
       html.clientWidth,
-      window.innerHeight,
+      innerHeight,
     );
     toolbar.style.left = `${toolbarPlacement.x + toolbar.offsetWidth / 2}px`;
     if (toolbarPlacement.edgeY === "bottom" && !compactSidebar) {
@@ -1206,7 +1206,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       sidebar.offsetWidth,
       sidebar.offsetHeight,
       html.clientWidth,
-      window.innerHeight,
+      innerHeight,
     );
     positionSidebar();
   }
@@ -1232,7 +1232,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   function clampSidebarSize() {
     const vw = html.clientWidth;
-    const vh = window.innerHeight;
+    const vh = innerHeight;
     sidebarWidth = Math.min(
       Math.max(sidebarWidth, EDGE_SIDEBAR_MIN_WIDTH),
       Math.max(EDGE_SIDEBAR_MIN_WIDTH, vw - 2 * EDGE_MARGIN),
@@ -1253,13 +1253,13 @@ export function initComments(options: CommentsOptions): CommentsController {
     clampSidebarSize();
     const height =
       sidebar.offsetHeight ||
-      Math.min(window.innerHeight - 2 * EDGE_MARGIN, EDGE_SIDEBAR_MAX_HEIGHT);
+      Math.min(innerHeight - 2 * EDGE_MARGIN, EDGE_SIDEBAR_MAX_HEIGHT);
     const geometry = edgeSidebarPlacement(
       sidebarPlacement,
       sidebarWidth,
       height,
       html.clientWidth,
-      window.innerHeight,
+      innerHeight,
     );
     const offsets = edgeSidebarOffsets(
       geometry,
@@ -1269,7 +1269,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     sidebar.style.top = `${geometry.y}px`;
     sidebar.style.setProperty(
       "--edge-account-max-height",
-      `${Math.max(0, window.innerHeight - geometry.y - 28)}px`,
+      `${Math.max(0, innerHeight - geometry.y - 28)}px`,
     );
     sidebar.style.right = "auto";
     sidebar.style.bottom = "auto";
@@ -1587,7 +1587,7 @@ export function initComments(options: CommentsOptions): CommentsController {
             e.clientX - startX,
             e.clientY - startY,
             html.clientWidth,
-            window.innerHeight,
+            innerHeight,
           );
           sidebarWidth = next.width;
           if (dir.includes("n") || dir.includes("s"))
@@ -1724,8 +1724,8 @@ export function initComments(options: CommentsOptions): CommentsController {
       anchor,
       offsetX: rect.left - (target?.x ?? 0),
       offsetY: rect.top - (target?.y ?? 0),
-      scrollX: window.scrollX,
-      scrollY: window.scrollY,
+      scrollX: scrollX,
+      scrollY: scrollY,
     };
   }
   function dismissNotice(toast: HTMLElement) {
@@ -1825,14 +1825,14 @@ export function initComments(options: CommentsOptions): CommentsController {
         p.top = rect.top;
         p.offsetX = rect.left - (target?.x ?? 0);
         p.offsetY = rect.top - (target?.y ?? 0);
-        p.scrollX = window.scrollX;
-        p.scrollY = window.scrollY;
+        p.scrollX = scrollX;
+        p.scrollY = scrollY;
       }
       const left = rect
         ? rect.left + (rect.width - toast.offsetWidth) / 2
         : target
           ? target.x + p.offsetX
-          : p.left + p.scrollX - window.scrollX;
+          : p.left + p.scrollX - scrollX;
       const above =
         !!rect && rect.bottom + 10 + toast.offsetHeight > innerHeight - 12;
       toast.dataset.placement = above ? "above" : "below";
@@ -1842,7 +1842,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           : rect.bottom + 10
         : target
           ? target.y + p.offsetY
-          : p.top + p.scrollY - window.scrollY;
+          : p.top + p.scrollY - scrollY;
       const attached = String(!!rect);
       const changed =
         toast.dataset.attached !== undefined &&
@@ -2152,7 +2152,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   let mobileEnterFrame = 0;
   function syncResponsiveSidebar() {
-    const next = isCompactReview(window.innerWidth, window.innerHeight);
+    const next = isCompactReview(innerWidth, innerHeight);
     if (next === compactSidebar) return;
     shadow.append(sidebar);
     stopLayoutMotion();
@@ -2174,15 +2174,15 @@ export function initComments(options: CommentsOptions): CommentsController {
   let appliedViewport = "";
   const mobileViewportBottom = () =>
     (window.visualViewport?.offsetTop ?? 0) +
-    Math.min(window.innerHeight, window.visualViewport?.height ?? window.innerHeight) -
-    window.innerHeight;
+    Math.min(innerHeight, window.visualViewport?.height ?? innerHeight) -
+    innerHeight;
   function setMobilePanelOrigin() {
-    const panelHeight = Math.max(1, Math.min(window.innerHeight, window.visualViewport?.height ?? window.innerHeight) * 0.9);
+    const panelHeight = Math.max(1, Math.min(innerHeight, window.visualViewport?.height ?? innerHeight) * 0.9);
     const bottom = mobileViewportBottom();
     const pill = drawerShell().getBoundingClientRect();
-    host.style.setProperty("--mobile-pill-x", `${pill.left + pill.width / 2 - window.innerWidth / 2}px`);
-    host.style.setProperty("--mobile-pill-y", `${pill.bottom - (window.innerHeight + bottom - 6)}px`);
-    host.style.setProperty("--mobile-pill-scale-x", String(Math.max(0.01, pill.width / Math.max(1, window.innerWidth - 24))));
+    host.style.setProperty("--mobile-pill-x", `${pill.left + pill.width / 2 - innerWidth / 2}px`);
+    host.style.setProperty("--mobile-pill-y", `${pill.bottom - (innerHeight + bottom - 6)}px`);
+    host.style.setProperty("--mobile-pill-scale-x", String(Math.max(0.01, pill.width / Math.max(1, innerWidth - 24))));
     host.style.setProperty("--mobile-pill-scale-y", String(Math.max(0.01, pill.height / panelHeight)));
   }
   function restorePage() {
@@ -2195,20 +2195,20 @@ export function initComments(options: CommentsOptions): CommentsController {
   function scalePage(allowShell = false) {
     const zoom = htmlZoom();
     const viewportHeight = isCompactReview(
-      window.innerWidth,
-      window.innerHeight,
+      innerWidth,
+      innerHeight,
     )
       ? Math.min(
-          window.innerHeight,
-          window.visualViewport?.height ?? window.innerHeight,
+          innerHeight,
+          window.visualViewport?.height ?? innerHeight,
         )
-      : window.innerHeight;
-    const viewportKey = `${window.innerWidth}:${window.innerHeight}:${viewportHeight}:${zoom}:${expanded}:${account}:${sidebarMode}:${designActive}:${window.visualViewport?.offsetTop ?? 0}`;
+      : innerHeight;
+    const viewportKey = `${innerWidth}:${innerHeight}:${viewportHeight}:${zoom}:${expanded}:${account}:${sidebarMode}:${designActive}:${window.visualViewport?.offsetTop ?? 0}`;
     if (appliedViewport === viewportKey) return;
     if (!compactSidebar) stopLayoutMotion();
     appliedViewport = viewportKey;
     host.style.zoom = String(1 / zoom);
-    host.style.width = `${window.innerWidth}px`;
+    host.style.width = `${innerWidth}px`;
     pins.style.opacity = "";
     if (edgeSidebar || compactSidebar) {
       if (shell && shellReady) return leaveShell();
@@ -2223,7 +2223,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (scroll !== null)
         window.scrollTo({ top: scroll, behavior: "instant" });
       // Preserve the fixed bottom inset when Safari's top chrome resizes.
-      host.style.height = compactSidebar ? `${window.innerHeight}px` : "";
+      host.style.height = compactSidebar ? `${innerHeight}px` : "";
       host.style.top = compactSidebar ? "" : "0px";
       if (compactSidebar) {
         const bottom = mobileViewportBottom();
@@ -2246,18 +2246,18 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     const scroll = framed && !laidViewport
       ? surface.scrollTop
-      : window.scrollY / (zoom * appliedScale);
+      : scrollY / (zoom * appliedScale);
     const wasFramed = framed;
     const before = framed
       ? surface.getBoundingClientRect()
-      : { left: 0, top: 0, width: window.innerWidth };
+      : { left: 0, top: 0, width: innerWidth };
     pageMotion?.cancel();
     pageTransitioning = false;
     const layout = reviewLayout(
-      window.innerWidth,
+      innerWidth,
       viewportHeight,
       expanded,
-      window.innerHeight,
+      innerHeight,
       account,
       // Always fit the whole page beside the sidebar; app shells sized to the
       // viewport otherwise lose their left edge (navigation) off-screen.
@@ -2269,7 +2269,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     const area = { left: layout.left, top: layout.top, width: layout.visibleWidth, height: layout.height };
     const box = { left: area.left / zoom, top: area.top / zoom, width: area.width / zoom, height: area.height / zoom };
     // Frame opens on the browser window's own size at Fit, so the page keeps its real layout.
-    const windowSize = [window.innerWidth / zoom, window.innerHeight / zoom];
+    const windowSize = [innerWidth / zoom, innerHeight / zoom];
     const view = scaled
       ? { ...box, scale: 1, pan: false }
       : (frameControls?.view(box, windowSize) ?? frameView(box, windowSize, false));
@@ -2295,7 +2295,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       // This page stays as it was beneath the iframe; leave a placeholder frame first.
       if (wasFramed && !laidViewport) {
         restorePage();
-        window.scrollTo({ left: frameBox.pan ? 0 : window.scrollX, top: scroll * zoom, behavior: "instant" });
+        window.scrollTo({ left: frameBox.pan ? 0 : scrollX, top: scroll * zoom, behavior: "instant" });
       }
       html.style.overflow = "hidden";
       appliedScale = 1;
@@ -2326,9 +2326,9 @@ export function initComments(options: CommentsOptions): CommentsController {
         ? {
             left: layout.left / zoom,
             top: layout.top / zoom,
-            width: (window.innerWidth / zoom) * appliedScale,
+            width: (innerWidth / zoom) * appliedScale,
             height: layout.height / zoom,
-            logical: [window.innerWidth / zoom, layout.height / effective],
+            logical: [innerWidth / zoom, layout.height / effective],
             pan: false,
           }
         : {
@@ -2346,7 +2346,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         transformOrigin: "top left",
         left: `${frameBox.left}px`,
         top: `${frameBox.top}px`,
-        width: `${scaled ? window.innerWidth / zoom : view.width}px`,
+        width: `${scaled ? innerWidth / zoom : view.width}px`,
         boxSizing: "border-box",
         height: `${scaled ? layout.height / effective : view.height}px`,
         paddingBottom: savedStyle.paddingBottom,
@@ -2374,7 +2374,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       surface.scrollTop = scroll;
     } else {
       restorePage();
-      if (framed && !laidViewport) window.scrollTo({ left: window.scrollX, top: scroll * zoom, behavior: "instant" });
+      if (framed && !laidViewport) window.scrollTo({ left: scrollX, top: scroll * zoom, behavior: "instant" });
       appliedScale = 1;
       frameBox.pan = false;
     }
@@ -2400,7 +2400,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (options.frame?.scale === true) {
         const after = useFrame
           ? surface.getBoundingClientRect()
-          : { left: 0, top: 0, width: window.innerWidth };
+          : { left: 0, top: 0, width: innerWidth };
         // Translate in page pixels before the frame's own scale.
         const start = `translate(${(before.left - after.left) / zoom}px, ${(before.top - after.top) / zoom}px) scale(${(appliedScale * before.width) / after.width})`;
         surface.style.transformOrigin = useFrame ? "top left" : `0 ${scroll}px`;
@@ -2409,7 +2409,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           surface.style.background = pageBackground;
           // Short pages still need to cover the viewport while the frame expands.
           const minHeight = getComputedStyle(surface).minHeight;
-          surface.style.minHeight = `max(${minHeight === "auto" ? "0px" : minHeight}, ${window.innerHeight / zoom}px)`;
+          surface.style.minHeight = `max(${minHeight === "auto" ? "0px" : minHeight}, ${innerHeight / zoom}px)`;
         }
         pageMotion = surface.animate(
           [{ transform: start }, { transform: `translate(0px, 0px) scale(${appliedScale})` }],
@@ -2441,7 +2441,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       ? { left: layout.visibleLeft, top: layout.visibleTop, width: layout.visibleWidth, height: layout.visibleHeight }
       : { left: visibleLeft, top: visibleTop, width: visibleWidth, height: visibleHeight };
     pins.style.clipPath = useFrame
-      ? `inset(${visible.top}px ${window.innerWidth - visible.left - visible.width}px ${viewportHeight - visible.top - visible.height}px ${visible.left}px)`
+      ? `inset(${visible.top}px ${innerWidth - visible.left - visible.width}px ${viewportHeight - visible.top - visible.height}px ${visible.left}px)`
       : "";
     Object.assign(
       catcher.style,
@@ -2716,8 +2716,8 @@ export function initComments(options: CommentsOptions): CommentsController {
     dockEdgeTabs();
     const docked = toolbar.getBoundingClientRect();
     const drawer = drawerHome ?? {
-      left: (window.innerWidth - (docked.width || 228)) / 2,
-      top: window.innerHeight - 24 - (docked.height || 52),
+      left: (innerWidth - (docked.width || 228)) / 2,
+      top: innerHeight - 24 - (docked.height || 52),
       width: docked.width || 228,
       height: docked.height || 52,
     };
@@ -2842,6 +2842,9 @@ export function initComments(options: CommentsOptions): CommentsController {
       render();
       return;
     }
+    // Closing a thread from inside it hands focus back to its pin; the redraw keeps it there.
+    if (selected && dialogs.contains(shadow.activeElement))
+      pins.querySelector<HTMLElement>(`[data-thread="${CSS.escape(selected)}"]`)?.focus({ preventScroll: true });
     selected = null;
     draft = null;
     account = false;
@@ -2960,18 +2963,18 @@ export function initComments(options: CommentsOptions): CommentsController {
     const fromMobileSidebar = compactSidebar && expanded;
     if (fromMobileSidebar) toggleExpanded(false);
     const rect = onThreadPage(thread) ? locateAnchor(thread.anchor) : null;
+    const view = Math.min(innerHeight, window.visualViewport?.height ?? innerHeight);
+    // On a phone the thread docks at the bottom: bring a low target up above it.
     if (
       rect?.attached &&
       !openingPreview &&
-      (fromMobileSidebar || !compactSidebar)
+      (fromMobileSidebar || !compactSidebar || rect.y > view * 0.4)
     )
       (framed ? surface : window).scrollBy({
         top:
-          (rect.y - (fromMobileSidebar
-            ? Math.min(window.innerHeight, window.visualViewport?.height ?? window.innerHeight)
-            : window.innerHeight) * 0.35) /
+          (rect.y - view * (compactSidebar ? 0.2 : 0.35)) /
           (framed ? appliedScale * htmlZoom() : 1),
-        behavior: fromMobileSidebar && !reducedMotion()
+        behavior: compactSidebar && !reducedMotion()
           ? "smooth"
           : "instant",
       });
@@ -3007,8 +3010,8 @@ export function initComments(options: CommentsOptions): CommentsController {
     toolbar.style.display = toolbarDismissed ? "none" : "";
     presence.update();
     const { dockCenter: viewportCenter } = reviewLayout(
-      window.innerWidth,
-      window.innerHeight,
+      innerWidth,
+      innerHeight,
       expanded,
     );
     if (compactSidebar) {
@@ -3045,7 +3048,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           ? Math.max(
               16 + halfWidth,
               Math.min(
-                window.innerWidth - 16 - halfWidth,
+                innerWidth - 16 - halfWidth,
                 drawerContainerCenter,
               ),
             )
@@ -3219,13 +3222,13 @@ export function initComments(options: CommentsOptions): CommentsController {
       alignEnd:
         expanded && edgeSidebar
           ? false
-          : !!toolbarPlacement && toolbarPlacement.y > window.innerHeight / 2,
+          : !!toolbarPlacement && toolbarPlacement.y > innerHeight / 2,
       edge:
         expanded && edgeSidebar
           ? "bottom"
           : (toolbarPlacement?.edgeX ??
             toolbarPlacement?.edgeY ??
-            (toolbarPlacement && toolbarPlacement.y < window.innerHeight / 2
+            (toolbarPlacement && toolbarPlacement.y < innerHeight / 2
               ? "top"
               : "bottom")),
       activeId: designActive ? "design" : commentMode ? "comment" : "browse",
@@ -3358,7 +3361,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   const pinBounds = () =>
     framed
       ? frameRect()
-      : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   function renderPins(force = false) {
     const off = hidden || commentsHidden;
     if (off) cancelPinMove();
@@ -3397,7 +3400,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       : new Map<string, Thread[]>();
     const positions = visible.map((thread) => {
       const rect = anchors.locate(thread.anchor);
-      if (rect.y < -rect.height - 40 || rect.y > window.innerHeight + 40)
+      if (rect.y < -rect.height - 40 || rect.y > innerHeight + 40)
         return { thread, rect, blocked: false };
       const target = anchors.resolve(thread.anchor);
       const hit = siteElementAt(rect.x, rect.y);
@@ -3426,7 +3429,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         thread.id,
         rect,
         blocked,
-        pinDirection(rect, window.innerWidth),
+        pinDirection(rect, innerWidth),
         stacks.get(thread.id)?.[0].id,
       ]),
     ]);
@@ -3459,7 +3462,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       const placement = leader?.rect.attached ? leader : { rect, blocked };
       if (
         placement.rect.y < -placement.rect.height - 40 ||
-        placement.rect.y > window.innerHeight + 40
+        placement.rect.y > innerHeight + 40
       )
         continue;
       if (placement.blocked) continue;
@@ -3481,7 +3484,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       // A stack fans out away from the nearer edge of the page.
       const right = stack
         ? at.x - 9 + Math.min(stack.length, 6) * 38 > bounds.right
-        : pinDirection(at, window.innerWidth) === "right";
+        : pinDirection(at, innerWidth) === "right";
       if (stack) grouped.add(stack);
       units.push({
         threads: stack ?? [thread],
@@ -3500,7 +3503,12 @@ export function initComments(options: CommentsOptions): CommentsController {
         first
           ? `Comment ${number} by ${first.author.name}: ${firstLine(first.body)}`
           : `Comment ${number}`,
-        () => selectThread(thread),
+        () => {
+          // From the keyboard, land in the reply box; Escape brings focus back here.
+          const typed = pin.matches(":focus-visible");
+          selectThread(thread);
+          if (typed) dialogs.querySelector("textarea")?.focus({ preventScroll: true });
+        },
         `pin${thread.id === selected ? " active" : ""}${thread.id === hotCard ? " hot" : ""}${thread.resolved ? " resolved" : ""}${rect.attached ? "" : " detached"}`,
       );
       pin.textContent = "";
@@ -3587,8 +3595,8 @@ export function initComments(options: CommentsOptions): CommentsController {
         const place = placeCard(pinEdges(pin), pinPreview.offsetWidth || 320, pinPreview.offsetHeight, {
           left: 12,
           top: 12,
-          right: window.innerWidth - right,
-          bottom: framed ? Math.min(window.innerHeight, frameRect().bottom) - 12 : window.innerHeight - 92,
+          right: innerWidth - right,
+          bottom: framed ? Math.min(innerHeight, frameRect().bottom) - 12 : innerHeight - 92,
         });
         Object.assign(pinPreview.style, {
           left: `${place.x}px`,
@@ -3608,7 +3616,8 @@ export function initComments(options: CommentsOptions): CommentsController {
             { duration: 250, easing: "cubic-bezier(.22,1,.36,1)" },
           );
       };
-      pin.addEventListener("pointerenter", showPreview);
+      // Hover and keyboard focus preview a comment; a tap opens it straight away.
+      pin.addEventListener("pointerenter", (event) => event.pointerType != "touch" && showPreview());
       pin.addEventListener("pointermove", (event) => {
         if (
           previewSuppressed &&
@@ -3621,7 +3630,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           showPreview();
         }
       });
-      pin.addEventListener("focus", showPreview);
+      pin.addEventListener("focus", () => pin.matches(":focus-visible") && showPreview());
       pin.addEventListener("blur", () => hidePreview());
       pin.addEventListener("pointerleave", () => {
         previewTimer = window.setTimeout(hidePreview, 120);
@@ -4477,7 +4486,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           button(
             "Add a comment",
             () => {
-              if (isCompactReview(window.innerWidth, window.innerHeight))
+              if (isCompactReview(innerWidth, innerHeight))
                 toggleExpanded(false);
               setMode(true);
             },
@@ -6164,8 +6173,8 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   function positionDialog() {
     const availableHeight = Math.min(
-      window.innerHeight,
-      window.visualViewport?.height ?? window.innerHeight,
+      innerHeight,
+      window.visualViewport?.height ?? innerHeight,
     );
     const dialog = dialogs.firstElementChild as HTMLElement | null;
     if (!dialog || account) return;
@@ -6189,7 +6198,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       const top = viewport?.offsetTop ?? 0;
       dialog.style.maxHeight = `${Math.max(0, availableHeight - 24)}px`;
       const position = mobileComposerPosition(
-        window.innerWidth,
+        innerWidth,
         availableHeight,
         top,
         dialog.offsetWidth,
@@ -6262,8 +6271,9 @@ export function initComments(options: CommentsOptions): CommentsController {
       positionNotice();
       return;
     }
-    let x = (window.innerWidth - 354) / 2,
-      y = availableHeight - 450;
+    // Phones dock the thread as a sheet above the toolbar, clear of its element.
+    let x = (innerWidth - 354) / 2,
+      y = compactSidebar ? bottom : availableHeight - 450;
     const right =
       expanded && !compactSidebar
         ? 396
@@ -6271,9 +6281,9 @@ export function initComments(options: CommentsOptions): CommentsController {
     const w = dialog.offsetWidth,
       h = dialog.offsetHeight;
     // The pin's point is on screen, after any Frame scale; the card itself is never scaled.
-    if (pin)
+    if (pin && !compactSidebar)
       ({ x, y } = placeCard(pinRect?.width && !follow ? pinRect : pinBox(pin), w, h, {
-        left: 12, top: 12, right: window.innerWidth - right, bottom,
+        left: 12, top: 12, right: innerWidth - right, bottom,
       }));
     // Right, then left, then below, then above the region, 14px clear of it.
     // A region too wide for either side takes the roomier of below and above,
@@ -6281,7 +6291,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     if (around && !compactSidebar && !follow) {
       const below = bottom - around.bottom - 14,
         above = around.top - 26;
-      if (around.right + 14 + w <= window.innerWidth - right) [x, y] = [around.right + 14, around.top];
+      if (around.right + 14 + w <= innerWidth - right) [x, y] = [around.right + 14, around.top];
       else if (around.left - 14 - w >= 12) [x, y] = [around.left - 14 - w, around.top];
       else if (Math.max(below, above) >= Math.min(h, 200)) {
         const room = below >= h || below >= above ? below : above;
@@ -6292,7 +6302,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     cardFollow.place(
       dialogKey,
       dialog,
-      Math.max(12, Math.min(x, window.innerWidth - dialog.offsetWidth - right)),
+      Math.max(12, Math.min(x, innerWidth - dialog.offsetWidth - right)),
       Math.max(12, Math.min(y, bottom - dialog.offsetHeight)),
       follow,
     );
@@ -6531,7 +6541,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       root: shadow, pin, point,
       bounds: pinBounds,
       preview(point) {
-        pin.dataset.pointer = pinDirection(point, window.innerWidth);
+        pin.dataset.pointer = pinDirection(point, innerWidth);
         pin.style.left = `${point.x}px`;
         pin.style.top = `${point.y}px`;
         draggedPin = { id: thread.id, ...point };
@@ -6645,7 +6655,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     if (destroyed) return;
     host.classList.toggle("design-active", designActive);
     if (account && !expanded) {
-      if (isCompactReview(window.innerWidth, window.innerHeight)) {
+      if (isCompactReview(innerWidth, innerHeight)) {
         account = false;
         openAccount();
       } else toggleExpanded(true);
@@ -6655,7 +6665,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     const composingMobile =
       !!draft &&
       !account &&
-      isCompactReview(window.innerWidth, window.innerHeight);
+      isCompactReview(innerWidth, innerHeight);
     host.classList.toggle("mobile-composing", composingMobile);
     sidebar.inert = compactSidebar
       ? !expanded || account
@@ -6897,7 +6907,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   window.visualViewport?.addEventListener(
     "scroll",
     () => {
-      if (!isCompactReview(window.innerWidth, window.innerHeight)) return;
+      if (!isCompactReview(innerWidth, innerHeight)) return;
       scalePage();
       if (account || draft || selected) geometry();
     },
@@ -6906,7 +6916,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   window.visualViewport?.addEventListener(
     "resize",
     () => {
-      if (!isCompactReview(window.innerWidth, window.innerHeight)) return;
+      if (!isCompactReview(innerWidth, innerHeight)) return;
       scalePage();
       geometry();
     },
@@ -7042,7 +7052,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         event.button === 0 &&
         (selected || draft) &&
         !commentsHidden &&
-        !(draft && isCompactReview(window.innerWidth, window.innerHeight)) &&
+        !(draft && isCompactReview(innerWidth, innerHeight)) &&
         !account &&
         !path.includes(dialogs) &&
         !path.includes(toolbar) &&
@@ -7374,7 +7384,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       cancelAnimationFrame(themeFrame);
       const scroll = framed && !laidViewport
         ? surface.scrollTop * htmlZoom()
-        : window.scrollY / appliedScale;
+        : scrollY / appliedScale;
       closeViewport();
       framePortals();
       if (framed || !edgeSidebar) {
