@@ -108,6 +108,9 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(quick.bottom).toBeLessThanOrEqual(card.top - 16);
     expect(overlaps(quick, grow(card, 16))).toBe(false);
     expect(overlaps(quick, panel)).toBe(false);
+    // Every value shows in full: no input clips its digits.
+    const clipped = await page.locator(`${bar} input`).evaluateAll((inputs) => inputs.filter((i) => i.scrollWidth > i.clientWidth).map((i) => (i as HTMLInputElement).value));
+    expect(clipped).toEqual([]);
     if (shots) await page.screenshot({ path: join(shots, "design-quickbar-1280.png") });
     const at = await translate(page);
     // Arrow nudges and typed values preview live; the card grows, the bar stays.
