@@ -28,4 +28,11 @@ export function followTheme(host: HTMLElement, theme: PaletteTheme = "auto", sig
   };
   apply();
   query?.addEventListener("change", apply, { signal });
+  // A site's own theme toggle flips a class, data-theme or color-scheme on html or body.
+  if (theme === "auto" && typeof MutationObserver === "function") {
+    const watch = new MutationObserver(apply);
+    for (const node of [document.documentElement, document.body])
+      if (node) watch.observe(node, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+    signal.addEventListener("abort", () => watch.disconnect());
+  }
 }

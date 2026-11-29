@@ -76,3 +76,19 @@ it("auto walks past a transparent body to the html background", () => {
   expect(mount("auto").classList.contains("light")).toBe(true);
   document.documentElement.style.background = "";
 });
+
+it("auto follows the site's own theme toggle on html or body", async () => {
+  const host = mount("auto");
+  expect(host.classList.contains("light")).toBe(false);
+  document.documentElement.style.colorScheme = "light";
+  await new Promise((done) => setTimeout(done));
+  expect(host.classList.contains("light")).toBe(true);
+  document.documentElement.style.colorScheme = "dark";
+  await new Promise((done) => setTimeout(done));
+  expect(host.classList.contains("light")).toBe(false);
+  controller!.destroy();
+  controller = undefined;
+  document.documentElement.style.colorScheme = "light";
+  await new Promise((done) => setTimeout(done));
+  expect(host.classList.contains("light")).toBe(false);
+});

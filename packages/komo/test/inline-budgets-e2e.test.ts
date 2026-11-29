@@ -65,9 +65,17 @@ const open = (page: Page) => page.evaluate(async () => {
   const root = document.body.lastElementChild!.shadowRoot!;
   const started = performance.now();
   root.querySelector<HTMLElement>('.pin[data-thread="thread-4"]')!.click();
-  await new Promise<void>((done) => { const check = () => root.querySelector(".dialog textarea") ? done() : requestAnimationFrame(check); check(); });
-  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  return performance.now() - started;
+  // Stop when the thread is on screen: the sheet inside the viewport on a phone, a visible card on desktop.
+  const phone = innerWidth < 600;
+  const visible = () => {
+    const dialog = root.querySelector<HTMLElement>(".dialog:not(.account-dialog)");
+    if (!dialog) return false;
+    const rect = dialog.getBoundingClientRect();
+    if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 || rect.left >= innerWidth) return false;
+    return phone ? rect.top < innerHeight - 1 : rect.top < innerHeight && Number(getComputedStyle(dialog).opacity) > 0;
+  };
+  const shown = await new Promise<number>((done) => { const check = () => visible() ? done(performance.now()) : requestAnimationFrame(check); check(); });
+  return shown - started;
 });
 
 const scroll = (page: Page) => page.evaluate(async () => {
@@ -121,17 +129,20 @@ it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts t
     // Median of five, so one slow frame on a shared CI runner doesn't decide it.
     expect(opens[2], `open at ${viewport.width}px`).toBeLessThan(100);
 
+    await scroll(page); // warm-up: the first scroll after load pays Chrome's one-off compositor setup
     const pins = await scroll(page);
     const again = await scroll(page);
     expect(pins.hidden, "pins stay visible while scrolling").toBe(0);
     expect(pins.rebuilt, "pins are moved, not rebuilt, while scrolling").toBe(false);
-    expect(pins.drift, "pins stay on their element").toBeLessThan(1.5);
-    expect(Math.min(pins.p95, again.p95), `scroll frame p95 at ${viewport.width}px`).toBeLessThan(25);
+    for (const run of [pins, again]) expect(run.drift, "pins stay on their element").toBeLessThan(1.5);
+    for (const run of [pins, again]) expect(run.p95, `scroll frame p95 at ${viewport.width}px`).toBeLessThan(25);
 
     await open(page);
     await scroll(page);
     await page.waitForTimeout(300);
-    expect(await page.evaluate(() => (window as any).shift), `host layout shift at ${viewport.width}px`).toBe(0);
+    const shift = await page.evaluate(() => (window as any).shift);
+    console.log(`budgets ${viewport.width}px: open median ${opens[2].toFixed(1)}ms, scroll p95 ${pins.p95.toFixed(1)}/${again.p95.toFixed(1)}ms, drift ${pins.drift.toFixed(2)}px, layout shift ${shift}`);
+    expect(shift, `host layout shift at ${viewport.width}px`).toBe(0);
     if (phone) {
       // On a phone the open thread is an edge-to-edge sheet with the toolbar tucked away.
       const sheet = await page.evaluate(() => {
