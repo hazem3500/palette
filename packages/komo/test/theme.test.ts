@@ -57,3 +57,22 @@ it("auto lets an explicit page color-scheme win", () => {
   document.documentElement.style.colorScheme = "dark";
   expect(mount("auto").classList.contains("light")).toBe(false);
 });
+
+it("auto reads a dark page background when no color-scheme is declared", () => {
+  light = true;
+  document.body.style.background = "rgb(20, 20, 24)";
+  expect(mount("auto").classList.contains("light")).toBe(false);
+  document.body.style.background = "";
+});
+
+it("auto reads a light page background over a dark OS", () => {
+  document.body.style.background = "rgb(250, 250, 250)";
+  expect(mount("auto").classList.contains("light")).toBe(true);
+  document.body.style.background = "";
+});
+
+it("auto walks past a transparent body to the html background", () => {
+  document.documentElement.style.background = "rgb(255, 255, 255)";
+  expect(mount("auto").classList.contains("light")).toBe(true);
+  document.documentElement.style.background = "";
+});

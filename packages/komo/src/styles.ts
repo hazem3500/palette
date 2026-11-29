@@ -546,21 +546,38 @@ ${morphingMenuStyles}
   font-size: 13px;
   color: #202124;
 }
-.pin.active, .pin.picked {
+.pin.active {
   box-shadow:
     0 0 0 2px #fff,
     0 0 0 4px #4388ff,
     0 4px 14px #0003;
 }
+/* Picked (multi-select) is a green ring plus a check badge, so it never reads as the open thread. */
+.pin.picked:not(.active) {
+  overflow: visible;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px #12805c,
+    0 4px 14px #0003;
+}
+.pin.picked::after {
+  content: ""; position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; pointer-events: none;
+  background: #12805c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.4l2.3 2.3 4.7-4.9' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% no-repeat;
+  box-shadow: 0 0 0 2px #fff;
+  animation: pick-badge 140ms cubic-bezier(.22,1,.36,1);
+}
+@keyframes pick-badge { from { opacity: 0; transform: scale(.5); } }
+@media (prefers-reduced-motion: reduce) { .pin.picked::after { animation: none; } }
 .pick-bar {
   position: fixed; z-index: 6; transform: translateX(-50%);
   display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 14px;
-  border-radius: 14px; background: #202124; color: #fff; font-weight: 500;
-  box-shadow: 0 8px 24px #0004; pointer-events: auto; white-space: nowrap;
+  border-radius: 14px; background: var(--p-bg); color: var(--p-ink); font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--p-line), 0 8px 24px var(--p-drop); pointer-events: auto; white-space: nowrap;
   animation: pick-in 160ms cubic-bezier(.22,1,.36,1);
 }
 .pick-bar[hidden] { display: none; }
-.pick-bar button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: #ffffff1f; color: inherit; font: inherit; cursor: pointer; }
+.pick-bar button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--p-hover); color: inherit; font: inherit; cursor: pointer; }
+.pick-bar button:focus-visible { outline: 2px solid var(--p-ffocus); outline-offset: 1px; }
 @media (pointer: coarse) { .pick-bar button { min-height: 44px; } }
 @keyframes pick-in { from { opacity: 0; transform: translate(-50%, 6px); } }
 @media (prefers-reduced-motion: reduce) { @keyframes pick-in { from { opacity: 0; transform: translateX(-50%); } } }
@@ -770,6 +787,9 @@ ${morphingMenuStyles}
   }
   /* Only an open thread's sheet gets the taller grip; a new comment's controls sit right under its top edge. */
   :host(.mobile-sheet) .dialog .comment-drag-handle { height: 44px; }
+  /* Header actions keep their look but get a 44px touch target. */
+  :host(.mobile-sheet) .dialog-head .icon { position: relative; }
+  :host(.mobile-sheet) .dialog-head .icon::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
 }
 
 .component-hover {
@@ -2339,6 +2359,7 @@ textarea {
 .pins[data-size] > .pin { overflow: visible; background-color: transparent !important; box-shadow: none; transition: transform 180ms cubic-bezier(.22,1,.36,1), width 180ms cubic-bezier(.22,1,.36,1), height 180ms cubic-bezier(.22,1,.36,1); }
 .pins[data-size] > .pin .avatar { box-shadow: 0 0 0 2px var(--pin-ring), 0 3px 10px #0003; transition: all 180ms cubic-bezier(.22,1,.36,1); }
 .pins[data-size] > .pin.active .avatar { box-shadow: 0 0 0 2px var(--pin-ring), 0 0 0 4px #4388ff, 0 4px 14px #0003; }
+.pins[data-size] > .pin.picked:not(.active) .avatar { box-shadow: 0 0 0 2px var(--pin-ring), 0 0 0 4px #12805c, 0 4px 14px #0003; }
 .pins[data-size] > .pin:is(:hover, :focus-visible, [data-near]) { z-index: 3; }
 .pins[data-size="compact"] { --pin-face: 20px; }
 .pins[data-size="dot"] { --pin-face: 12px; --pin-dot: 50%; --pin-read: .5; }
