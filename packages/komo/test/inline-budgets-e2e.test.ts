@@ -78,25 +78,30 @@ const open = (page: Page) => page.evaluate(async () => {
   return shown - started;
 });
 
-// From the click that places a pin until its composer is on screen.
+// From the click that places a pin until its composer is on screen, plus the
+// gap between every frame over the 400 ms that cover the pin and composer motion.
 async function place(page: Page, selector: string) {
   await page.evaluate(() => {
-    (window as any).placed = new Promise<number>((done) => {
+    (window as any).placed = new Promise<{ time: number; frames: number[] }>((done) => {
       window.addEventListener("pointerdown", () => {
         const started = performance.now(), root = document.body.lastElementChild!.shadowRoot!;
-        const check = () => {
-          if (performance.now() - started > 3000) return done(-1) // never appeared;
+        let time = -1, last = started;
+        const frames: number[] = [];
+        const check = (now = performance.now()) => {
+          frames.push(now - last);
+          last = now;
           const input = root.querySelector<HTMLElement>("textarea,[role=textbox]");
-          if (input && input.getBoundingClientRect().width && getComputedStyle(input).visibility !== "hidden") done(performance.now() - started);
-          else requestAnimationFrame(check);
+          if (time < 0 && input && input.getBoundingClientRect().width && getComputedStyle(input).visibility !== "hidden") time = performance.now() - started;
+          if (now - started < (time < 0 ? 3000 : 400)) requestAnimationFrame(check);
+          else done({ time, frames });
         };
-        check();
+        requestAnimationFrame(check);
       }, { capture: true, once: true });
     });
   });
   const box = (await page.locator(selector).boundingBox())!;
   await page.mouse.click(box.x + box.width - 20, box.y + box.height - 20);
-  return page.evaluate(() => (window as any).placed as Promise<number>);
+  return page.evaluate(() => (window as any).placed as Promise<{ time: number; frames: number[] }>);
 }
 
 const scroll = (page: Page) => page.evaluate(async () => {
@@ -186,12 +191,19 @@ it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts t
       if (await page.locator(".catch").isVisible()) await page.keyboard.press("Escape");
       await page.waitForTimeout(150);
     }
-    expect(placed, `every placement shows its composer at ${viewport.width}px`).not.toContain(-1);
-    placed.sort((a, b) => a - b);
-    expect(placed[2], `pin placement at ${viewport.width}px`).toBeLessThan(100);
+    expect(placed.map(run => run.time), `every placement shows its composer at ${viewport.width}px`).not.toContain(-1);
+    const times = placed.map(run => run.time).sort((a, b) => a - b);
+    // The first placement pays the compositor's one-time layer setup (GPU swap, not script),
+    // so it is logged on its own; every later placement must hold 60 fps.
+    const first = Math.max(...placed[0].frames);
+    const frames = placed.slice(1).flatMap(run => run.frames).sort((a, b) => a - b);
+    const placing = frames[Math.floor(frames.length * 0.95)];
+    expect(times[2], `pin placement at ${viewport.width}px`).toBeLessThan(100);
+    // Same bar as scrolling: 20 ms rules out 40 fps.
+    expect(placing, `frame p95 while placing pins at ${viewport.width}px`).toBeLessThan(20);
     await page.waitForTimeout(300);
     const shift = await page.evaluate(() => (window as any).shift);
-    console.log(`budgets ${viewport.width}px: open median ${opens[2].toFixed(1)}ms, scroll p95 ${pins.p95.toFixed(1)}/${again.p95.toFixed(1)}ms, open-thread p95 ${openRun.p95.toFixed(1)}ms drift ${openRun.drift.toFixed(2)}px, placement median ${placed[2].toFixed(1)}ms, drift ${pins.drift.toFixed(2)}px, layout shift ${shift}`);
+    console.log(`budgets ${viewport.width}px: open median ${opens[2].toFixed(1)}ms, scroll p95 ${pins.p95.toFixed(1)}/${again.p95.toFixed(1)}ms, open-thread p95 ${openRun.p95.toFixed(1)}ms drift ${openRun.drift.toFixed(2)}px, placement median ${times[2].toFixed(1)}ms, placement frame p95 ${placing.toFixed(1)}ms (longest ${frames.at(-1)!.toFixed(1)}ms, first placement longest ${first.toFixed(1)}ms), drift ${pins.drift.toFixed(2)}px, layout shift ${shift}`);
     expect(shift, `host layout shift at ${viewport.width}px`).toBe(0);
     await context.close();
   }
