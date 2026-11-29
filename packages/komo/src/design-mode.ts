@@ -98,7 +98,10 @@ export function createDesignMode(options: DesignModeOptions) {
   fold.append(icon("chevron"));
   const identity = el("div", "design-inspector__identity");
   identity.append(parent, title, subtitle);
-  heading.append(back, identity, fold, close);
+  const grab = action("design-inspector__grab");
+  grab.ariaLabel = "Expand or fold inspector";
+  grab.tabIndex = -1;
+  heading.append(grab, back, identity, fold, close);
 
   const controls = el("div", "design-inspector__controls");
   const bar = el("div", "design-inspector__bar");
@@ -735,7 +738,7 @@ export function createDesignMode(options: DesignModeOptions) {
   fold.addEventListener("click", () => setFolded(!panel.hasAttribute("data-folded"), true));
   // On the compact sheet a swipe up on the heading opens the full inspector; a swipe down folds it.
   heading.addEventListener("pointerdown", (event) => {
-    if (!compact() || event.button || (event.target as Element).closest("button")) return;
+    if (!compact() || event.button || (event.target as Element).closest("button:not(.design-inspector__grab)")) return;
     const start = event.clientY;
     const gesture = new AbortController();
     const stop = () => gesture.abort();
@@ -744,7 +747,7 @@ export function createDesignMode(options: DesignModeOptions) {
     heading.addEventListener("pointerup", (end) => {
       stop();
       const distance = end.clientY - start;
-      if (Math.abs(distance) > 24) setFolded(distance > 0, true);
+      if (Math.abs(distance) > 30) setFolded(distance > 0, true);
       else if (Math.abs(distance) < 6) setFolded(!panel.hasAttribute("data-folded"), true);
     }, { signal: AbortSignal.any([gesture.signal, listeners.signal]) });
     heading.addEventListener("pointercancel", stop, { signal: AbortSignal.any([gesture.signal, listeners.signal]) });

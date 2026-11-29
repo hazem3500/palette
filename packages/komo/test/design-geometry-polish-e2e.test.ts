@@ -92,7 +92,17 @@ async function open(query = "", viewport = { width: 1280, height: 900 }) {
   return { page, errors };
 }
 async function pick(page: Page, id: string) {
-  await page.locator(`#${id}`).click();
+  // The quick bar may sit over part of the other element: click a point it does not cover.
+  const spot = await page.evaluate((id) => {
+    const box = document.getElementById(id)!.getBoundingClientRect();
+    const host = [...document.querySelectorAll("*")].find(n => n.shadowRoot?.querySelector(".design-quickbar"));
+    const q = host?.shadowRoot?.querySelector<HTMLElement>(".design-quickbar");
+    const bar = q && !q.hidden ? q.getBoundingClientRect() : null;
+    const free = (x: number, y: number) => !bar || x < bar.left - 4 || x > bar.right + 4 || y < bar.top - 4 || y > bar.bottom + 4;
+    const points: [number, number][] = [[box.width / 2, box.height / 2], [6, 6], [box.width - 6, 6], [6, box.height - 6], [box.width - 6, box.height - 6]];
+    return points.find(([x, y]) => free(box.left + x, box.top + y)) ?? points[0];
+  }, id);
+  await page.locator(`#${id}`).click({ position: { x: spot[0], y: spot[1] } });
   await expect.poll(() => page.locator(".design-inspector__target").textContent()).toMatch(new RegExp(`#${id}$`));
 }
 /** Fit the reflow Frame to a logical size that shows the page at `scale`; the controls' box is (width - 428) × (height - 72). */

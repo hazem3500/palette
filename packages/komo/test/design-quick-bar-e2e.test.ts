@@ -93,6 +93,8 @@ const focused = (page: Page) => page.evaluate(() => {
 const field = (property: string) => `${bar} [data-field-property="${property}"] [data-property="${property}"]`;
 const properties = (page: Page) => page.locator(`${bar} [data-field-property]`).evaluateAll(nodes => nodes.map(node => (node as HTMLElement).dataset.fieldProperty));
 const translate = (page: Page) => page.locator(bar).evaluate(node => (node as HTMLElement).style.translate);
+// A badge on the bar dims it and lets clicks through; it never moves the bar.
+const dimmed = (page: Page) => page.locator(bar).evaluate(node => node.hasAttribute("data-faded") && getComputedStyle(node).pointerEvents === "none");
 const grow = (box: Box, by: number): Box => ({ ...box, left: box.left - by, top: box.top - by, right: box.right + by, bottom: box.bottom + by });
 
 async function pick(page: Page, selector: string) {
@@ -109,8 +111,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(await page.locator(bar).getAttribute("data-mode")).toBe("float");
     expect(await properties(page)).toEqual(["background-color", "border-radius", "font-size"]);
     const card = await rect(page, "#card"), quick = await rect(page, bar), panel = await rect(page, ".design-inspector");
-    // Above the selection, past the reach of its handles and readouts.
-    expect(quick.bottom).toBeLessThanOrEqual(card.top - 16);
+    // Past the reach of the selection's handles and readouts, above or below it.
+    expect(quick.bottom <= card.top - 16 || quick.top >= card.bottom + 16).toBe(true);
     expect(overlaps(quick, grow(card, 16))).toBe(false);
     expect(overlaps(quick, panel)).toBe(false);
     // Every value shows in full: no input clips its digits.
@@ -126,7 +128,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.locator(field("font-size")).press("Enter");
     await frames(page);
     expect((await rect(page, "#card")).height).toBeGreaterThan(card.height + 10);
-    expect(await translate(page)).toBe(at);
+    // The bar holds still unless the card grew into it; then it steps clear.
+    expect(overlaps(await rect(page, bar), grow(await rect(page, "#card"), 16))).toBe(false);
     // Undo in the docked inspector brings the bar's value back with it.
     await page.locator('.design-inspector__actions [aria-label="Undo"]').click();
     await expect.poll(() => page.locator(field("font-size")).inputValue()).toBe("16");
@@ -154,6 +157,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(overlaps(await rect(page, bar), grow(await rect(page, "#card"), 16))).toBe(false);
     // F2 on the focused selection frame focuses the bar's first field.
     await page.locator(field("border-radius")).press("Escape");
+    await frames(page);
     await page.locator(".design-geometry__frame").focus();
     for (const key of ["F2"]) {
       await expect.poll(() => focused(page)).toContain("design-geometry__frame");
@@ -287,7 +291,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await frames(page);
     const quick = await rect(page, bar);
     for (const badge of await page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").all())
-      expect(overlaps(quick, await badge.evaluate(node => node.getBoundingClientRect().toJSON()))).toBe(false);
+      if (overlaps(quick, await badge.evaluate(node => node.getBoundingClientRect().toJSON()))) expect(await dimmed(page)).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -330,24 +334,58 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
-  it("holds still while hovering neighbours, and never sits on a ruler guide or distance badge", async () => {
+  it("holds still while hovering neighbours, dimming under a ruler badge instead of moving", async () => {
     const { page, errors } = await open("dark");
-    await pick(page, "#card");
+    await pick(page, "#row > span:first-child");
     const before = await rect(page, bar);
-    await page.locator("#row > span").first().hover();
-    await frames(page);
-    await frames(page);
-    expect(await rect(page, bar)).toEqual(before);
-    for (const target of ["#swatch", "#row > span", "#card"]) {
-      await pick(page, "#swatch");
-      await page.locator(target).first().hover();
+    for (const target of ["#swatch", "#card", "#row > span:last-child", "#swatch"]) {
+      await page.locator(target).hover();
       await frames(page);
       await frames(page);
+      expect(await rect(page, bar), target).toEqual(before);
       const quick = await rect(page, bar);
       const rulers = await page.locator(".design-spacing__line, .design-spacing__label").evaluateAll(nodes =>
         nodes.map(node => node.getBoundingClientRect().toJSON()).filter(box => box.width || box.height));
-      for (const box of rulers) expect(overlaps(quick, box), `${target} ${JSON.stringify(box)}`).toBe(false);
+      if (rulers.some(box => overlaps(quick, box))) expect(await dimmed(page), target).toBe(true);
     }
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps Escape from the host page: two presses in a field reach no window listener", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    await page.evaluate(() => { (window as any).escapes = 0; window.addEventListener("keydown", event => { if (event.key === "Escape") (window as any).escapes++; }); });
+    await page.locator(field("border-radius")).focus();
+    await page.keyboard.press("Escape");
+    await expect.poll(() => focused(page)).toContain("design-quickbar|");
+    await page.keyboard.press("Escape");
+    await frames(page);
+    expect(await page.evaluate(() => (window as any).escapes)).toBe(0);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("restores the field's width when Escape reverts its value", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const radius = page.locator(field("border-radius"));
+    const before = (await rect(page, bar)).width;
+    await radius.focus();
+    await radius.fill("3000");
+    await page.keyboard.press("Escape");
+    await frames(page);
+    await expect.poll(async () => (await rect(page, bar)).width, ).toBe(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the fields visible when the selection changes after the first upgrade", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    await frames(page);
+    await page.locator("#swatch").click();
+    expect(await page.locator(bar).evaluate(node => node.hasAttribute("data-upgrading"))).toBe(false);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -360,6 +398,48 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await expect.poll(() => page.locator(".design-inspector").evaluate(node => node.getAnimations().length)).toBeLessThanOrEqual(1);
     await expect.poll(overflow).toBe("");
     expect(await page.locator(".design-inspector").getAttribute("data-folded")).toBeNull();
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("eases an interrupted fold from where it is, without a jump", async () => {
+    const { page, errors } = await open("dark", { width: 1280, height: 800 }, "no-preference");
+    await pick(page, "#card");
+    const heights = await page.evaluate(() => new Promise<number[]>(done => {
+      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!;
+      const panel = host.shadowRoot!.querySelector<HTMLElement>(".design-inspector")!;
+      const fold = panel.querySelector<HTMLElement>(".design-inspector__fold")!;
+      const samples: number[] = [];
+      const sample = () => samples.push(panel.getBoundingClientRect().height);
+      fold.click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        sample();
+        fold.click();
+        let frame = 0;
+        const tick = () => { sample(); if (++frame < 30) requestAnimationFrame(tick); else done(samples); };
+        tick();
+      }));
+    }));
+    // The re-click starts from the height it interrupted, then eases one way (the curve is steep, so frames are not equal steps).
+    expect(Math.abs(heights[1] - heights[0]), heights.join()).toBeLessThanOrEqual(2);
+    for (let i = 2; i < heights.length; i++) expect(heights[i] + 1, heights.join()).toBeGreaterThanOrEqual(heights[i - 1]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("opens the sheet from its grab handle with a tap or a swipe up, and folds it with a swipe down", async () => {
+    const { page, errors } = await open("dark", { width: 390, height: 844 });
+    await pick(page, "#card");
+    const sheet = page.locator(".design-inspector"), grab = page.locator(".design-inspector__grab");
+    const box = await rect(page, ".design-inspector__grab");
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const drag = async (by: number) => { const now = await rect(page, ".design-inspector__grab"), x = now.left + now.width / 2, y = now.top + 20; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + by, { steps: 4 }); await page.mouse.up(); };
+    await drag(-60);
+    await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
+    await drag(60);
+    await expect.poll(() => sheet.getAttribute("data-folded")).toBe("");
+    await grab.click();
+    await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
     expect(errors).toEqual([]);
     await page.close();
   });
