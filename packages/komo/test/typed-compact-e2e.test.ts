@@ -109,8 +109,11 @@ async function custom(tab: Page, property: string) {
 }
 const close = async (tab: Page, property: string) => {
   // The first change adds the footer's second row in a narrow panel, which can scroll a bottom field out of view.
-  await trigger(tab, property).scrollIntoViewIfNeeded();
+  // Centred, so the click needs no scroll (a scroll closes the popup).
+  await trigger(tab, property).evaluate(node => node.scrollIntoView({ block: "center" }));
   await trigger(tab, property).click();
+  // An open colour picker takes the first outside click.
+  if (await tab.locator(".palette-tokens").count()) { await tab.waitForTimeout(150); if (await tab.locator(".palette-tokens").count()) await trigger(tab, property).click(); }
   await expect.poll(() => tab.locator(".palette-tokens").count()).toBe(0);
 };
 const card = (tab: Page) => tab.locator("#card");
