@@ -81,7 +81,8 @@ export function bindSpacing(hooks: Hooks) {
   root.append(style, surface);
 
   const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  let touch = false, alt = false;
+  // A finger or a pen never hovers, so neither draws distance guides to the element under it.
+  let touch = false, pen = false, alt = false;
   let drag: Drag | undefined;
   let frame = 0;
   const controller = new AbortController();
@@ -104,7 +105,7 @@ export function bindSpacing(hooks: Hooks) {
 
   /** The box a guide measures against, or null: another element, else the selection's parent. */
   function reference(element: DesignTarget) {
-    const over = hooks.hovered();
+    const over = touch || pen ? null : hooks.hovered();
     const inside = !over || over === element || element.contains(over);
     if (!inside && over!.isConnected) return over!;
     if (!inside || (!alt && !touch && !over)) return null;
@@ -182,13 +183,19 @@ export function bindSpacing(hooks: Hooks) {
       const [x, y, w, h] = bandRects[kind][side];
       if (w > 0 && h > 0) place(node, x, y, w, h);
     }
+    const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
     const roomy = rect.width >= 3 * hit && rect.height >= 3 * hit;
     for (const { kind, side, node } of values) {
       const value = at(kind, side), active = drag?.kind === kind && drag.side === side;
       if (!active && Math.abs(value) < 0.05) continue;
       const [x, y, w, h] = bandRects[kind][side];
-      node.textContent = String(round(value));
-      centre(node, x + w / 2, y + h / 2);
+      // Each value sits 14px past its handle's line, flipping inward at the viewport edge, so no pill crosses it.
+      const text = node.textContent = String(round(value)), across = side === 'top' || side === 'bottom';
+      const f = frames[kind], cx = across ? (f.L + f.R) / 2 : x + w / 2, cy = across ? y + h / 2 : (f.T + f.B) / 2;
+      const mid = across ? cx : cy, size = across ? text.length * 6 + 12 : 16;
+      const from = mid + 14 + size > (across ? vw : vh) - 4 ? mid - 14 - size : mid + 14;
+      node.hidden = false;
+      node.style.transform = across ? `translate(${from}px,${cy}px) translate(0,-50%)` : `translate(${cx}px,${from}px) translate(-50%,0)`;
     }
     for (const { kind, side, node } of handles) {
       node.style.setProperty('--hit', `${hit}px`);
@@ -197,7 +204,9 @@ export function bindSpacing(hooks: Hooks) {
       const sign = kind === 'padding' ? 1 : -1;
       const x = side === 'left' ? f.L + sign * value : side === 'right' ? f.R - sign * value : (f.L + f.R) / 2;
       const y = side === 'top' ? f.T + sign * value : side === 'bottom' ? f.B - sign * value : (f.T + f.B) / 2;
-      place(node, whole(x - half), whole(y - half));
+      // On a phone the side margin handles stay on screen, 8px in from its edges.
+      const left = kind === 'margin' && side !== 'top' && side !== 'bottom' && innerWidth <= 520 ? Math.min(Math.max(x - half, 8), vw - 8 - hit) : x - half;
+      place(node, whole(left), whole(y - half));
     }
     const other = !drag && reference(el);
     if (other) {
@@ -326,9 +335,10 @@ export function bindSpacing(hooks: Hooks) {
   listen('resize', request);
   listen('pointermove', ((event: PointerEvent) => {
     touch = event.pointerType === 'touch' || (event.pointerType === '' && coarse());
+    pen = event.pointerType === 'pen';
     if (alt !== event.altKey) { alt = event.altKey; request(); }
   }) as never);
-  listen('pointerdown', ((event: PointerEvent) => { if (event.pointerType === 'touch') { touch = true; request(); } }) as never);
+  listen('pointerdown', ((event: PointerEvent) => { if (event.pointerType === 'touch' || event.pointerType === 'pen') { touch = event.pointerType === 'touch'; pen = !touch; request(); } }) as never);
   const keys = ((event: KeyboardEvent) => {
     if (event.key === 'Escape' && drag) { event.preventDefault(); event.stopImmediatePropagation(); finish(true); return; }
     if (event.key === 'Alt' || alt !== event.altKey) { alt = event.type === 'keydown' ? true : event.altKey && event.key !== 'Alt'; request(); }

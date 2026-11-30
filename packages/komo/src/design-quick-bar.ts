@@ -53,6 +53,22 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     if (from !== bar) from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: event.code, bubbles: true, cancelable: true }));
     setTimeout(() => { stepping = false; fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
   }, { capture: true, signal: options.signal });
+  // The floating bar sits outside the panel in focus order, so Tab past its last field goes on into the
+  // inspector's fields and Shift+Tab before its first goes back to the selection; focus never falls to the page.
+  const stops = (scope: ParentNode | null | undefined, skip = "") => [...scope?.querySelectorAll<HTMLElement>(`:is(input,button,select,[tabindex]:not([tabindex='-1'])):not(:disabled${skip})`) ?? []]
+    .filter(node => node.getClientRects().length);
+  bar.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || bar.dataset.mode !== "float" || event.altKey || event.ctrlKey || event.metaKey) return;
+    const all = stops(bar), at = (options.mount as ShadowRoot).activeElement as HTMLElement | null;
+    const panel = options.mount.querySelector(".design-inspector");
+    const next = event.shiftKey
+      ? (at === bar || at === all[0]) && (options.mount.querySelector<HTMLElement>(".design-geometry__frame") ?? 0)
+      : at === all.at(-1) && (stops(panel?.querySelector(".design-inspector__controls"))[0] ?? stops(panel, ",.design-inspector__close")[0] ?? 0);
+    if (next === false) return;
+    event.preventDefault();
+    if (next && next.getClientRects().length) next.focus({ preventScroll: true });
+    else options.leave();
+  }, { signal: options.signal });
   // F2 with a selection (also inside Frame's viewport) moves into the first field, its value selected; plain Enter
   // already posts a comment. A text field, in the app or in Palette, keeps F2.
   onPage(options.host, "keydown", (event: KeyboardEvent) => {

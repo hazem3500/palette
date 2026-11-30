@@ -1105,14 +1105,18 @@ export function initComments(options: CommentsOptions): CommentsController {
     return color;
   }
   let themeFrame = 0;
-  const themeWatch = new MutationObserver(() => {
+  const retone = () => {
     themeFrame ||= requestAnimationFrame(() => {
       themeFrame = 0;
       pageBackground = readPageBackground();
       markPageTone();
       if (framed || pageTransitioning) surface.style.background = pageBackground;
     });
-  });
+  };
+  const themeWatch = new MutationObserver(retone);
+  // A page that follows the OS scheme repaints with no attribute change.
+  const schemeQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : undefined;
+  schemeQuery?.addEventListener("change", retone);
   // Pin rings take the page's tone, so collapsed pins sit on light and dark sites.
   function markPageTone() {
     const [r, g, b] = /^rgb/.test(pageBackground) ? pageBackground.match(/[\d.]+/g)!.map(Number) : [255, 255, 255];
@@ -7546,6 +7550,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       observer.disconnect();
       mutations.disconnect();
       themeWatch.disconnect();
+      schemeQuery?.removeEventListener("change", retone);
       hostGuard.disconnect();
       cancelAnimationFrame(themeFrame);
       const scroll = framed && !laidViewport

@@ -557,13 +557,16 @@ export function createDesignMode(options: DesignModeOptions) {
     for (const button of [fold, grab]) button.setAttribute("aria-expanded", String(!panel.hasAttribute("data-folded")));
     fold.setAttribute("aria-label", panel.hasAttribute("data-folded") ? "Expand inspector" : "Collapse inspector");
     placeQuick(false);
+    // The opened sheet covers more of the page; bring the selection into the room above it.
+    if (changed && !value && selected) reveal(selected);
   }
   /** On compact screens the inspector is a bottom sheet; keep the selection above it. */
   function reveal(element: DesignTarget) {
     if (!compact()) return;
     requestAnimationFrame(() => {
       const rect = screenRect(element);
-      const limit = panel.getBoundingClientRect().top - 12;
+      // A sheet still gliding into place reads its resting top.
+      const limit = Math.min(panel.getBoundingClientRect().top, innerHeight - 12 - panel.offsetHeight) - 12;
       if (rect.top >= 12 && rect.bottom <= limit) return;
       window.scrollBy({
         top: rect.top - Math.max(12, (limit - rect.height) / 2),

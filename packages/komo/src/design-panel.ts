@@ -1,5 +1,11 @@
-import { registerCustomField, inputValue } from "./custom-field.js";
-export { syncFields } from "./custom-field.js";
+import { registerCustomField, inputValue, syncFields as syncCustom } from "./custom-field.js";
+
+const groups = new WeakMap<Element, () => void>();
+/** As custom-field's syncFields, and a linked box whose edges stop agreeing (a one-side drag) shows each edge live. */
+export function syncFields(container: ParentNode, dirty: (control: Element) => boolean) {
+  for (const body of container.querySelectorAll(".design-box__body")) groups.get(body)?.();
+  syncCustom(container, dirty);
+}
 import { fieldLabel } from "./field-label.js";
 import type { DesignTarget } from "./design-target.js";
 import { designPanelStyles } from "./design-panel-styles.js";
@@ -329,7 +335,12 @@ function boxGroup(context: PanelContext, name: string, whole: Field, parts: Fiel
   const body = document.createElement("div");
   body.className = "design-box__body";
   const values = () => parts.map((part) => valueFor(part, context.element));
-  let linked = new Set(values()).size === 1;
+  let linked = new Set(values()).size === 1, split = false;
+  // Linked edges that come apart unlink on their own, and link again once they agree.
+  groups.set(body, () => {
+    const apart = new Set(values()).size > 1;
+    if (linked ? apart : split && !apart) { split = linked; linked = !linked; draw(); }
+  });
   const draw = () => {
     toggle.setAttribute("aria-pressed", String(linked));
     toggle.setAttribute("aria-label", linked ? `Edit ${name.toLowerCase()} one by one` : `Link ${name.toLowerCase()}`);
@@ -341,6 +352,7 @@ function boxGroup(context: PanelContext, name: string, whole: Field, parts: Fiel
   toggle.innerHTML = linkGlyph;
   toggle.addEventListener("click", () => {
     linked = !linked;
+    split = false;
     if (linked) {
       // Linking makes the edges agree, as one undoable change.
       const [first, ...rest] = values();

@@ -246,6 +246,44 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
+  it("draws no focus ring on the inspector heading that D focuses", async () => {
+    const { page, errors } = await open("dark");
+    const ring = await page.locator(".design-inspector__heading").evaluate(node => {
+      const root = node.getRootNode() as ShadowRoot;
+      return { focused: root.activeElement === node, outline: getComputedStyle(node).outlineStyle };
+    });
+    expect(ring).toEqual({ focused: true, outline: "none" });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("tabs on into the inspector and Shift+Tabs back to the selection; focus never drops to the page", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const where = () => page.evaluate(() => {
+      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
+      const node = host.shadowRoot!.activeElement as HTMLElement | null;
+      if (!node) return document.activeElement === document.body ? "body" : "page";
+      return node.closest(".design-quickbar") ? "bar" : node.closest(".design-inspector__controls") ? "controls"
+        : node.matches(".design-geometry__frame") ? "frame" : node.closest(".design-inspector__heading") ? "heading" : "other";
+    });
+    const selected = () => page.locator(".design-inspector__target").textContent();
+    const before = await selected();
+    // The fill's picker is the bar's first stop; Shift+Tab from it leaves for the selection.
+    await page.locator(field("background-color")).focus();
+    await page.keyboard.press("Shift+Tab");
+    expect(await page.evaluate(() => [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!.activeElement?.getAttribute("type"))).toBe("color");
+    await page.keyboard.press("Shift+Tab");
+    expect(["frame", "heading"]).toContain(await where());
+    expect(await selected()).toBe(before);
+    await page.locator(`${bar} [data-property]`).last().focus();
+    for (let step = 0; step < 6 && await where() === "bar"; step++) await page.keyboard.press("Tab");
+    expect(await where()).toBe("controls");
+    expect(await selected()).toBe(before);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
   it.each(["light", "dark"] as const)("matches the inspector's dark chrome on a %s page, with readable fields", async theme => {
     const { page, errors } = await open(theme);
     await pick(page, "#card");
