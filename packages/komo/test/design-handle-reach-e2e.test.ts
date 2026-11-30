@@ -262,4 +262,33 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
       await page.close();
     }
   });
+
+  it("takes a comment pin out while the open phone sheet covers it, and keeps one that shows", async () => {
+    const { page, errors } = await playgroundSelect("#hero-title");
+    await expandSheet(page);
+    await settle(page);
+    // Rendering clears the stand-ins, so each read puts them back.
+    const read = () => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const sheet = root.querySelector(".design-inspector")!.getBoundingClientRect();
+      const make = (name: string, x: number, y: number) => {
+        let pin = root.querySelector<HTMLElement>("." + name);
+        if (!pin) {
+          pin = document.createElement("button");
+          pin.className = "pin " + name;
+          Object.assign(pin.style, { left: `${x}px`, top: `${y}px` });
+          root.querySelector(".pins")!.append(pin);
+        }
+        const style = getComputedStyle(pin);
+        return { visibility: style.visibility, events: style.pointerEvents };
+      };
+      return { sheetTop: Math.round(sheet.top), under: make("under-pin", 150, sheet.top + sheet.height / 2), clear: make("clear-pin", 150, 120) };
+    });
+    await expect.poll(async () => (await read()).under).toEqual({ visibility: "hidden", events: "none" });
+    const read2 = await read();
+    expect(read2.sheetTop).toBeGreaterThan(150);
+    expect(read2.clear.visibility).toBe("visible");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });
