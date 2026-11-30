@@ -108,6 +108,7 @@ import {
 import { matchesShortcut, resolveDesignKeys, resolveShortcuts, type Shortcut } from "./shortcuts.js";
 import { isMac, renderKbd } from "./kbd.js";
 import { styles } from "./styles.js";
+import { handleHeld, onHandleRelease } from "./design-hold.js";
 import { followTheme } from "./theme.js";
 import type {
   Anchor,
@@ -3368,6 +3369,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   // and the pin never rises into the quick bar. Reads rects once per pass; runs only with a selection outlined.
   let nudgeFrame = 0;
   const nudgeWatch = new MutationObserver(() => {
+    if (handleHeld()) return;
     nudgeFrame ||= requestAnimationFrame(() => { nudgeFrame = 0; nudgePins(); });
   });
   let nudgeGeometry: Element | null = null, nudgeSpacing: Element | null = null, nudgeSheet: Element | null = null;
@@ -7102,6 +7104,8 @@ export function initComments(options: CommentsOptions): CommentsController {
   catcher.addEventListener("lostpointercapture", cancelArea);
   function geometry() {
     if (movingThread && !threads.some(thread => thread.id === movingThread && here(thread))) cancelPinMove();
+    // A held spacing or resize handle moves every frame; pins and the dialog catch up once on release.
+    if (handleHeld()) return;
     if (frame || destroyed || document.hidden) return;
     const currentPage = page();
     if (
@@ -7156,6 +7160,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       }
       geometry();
   };
+  onHandleRelease(geometry, abort.signal);
   const scrollOptions = { capture: true, passive: true, signal: abort.signal };
   document.addEventListener("scroll", onScroll, scrollOptions);
   onFrame("scroll", onScroll, scrollOptions);

@@ -1,6 +1,6 @@
 import { handleKeys } from './design-handle-keys.js';
 import { clientPoint, isHTMLElement, onFrame, screenRect, toScreen } from './frame-target.js';
-import { changePreviewStyles, inlineStyleSnapshot } from './design-preview.js';
+import { changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import type { DesignTarget } from './design-target.js';
 import { readPinned, readPins, touchZones } from './design-zones.js';
 
@@ -79,6 +79,7 @@ type Drag = {
   x: number; y: number; start: Record<Side, number>; scale: number;
   before: Map<string, ReturnType<typeof inlineStyleSnapshot>>;
   values: Map<string, string>;
+  release?: () => void;
 };
 
 export function bindSpacing(hooks: Hooks) {
@@ -248,8 +249,14 @@ export function bindSpacing(hooks: Hooks) {
           .filter(node => !hooks.options.host.contains(node)).map(node => node.getBoundingClientRect())
           .filter(r => r.width && r.height && r.bottom > 0 && r.top < vh).map(r => [r.left, r.top, r.right, r.bottom] as [number, number, number, number]);
         const shown = [...handles.filter(h => !unplaced.has(h.node)).map(h => { const r = h.node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as [number, number, number, number]; }), ...avoid, ...page.texts, ...page.own, ...clickable];
-        const free = (top: number) => !shown.some(box => x - 4 < box[2] && box[0] < x + w + 4 && top - 4 < box[3] && box[1] < top + 48);
-        const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom + 24, box.top - 68, box.bottom + 80, box.top - 124, box.bottom + 140]
+        // The chip stays on the selected element's own edge: never over a neighbouring card or section.
+        const own = (px: number, py: number) => {
+          const hit = doc === document ? doc.elementsFromPoint(px, py).find(node => !hooks.options.host.contains(node)) : undefined;
+          return !hit || doc !== document || hit.contains(hooks.selected()!) || hooks.selected()!.contains(hit);
+        };
+        const free = (top: number) => !shown.some(box => x - 4 < box[2] && box[0] < x + w + 4 && top - 4 < box[3] && box[1] < top + 48)
+          && [[x + 4, top + 4], [x + w - 4, top + 4], [x + w / 2, top + 24], [x + 4, top + 44], [x + w - 4, top + 44]].every(([px, py]) => own(px, py));
+        const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom - 56, box.bottom + 8, box.top - 56]
           .map(top => Math.min(Math.max(top, 8), vh - 52));
         const y = spots.find(free);
         // With no clear spot on the page the chip rides in the sheet's header, where it covers nothing.
@@ -526,13 +533,24 @@ export function bindSpacing(hooks: Hooks) {
   let group: { node: HTMLElement; entry: { undo(): void; redo(): void }; timer: number } | undefined;
   const closeGroup = () => { if (group) clearTimeout(group.timer); group = undefined; };
 
-  function apply(event: PointerEvent) {
+  // A pointer can move several times per frame; only the latest value is written, once a frame, and at once on release.
+  let queued: { delta: number; shift: boolean; alt: boolean } | undefined, queuedFrame = 0;
+  function flush() {
+    cancelAnimationFrame(queuedFrame);
+    queuedFrame = 0;
+    const next = queued;
+    queued = undefined;
+    if (drag && next) setValue(drag, next.delta, next.shift, next.alt);
+  }
+  function apply(event: PointerEvent, now = false) {
     const current = drag;
     if (!current) return;
     const { side, scale } = current;
     const point = clientPoint(event);
     const horizontal = side === 'left' || side === 'right';
-    setValue(current, (horizontal ? point.x - current.x : point.y - current.y) / scale, event.shiftKey, event.altKey);
+    queued = { delta: (horizontal ? point.x - current.x : point.y - current.y) / scale, shift: event.shiftKey, alt: event.altKey };
+    if (now) flush();
+    else queuedFrame ||= requestAnimationFrame(flush);
   }
 
   /** Moves the dragged edge by `delta` CSS pixels from where the drag began. */
@@ -564,6 +582,10 @@ export function bindSpacing(hooks: Hooks) {
   function finish(cancel = false) {
     const current = drag;
     if (!current) return;
+    cancelAnimationFrame(queuedFrame);
+    queuedFrame = 0;
+    queued = undefined;
+    current.release?.();
     drag = undefined;
     frozen = undefined;
     obstacles = undefined;
@@ -644,6 +666,7 @@ export function bindSpacing(hooks: Hooks) {
         before: new Map(names.map(name => [name, inlineStyleSnapshot(element, name)])), values: new Map(),
       };
       node.setAttribute('data-active', '');
+      if (pointer !== -1) drag.release = holdPreviewStyles(element);
       frozen = undefined;
       request();
     }
@@ -672,7 +695,7 @@ export function bindSpacing(hooks: Hooks) {
     node.addEventListener('pointerenter', () => { hot = node; request(); });
     node.addEventListener('pointerleave', () => { if (hot === node) { hot = undefined; request(); } });
     node.addEventListener('pointermove', event => { if (drag?.source === node && event.pointerId === drag.pointer) apply(event); });
-    node.addEventListener('pointerup', event => { if (drag?.source === node) { apply(event); finish(); } });
+    node.addEventListener('pointerup', event => { if (drag?.source === node) { apply(event, true); finish(); } });
     node.addEventListener('pointercancel', () => finish(true));
     node.addEventListener('lostpointercapture', () => finish());
   }
@@ -701,7 +724,7 @@ export function bindSpacing(hooks: Hooks) {
   listen('keyup', keys);
   window.addEventListener('blur', () => { alt = false; request(); }, { signal });
   touch = coarse();
-  hooks.signal.addEventListener('abort', () => { cancelAnimationFrame(frame); cancelAnimationFrame(later); closeGroup(); controller.abort(); surface.remove(); style.remove(); }, { once: true });
+  hooks.signal.addEventListener('abort', () => { drag?.release?.(); cancelAnimationFrame(queuedFrame); cancelAnimationFrame(frame); cancelAnimationFrame(later); closeGroup(); controller.abort(); surface.remove(); style.remove(); }, { once: true });
   request();
   return { render: request, cancel: () => finish(true) };
 }

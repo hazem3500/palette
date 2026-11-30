@@ -1,4 +1,5 @@
 import { isDesignTarget, type DesignTarget } from "./design-target.js";
+import { holdHandle } from "./design-hold.js";
 
 export const previewMessage = "Runtime preview · Undo, Reset or reload to restore";
 
@@ -130,9 +131,38 @@ export function previewStyle(element: Element, property: string, value: string):
 }
 
 const transitions = new WeakMap<DesignTarget, { timer: number; restore(): void }>();
+const held = new WeakSet<DesignTarget>();
+
+/** Keeps transitions off `element` for a whole handle drag: one switch at press, one at the returned release, no style reads between. */
+export function holdPreviewStyles(element: DesignTarget) {
+  if (held.has(element)) return () => {};
+  const pending = transitions.get(element);
+  if (pending) {
+    clearTimeout(pending.timer);
+    pending.restore();
+  }
+  const value = element.style.getPropertyValue("transition");
+  const priority = element.style.getPropertyPriority("transition");
+  const absent = !element.hasAttribute("style");
+  element.style.setProperty("transition", "none", "important");
+  const applied = element.style.getPropertyValue("transition");
+  held.add(element);
+  const release = holdHandle();
+  return () => {
+    if (!held.delete(element)) return;
+    void getComputedStyle(element).color;
+    if (element.style.getPropertyValue("transition") === applied && element.style.getPropertyPriority("transition") === "important") {
+      if (value) element.style.setProperty("transition", value, priority);
+      else element.style.removeProperty("transition");
+      if (absent) removeEmptyStyle(element);
+    }
+    release();
+  };
+}
 
 /** Resume and reset immediately; explicit Before/After comparisons may animate. */
 export function changePreviewStyles(element: DesignTarget, properties: Iterable<string>, apply: () => void, animate = false, removeEmpty = false) {
+  if (!animate && held.has(element)) return apply();
   const pending = transitions.get(element);
   if (pending) {
     clearTimeout(pending.timer);

@@ -4,6 +4,7 @@ import { designModeStyles } from "./design-mode-styles.js";
 import { el, icon } from "./dom.js";
 import { isMac } from "./kbd.js";
 import { drawHighlight, watchHighlight } from "./highlight.js";
+import { handleHeld, onHandleRelease } from "./design-hold.js";
 import { clientPoint, isHTMLElement, onFrame, screenRect } from "./frame-target.js";
 import { componentAdapter } from "./component-adapters.js";
 import type { Control, PanelContext } from "./design-panel.js";
@@ -510,6 +511,8 @@ export function createDesignMode(options: DesignModeOptions) {
   // The pending card's hovered row outlines its element like a selection.
   let peek: DesignTarget | null = null;
   function renderOutlines(retarget = false) {
+    // While a handle is held only the selected box follows; the handles redraw themselves, and the rest waits for the release.
+    if (handleHeld()) return outlineFor(selected, "selected");
     geometry?.render();
     spacing?.render();
     outlineFor(selected ?? hovered ?? peek, selected || !hovered ? "selected" : "hover", retarget);
@@ -646,7 +649,8 @@ export function createDesignMode(options: DesignModeOptions) {
     }).catch(() => { status.textContent = "Inline text editing is unavailable."; });
   });
   function onMove(event: PointerEvent) {
-    if (!active) return;
+    // A held spacing or resize handle owns the pointer: no hit-testing or hover outlines until it lets go.
+    if (!active || handleHeld()) return;
     const point = clientPoint(event);
     // The quick bar, even while it still lets presses through, outlines nothing beneath it.
     if (event.composedPath().includes(options.host) || quick?.covers(point.x, point.y)) {
@@ -961,6 +965,7 @@ export function createDesignMode(options: DesignModeOptions) {
     if (live) live.textContent = (event as CustomEvent<string>).detail;
   }, { signal: listeners.signal });
   document.addEventListener("pointermove", onMove, { capture: true, signal: listeners.signal });
+  onHandleRelease(() => { if (active) renderOutlines(); }, listeners.signal);
   document.addEventListener("pointerdown", onDown, { capture: true, signal: listeners.signal });
   document.addEventListener("click", onClick, { capture: true, signal: listeners.signal });
   document.addEventListener("keydown", onKey, { capture: true, signal: listeners.signal });
