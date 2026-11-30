@@ -36,7 +36,7 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__band[data-kind=padding]{background:color-mix(in oklab,var(--sp-pad) 34%,transparent)}
 .design-spacing__band[data-kind=margin]{background:color-mix(in oklab,var(--sp-mar) 30%,transparent)}
 .design-spacing__line{width:1px;height:1px;background:var(--sp-red)}
-.design-spacing__label{padding:1px 5px;border-radius:4px;font:600 10px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;background:#1c1c1ce6;color:#fff;box-shadow:0 0 0 1px #ffffff40}
+.design-spacing__label{box-sizing:border-box;min-width:var(--w,0);text-align:center;padding:1px 5px;border-radius:4px;font:600 10px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;background:#1c1c1ce6;color:#fff;box-shadow:0 0 0 1px #ffffff40}
 :host(.light) .design-spacing__label{background:#fffffff2;color:#1c1c1c;box-shadow:0 0 0 1px #00000026}
 .design-spacing__label[data-kind=padding]{color:#b8e6b8}.design-spacing__label[data-kind=margin]{color:#ffd0a0}
 :host(.light) .design-spacing__label[data-kind=padding]{color:#1f6a29}:host(.light) .design-spacing__label[data-kind=margin]{color:#8f4a06}
@@ -84,6 +84,8 @@ export function bindSpacing(hooks: Hooks) {
   // A finger or a pen never hovers, so neither draws distance guides to the element under it.
   let touch = false, pen = false, alt = false;
   let drag: Drag | undefined;
+  // The handle under the pointer; only its value, or the dragged one's, shows.
+  let hot: HTMLElement | undefined;
   let frame = 0;
   const controller = new AbortController();
   const signal = AbortSignal.any ? AbortSignal.any([controller.signal, hooks.signal]) : controller.signal;
@@ -103,14 +105,14 @@ export function bindSpacing(hooks: Hooks) {
     for (const node of [...lines, ...tags]) node.hidden = true;
   }
 
-  /** The box a guide measures against, or null: another element, else the selection's parent. */
+  /** The box a guide measures against, or null: another hovered element, else the selection's parent while Alt is held. */
   function reference(element: DesignTarget) {
     // A finger or pen has no hover, and a tap is not a request to measure.
     if (touch || pen) return null;
     const over = hooks.hovered();
     const inside = !over || over === element || element.contains(over);
     if (!inside && over!.isConnected) return over!;
-    if (!inside || (!alt && !over)) return null;
+    if (!inside || !alt) return null;
     let parent = element.parentElement;
     while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
     return parent;
@@ -187,34 +189,40 @@ export function bindSpacing(hooks: Hooks) {
     }
     const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
     const roomy = rect.width >= 3 * hit && rect.height >= 3 * hit;
-    for (const { kind, side, node } of values) {
-      const value = at(kind, side), active = drag?.kind === kind && drag.side === side;
-      if ((!active && Math.abs(value) < 0.05) || (kind === 'padding' && !roomy)) continue;
-      const [x, y, w, h] = bandRects[kind][side];
-      // Each value sits 14px past its handle's line, flipping inward at the viewport edge, so no pill crosses it.
-      // Across the band it sits inside it when it fits, else past the handle's far edge, never on the border.
-      const text = node.textContent = String(round(value)), across = side === 'top' || side === 'bottom';
-      const f = frames[kind], room = across ? h : w, need = across ? 18 : text.length * 6 + 14;
-      const inward = (side === 'top' || side === 'left' ? 1 : -1) * (kind === 'padding' ? 1 : -1);
-      const reach = Math.max(value * scale(side), half) + half + need / 2 + 2;
-      const edge = side === 'top' ? f.T : side === 'bottom' ? f.B : side === 'left' ? f.L : f.R;
-      const band = room >= need ? (across ? y + h / 2 : x + w / 2) : edge + inward * reach;
-      const cx = across ? (f.L + f.R) / 2 : band, cy = across ? band : (f.T + f.B) / 2;
-      const mid = across ? cx : cy, size = across ? text.length * 6 + 12 : 16;
-      const from = mid + 14 + size > (across ? vw : vh) - 4 ? mid - 14 - size : mid + 14;
-      node.hidden = false;
-      node.style.transform = across ? `translate(${from}px,${cy}px) translate(0,-50%)` : `translate(${cx}px,${from}px) translate(-50%,0)`;
-    }
+    // Handles sit mid-band, so they stay off the content; a narrow band keeps them half a hit area out.
+    const spots = new Map<HTMLElement, [number, number]>();
     for (const { kind, side, node } of handles) {
       node.style.setProperty('--hit', `${hit}px`);
       if (kind === 'padding' && !roomy) continue;
-      const f = frames[kind], value = Math.max(at(kind, side) * scale(side), half);
+      const f = frames[kind], value = at(kind, side) * scale(side);
+      const offset = kind === 'padding' ? Math.max(value / 2, 3) : Math.max(value / 2, half);
       const sign = kind === 'padding' ? 1 : -1;
-      const x = side === 'left' ? f.L + sign * value : side === 'right' ? f.R - sign * value : (f.L + f.R) / 2;
-      const y = side === 'top' ? f.T + sign * value : side === 'bottom' ? f.B - sign * value : (f.T + f.B) / 2;
+      const x = side === 'left' ? f.L + sign * offset : side === 'right' ? f.R - sign * offset : (f.L + f.R) / 2;
+      const y = side === 'top' ? f.T + sign * offset : side === 'bottom' ? f.B - sign * offset : (f.T + f.B) / 2;
       // On a phone the side margin handles stay on screen, 8px in from its edges.
       const left = kind === 'margin' && side !== 'top' && side !== 'bottom' && innerWidth <= 520 ? Math.min(Math.max(x - half, 8), vw - 8 - hit) : x - half;
       place(node, whole(left), whole(y - half));
+      spots.set(node, [left + half, y]);
+    }
+    // One value at a time, the hovered or dragged handle's, beside it and outside the outline: never on the card's text.
+    for (const { kind, side, node } of values) {
+      const handle = handles.find(h => h.kind === kind && h.side === side)!.node, spot = spots.get(handle);
+      if (!spot || (drag ? drag.source !== handle : hot !== handle)) continue;
+      const text = node.textContent = String(round(at(kind, side))), across = side === 'top' || side === 'bottom';
+      const w = text.length * 6 + 12, gap = 14;
+      let x: number, y: number;
+      if (across) {
+        // Right of the pill, flipping left at the viewport edge; padding values sit just past the border.
+        x = spot[0] + gap + w > vw - 4 ? spot[0] - gap - w : spot[0] + gap;
+        y = kind === 'margin' ? spot[1] - 8 : side === 'top' ? T - 20 : B + 4;
+      } else {
+        // Below the pill, flipping above at the viewport edge; padding values sit just past the border.
+        y = spot[1] + gap + 16 > vh - 4 ? spot[1] - gap - 16 : spot[1] + gap;
+        x = side === 'left' ? Math.min(kind === 'margin' ? spot[0] + w / 2 : L, L - 4) - w : Math.max(kind === 'margin' ? spot[0] - w / 2 : R, R + 4);
+      }
+      node.hidden = false;
+      node.style.setProperty('--w', `${w}px`);
+      node.style.transform = `translate(${whole(Math.min(Math.max(x, 4), vw - 4 - w))}px,${whole(Math.min(Math.max(y, 4), vh - 20))}px)`;
     }
     const other = !drag && reference(el);
     if (other) {
@@ -328,6 +336,8 @@ export function bindSpacing(hooks: Hooks) {
       node.setPointerCapture(event.pointerId);
       request();
     });
+    node.addEventListener('pointerenter', () => { hot = node; request(); });
+    node.addEventListener('pointerleave', () => { if (hot === node) { hot = undefined; request(); } });
     node.addEventListener('pointermove', event => { if (drag?.source === node && event.pointerId === drag.pointer) apply(event); });
     node.addEventListener('pointerup', event => { if (drag?.source === node) { apply(event); finish(); } });
     node.addEventListener('pointercancel', () => finish(true));

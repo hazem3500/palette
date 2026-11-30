@@ -37,8 +37,7 @@ export const designModeStyles = `
 .design-inspector__parent::after { content:'/'; margin-left:6px; color:#555; }
 .design-inspector__target { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; }
 .design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
-.design-inspector__back,.design-inspector__close,.design-inspector__fold,.design-inspector__actions button { display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
-.design-inspector__back,.design-inspector__close,.design-inspector__fold { flex:none; }
+.design-inspector__back,.design-inspector__close,.design-inspector__fold,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
 .design-inspector__back svg,.design-inspector__close svg,.design-inspector__fold svg,.design-inspector__actions svg { width:16px; height:16px; }
 .design-inspector__back svg { rotate:90deg; }
 .design-inspector__back[hidden] { display:none; }

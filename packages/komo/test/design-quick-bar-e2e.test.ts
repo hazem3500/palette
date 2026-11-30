@@ -283,11 +283,13 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     // Shift+Tab from that first inspector field comes back to the bar's last stop.
     await page.keyboard.press("Shift+Tab");
     expect(await where()).toBe("bar");
-    expect(await page.evaluate(() => {
+    // Polled, so a late redraw of the bar under load settles; a miss names both elements.
+    await expect.poll(() => page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
       const stops = [...root.querySelectorAll<HTMLElement>(".design-quickbar :is(input,button,select,[tabindex]:not([tabindex='-1'])):not(:disabled)")].filter(node => node.getClientRects().length);
-      return root.activeElement === stops.at(-1);
-    })).toBe(true);
+      const name = (node: Element | null | undefined) => node ? `${node.localName}.${node.className}[${node.getAttribute("aria-label") ?? node.getAttribute("data-property") ?? ""}]` : "none";
+      return root.activeElement === stops.at(-1) || `${name(root.activeElement)} vs ${stops.map(name).join(" | ")}`;
+    }), { timeout: 2000 }).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -731,6 +733,15 @@ describe.skipIf(!chrome)("Design quick bar", () => {
       if (box.width) { expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44); }
     }
     expect((await rect(page, ".design-inspector__fold")).width).toBeGreaterThanOrEqual(44);
+    // Unfolded, the spacing fields, their link toggles, the eye and Edit text are as easy to hit.
+    await page.locator(".design-inspector__fold").click();
+    await expect.poll(() => page.locator(".design-inspector").getAttribute("data-folded")).toBeNull();
+    const sizes = await page.locator(".design-inspector").evaluate(node => [".design-box__body .design-field", ".design-box__link", ".design-inspector__eye", ".design-text-edit"]
+      .flatMap(selector => [...node.querySelectorAll(selector)].filter(item => item.getClientRects().length)
+        .map(item => { const box = item.getBoundingClientRect(); return [selector, Math.min(box.width, box.height)] as const; })));
+    expect(new Set(sizes.map(([selector]) => selector)).size).toBe(4);
+    expect(sizes.filter(([, size]) => size < 44)).toEqual([]);
+    if (shots) await page.screenshot({ path: join(shots, "r11-phone-targets-390.png"), fullPage: false });
     expect(errors).toEqual([]);
     await page.close();
   });

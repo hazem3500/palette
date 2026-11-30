@@ -2,7 +2,7 @@
 import { afterEach, expect, it } from "vitest";
 import { createStyleEdits } from "../src/design-preview.js";
 import { evalMath } from "../src/css-value-parts.js";
-import { fields, renderPanel, type Control, type PanelContext } from "../src/design-panel.js";
+import { fields, renderPanel, syncFields, type Control, type PanelContext } from "../src/design-panel.js";
 import { enhance } from "../src/field-controls.js";
 
 afterEach(() => document.body.replaceChildren());
@@ -77,6 +77,21 @@ it("starts linked when all sides agree and unlinks into four fields", () => {
   group.querySelector<HTMLButtonElement>(".design-box__link")!.click();
   expect(group.querySelectorAll("input[data-property]")).toHaveLength(4);
   expect(input("padding-top").getAttribute("aria-label")).toBe("Padding top");
+});
+
+it("takes CSS shorthand in the linked padding field, splitting it into the sides and unlinking", () => {
+  const { element, container, input } = mount("padding:8px");
+  const group = container.querySelector<HTMLElement>('[aria-label="Padding"]')!;
+  const linked = input("padding");
+  linked.focus();
+  type(linked, "10 24");
+  key(linked, "Enter");
+  linked.dispatchEvent(new Event("change"));
+  linked.blur();
+  expect(["top", "right", "bottom", "left"].map((side) => element.style.getPropertyValue(`padding-${side}`))).toEqual(["10px", "24px", "10px", "24px"]);
+  syncFields(container, () => false);
+  expect(group.querySelector(".design-box__link")!.getAttribute("aria-pressed")).toBe("false");
+  expect(["top", "right", "bottom", "left"].map((side) => input(`padding-${side}`).value)).toEqual(["10", "24", "10", "24"]);
 });
 
 it("edits each corner of the radius", () => {

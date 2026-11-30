@@ -360,6 +360,8 @@ function boxGroup(context: PanelContext, name: string, whole: Field, parts: Fiel
     toggle.title = toggle.getAttribute("aria-label")!;
     body.dataset.linked = String(linked);
     body.replaceChildren(...(linked ? [whole] : parts).map((field) => fieldControl(field, context)));
+    // The linked field takes CSS shorthand too: "10 24" sets top and bottom to 10, the sides to 24, and unlinks.
+    if (linked) body.querySelector("input")!.type = "text";
     void controls.then((module) => module?.enhance(body, context.element));
   };
   toggle.innerHTML = linkGlyph;

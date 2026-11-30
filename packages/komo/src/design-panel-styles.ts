@@ -39,4 +39,5 @@ export const designPanelStyles = `
 .design-field input[data-clear]::-webkit-color-swatch { background:repeating-conic-gradient(#999 0 25%,#eee 0 50%) 0 0/8px 8px!important; }
 .design-box { grid-column:1/-1; min-width:0; }
 .design-box__body .design-field { height:28px; }
+@media (max-width:520px) and (pointer:coarse) { .design-box__body .design-field { height:44px; } .design-box__link,.design-inspector :is(.design-text-edit,.design-inspector__eye) { min-width:44px; min-height:44px; } }
 `;

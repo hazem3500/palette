@@ -205,9 +205,17 @@ describe.skipIf(!chrome)("Design mode keys", () => {
       await page.keyboard.press("ArrowRight");
       expect(await before(page)).toBe("false");
       expect(await select.inputValue()).toBe(display);
+      const shadow = (script: string) => page.evaluate(`(r => ${script})(document.querySelector("[data-branch-comments]").shadowRoot)`);
+      if (name === "focused selection") {
+        // A focused selection stays at full strength with the pointer over the panel.
+        await page.locator(".design-inspector__heading").hover();
+        expect(await shadow("r.querySelector('.design-geometry').hasAttribute('data-quiet')")).toBe(false);
+      }
       await page.keyboard.press("Escape");
       // Text fields, lists, the focused selection and the dialog close first; anything else leaves at once.
       expect(await active(page)).toBe(!compares);
+      // Escape on the focused selection lands on the inspector heading, never the page.
+      if (name === "focused selection") expect(await shadow("r.activeElement?.className")).toBe("design-inspector__heading");
       if (!compares) {
         await page.keyboard.press("Escape");
         if (name === "text input") await page.keyboard.press("Escape");
