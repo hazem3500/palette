@@ -61,7 +61,11 @@ function create(hooks: Hooks) {
     if (!item || event.altKey || event.ctrlKey || event.metaKey) return;
     const arrow = ARROWS[event.key];
     const stop = () => { event.preventDefault(); event.stopImmediatePropagation(); };
-    if (event.key === 'Escape') {
+    if (!item.slider && (event.key === 'Enter' || event.key === ' ')) {
+      // A corner has no press action; Enter and Space say which keys resize it, in the live region.
+      stop();
+      say(node, `${node.getAttribute('aria-label')}: use the arrow keys, Shift for 10 pixels`);
+    } else if (event.key === 'Escape') {
       stop();
       held = undefined;
       home?.focus({ preventScroll: true });
@@ -124,7 +128,7 @@ function create(hooks: Hooks) {
         node.setAttribute('aria-description', `${slider.axis === 'x' ? 'Left and Right' : 'Up and Down'} change it by 1 pixel, Shift by 10, Page Up and Page Down by 10, Home and End to the smallest and largest. Tab moves to the next handle, Escape returns to the element.`);
       } else {
         node.setAttribute('role', 'button');
-        node.setAttribute('aria-description', 'Arrow keys resize it by 1 pixel, Shift by 10. Tab moves to the next handle, Escape returns to the element.');
+        node.setAttribute('aria-description', 'Left, Right, Up and Down resize it by 1 pixel, Shift by 10. Enter or Space repeats this. Tab moves to the next handle, Escape returns to the element.');
       }
       items.set(node, { adjust, order, slider, field });
     },
