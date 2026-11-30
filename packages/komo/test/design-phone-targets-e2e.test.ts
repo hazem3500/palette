@@ -167,24 +167,20 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     await page.close();
   });
 
-  it("changes all four paddings from the one handle a small selection gets", async () => {
+  it("hands a bare 24px box's padding to the Padding chip when the combined handle has no clear 44px spot", async () => {
     const { page, errors } = await phone();
     await page.evaluate(() => document.body.classList.add("edges"));
-    // Without its word the chip is a bare 24px box, so it still gets the one combined handle.
     await page.evaluate(() => { document.querySelector("#chip")!.textContent = ""; });
     await select(page, "#chip");
-    const point = await page.evaluate(() => {
+    const state = await page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
-      const node = root.querySelector<HTMLElement>(".design-spacing__handle[data-all]");
-      if (!node) throw new Error([...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(n => !n.hidden).map(n => n.dataset.kind + n.dataset.side).join());
-      const box = node.getBoundingClientRect();
-      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      const all = root.querySelector<HTMLElement>(".design-spacing__handle[data-all]");
+      const chip = root.querySelector<HTMLElement>('.design-spacing__route[data-kind="padding"]');
+      return { handle: !!all && all.getClientRects().length > 0, chip: !!chip && chip.getClientRects().length > 0, height: chip?.getBoundingClientRect().height ?? 0 };
     });
-    const client = await page.context().newCDPSession(page);
-    const touch = (type: string, y: number) => client.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: point.x, y }] });
-    await touch("touchStart", point.y); await touch("touchMove", point.y + 12); await touch("touchEnd", point.y + 12);
-    const padding = await page.evaluate(() => getComputedStyle(document.querySelector("#chip")!).padding);
-    expect(padding).toBe("16px");
+    expect(state.handle).toBe(false);
+    expect(state.chip).toBe(true);
+    expect(state.height).toBeGreaterThanOrEqual(44);
     expect(errors).toEqual([]);
     await page.close();
   });

@@ -235,7 +235,8 @@ describe.skipIf(!chrome)("Design mode spacing handles", () => {
       return new Promise<{ sync: typeof sync; later: string | null }>(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done({ sync, later: node.getAttribute("aria-valuenow") })))));
     });
     expect(result.sync.margin).toBe(start + 10);
-    expect(result.sync.now).toBe(String(start));
+    // The key reports the value it applied at once.
+    expect(result.sync.now).toBe(String(start + 10));
     expect(result.later).toBe(String(start + 10));
     expect(errors).toEqual([]);
     await page.close();
