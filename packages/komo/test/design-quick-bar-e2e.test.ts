@@ -332,11 +332,13 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await pick(page, "#card");
     await page.locator(".design-geometry[data-on]").waitFor({ state: "attached" });
     // Sideways either way: the left is taken when it fits on screen, the right when it would not.
-    await expect.poll(async () => (await pinBox()).left).not.toBe(resting.left);
-    await frames(page);
-    const moved = await pinBox(), handle = await rect(page, '.design-geometry__handle[data-handle="nw"]');
+    // Rendering can clear the stand-in between reads, and a fresh one sits un-nudged at its start until the next pass,
+    // so judge one read that is already settled instead of reading the left and the top separately.
+    const settled = (box: { left: number; top: number }) => box.left !== resting.left && box.top === (resting.top < 0 ? 4 : resting.top);
+    let moved = resting;
+    await expect.poll(async () => settled(moved = await pinBox())).toBe(true);
+    const handle = await rect(page, '.design-geometry__handle[data-handle="nw"]');
     // Kept on screen: a pin resting above the viewport comes down, and never goes up.
-    expect(moved.top).toBe(resting.top < 0 ? 4 : resting.top);
     expect(moved.left).toBeGreaterThanOrEqual(0);
     expect(overlaps(moved, handle)).toBe(false);
     expect(overlaps(moved, await rect(page, bar))).toBe(false);
