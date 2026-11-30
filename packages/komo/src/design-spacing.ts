@@ -262,8 +262,12 @@ export function bindSpacing(hooks: Hooks) {
         const y = spots.find(free);
         // With no clear spot on the page the chip rides in the sheet's header, where it covers nothing.
         const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
-        if (y === undefined && header) { header.querySelector('.design-inspector__fold')?.before(route); route.style.transform = 'none'; }
-        else {
+        if (y === undefined && header) {
+          header.querySelector('.design-inspector__fold')?.before(route); route.style.transform = 'none';
+          // The element's name keeps the header: if the chip would cut it short, the sheet's margin fields stand in.
+          const name = header.querySelector<HTMLElement>('.design-inspector__target');
+          if (name && name.scrollWidth > name.clientWidth) { surface.append(route); route.hidden = true; }
+        } else {
           if (route.parentElement !== surface) surface.append(route);
           if (y === undefined) route.hidden = true;
           else route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
