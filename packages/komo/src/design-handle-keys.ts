@@ -1,0 +1,83 @@
+import { onFrame } from './frame-target.js';
+
+/** Moves a handle by this many screen pixels, as a drag of it would. */
+type Adjust = (dx: number, dy: number) => void;
+type Hooks = { signal: AbortSignal; options: { root: ShadowRoot | HTMLElement } };
+
+const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const registries = new WeakMap<object, ReturnType<typeof create>>();
+
+/**
+ * One tab stop for every resize and spacing handle on the canvas, shared by the layers that draw them.
+ * Tab lands on the current handle, arrows move between handles, Shift and an arrow changes the value by 10,
+ * Enter or Space turns on fine mode (arrows change it by 1, Shift by 10) and Escape ends it, then leaves the handles.
+ */
+export function handleKeys(hooks: Hooks) {
+  const root = hooks.options.root;
+  let registry = registries.get(root);
+  if (!registry) registries.set(root, registry = create(hooks));
+  return registry;
+}
+
+function create(hooks: Hooks) {
+  const items = new Map<HTMLElement, { adjust: Adjust; order: number }>();
+  let current: HTMLElement | undefined, home: HTMLElement | undefined;
+  const shown = () => [...items.keys()].filter(node => node.getClientRects().length).sort((a, b) => items.get(a)!.order - items.get(b)!.order);
+  const roving = (node?: HTMLElement) => {
+    for (const other of items.keys()) other.tabIndex = other === node ? 0 : -1;
+  };
+  /** Keeps exactly one visible handle in the tab order: the last one used, else the first. */
+  const sync = () => {
+    const list = shown();
+    current = current && list.includes(current) ? current : list[0];
+    roving(current);
+  };
+  const keydown = (event: KeyboardEvent) => {
+    const node = event.composedPath()[0] as HTMLElement;
+    const item = items.get(node);
+    if (!item || event.altKey || event.ctrlKey || event.metaKey) return;
+    const arrow = ARROWS[event.key];
+    const fine = node.hasAttribute('data-fine');
+    const stop = () => { event.preventDefault(); event.stopImmediatePropagation(); };
+    if (event.key === 'Escape') {
+      stop();
+      if (fine) node.removeAttribute('data-fine');
+      else home?.focus({ preventScroll: true });
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      stop();
+      node.toggleAttribute('data-fine');
+    } else if (arrow && (event.shiftKey || fine)) {
+      stop();
+      const step = event.shiftKey ? 10 : 1;
+      item.adjust(arrow[0] * step, arrow[1] * step);
+    } else if (arrow || event.key === 'Home' || event.key === 'End') {
+      stop();
+      const list = shown(), at = list.indexOf(node);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : (at + (arrow![0] + arrow![1] > 0 ? 1 : -1) + list.length) % list.length;
+      node.removeAttribute('data-fine');
+      current = list[next];
+      roving(current);
+      current?.focus({ preventScroll: true });
+    }
+  };
+  // Before Design mode's own arrow and Escape handling, which would move the selection or end it.
+  window.addEventListener('keydown', keydown, { capture: true, signal: hooks.signal });
+  onFrame('keydown', keydown, { capture: true, signal: hooks.signal }, 'window');
+  hooks.options.root.addEventListener('focusin', event => {
+    const node = event.target as HTMLElement;
+    if (items.has(node)) { current = node; roving(node); }
+  }, { signal: hooks.signal });
+  hooks.options.root.addEventListener('focusout', event => (event.target as HTMLElement).removeAttribute?.('data-fine'), { signal: hooks.signal });
+  return {
+    /** Registers a handle; `order` places it among the others. */
+    add(node: HTMLElement, order: number, adjust: Adjust) {
+      node.tabIndex = -1;
+      node.setAttribute('role', 'button');
+      node.setAttribute('aria-description', 'Arrow keys move between handles. Shift and an arrow changes the size, or Enter first for steps of 1.');
+      items.set(node, { adjust, order });
+    },
+    sync,
+    /** Where Escape sends focus once no handle is adjusting. */
+    home(node: HTMLElement) { home = node; },
+  };
+}
