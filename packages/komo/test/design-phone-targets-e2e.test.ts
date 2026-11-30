@@ -22,10 +22,10 @@ main{box-sizing:border-box;min-height:1600px;padding:120px 40px}
 .abs{display:none;position:absolute;box-sizing:border-box;background:#e8e8e8;margin:0}
 body.edges main>:not(.abs){display:none}body.edges .abs{display:block}#chip{display:none}body.edges #chip{display:inline-block}
 #edgeL{left:24px;top:200px;width:160px;height:160px;padding:16px}#edgeR{left:206px;top:200px;width:160px;height:160px;padding:16px}
-#edgeT{left:120px;top:8px;width:160px;height:160px;padding:16px}#chip{left:150px;top:450px;width:60px;height:24px;padding:4px}
+#edgeT{left:120px;top:8px;width:160px;height:160px;padding:16px}#gutter{left:16px;top:520px;width:358px;height:100px;padding:16px}#chip{left:150px;top:450px;width:60px;height:24px;padding:4px}
 #grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}#row{display:flex;gap:8px}#row>span{padding:8px;background:#e8e8e8}
 </style><main><article id="big" class="box">Big</article><div id="s40" class="box"></div><div id="s36" class="box"></div>
-<div id="edgeL" class="abs">L</div><div id="edgeR" class="abs">R</div><div id="edgeT" class="abs">T</div><span id="chip" class="abs">chip</span>
+<div id="edgeL" class="abs">L</div><div id="edgeR" class="abs">R</div><div id="edgeT" class="abs">T</div><div id="gutter" class="abs">G</div><span id="chip" class="abs">chip</span>
 <div id="grid"><div id="cell" class="box">Cell</div><div class="box">B</div></div><div id="outer" class="box" style="width:260px">A <span id="inner">inline text</span> here</div></main><script type="module" src="/entry.js"></script></html>`;
 
 beforeAll(async () => {
@@ -103,7 +103,7 @@ const crossings = (page: Page) => page.evaluate(() => {
 });
 
 /** Every spacing handle and corner or edge resize zone: whether it is on screen, and which pixels of its area another handle takes. */
-const stolen = (page: Page) => page.evaluate(() => {
+const stolen = (page: Page, min = 44) => page.evaluate(min => {
   const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
   const isHandle = (node: Element | null) => !!node?.closest(".design-spacing__handle, .design-geometry__handle");
   const nodes = [...root.querySelectorAll<HTMLElement>(".design-spacing__handle, .design-geometry__handle")].filter(node => node.getClientRects().length && !/\b(n|s|e|w)\b/.test(node.dataset.handle ?? ""));
@@ -112,8 +112,8 @@ const stolen = (page: Page) => page.evaluate(() => {
     const name = node.className.includes("spacing") ? `${node.dataset.kind}-${node.dataset.side}` : `resize-${node.dataset.handle}`, box = node.getBoundingClientRect();
     if (node.className.includes("spacing")) {
       seen.push(name);
-      if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight || Math.round(box.width) < 44 || Math.round(box.height) < 44) out.push(`${name} off screen or under 44px`);
-    }
+      if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight || Math.round(box.width) < min || Math.round(box.height) < min) out.push(`${name} off screen or under ${min}px`);
+    } else if (node.dataset.handle!.length === 2 && (Math.min(box.right, innerWidth) - Math.max(box.left, 0) < min || Math.min(box.bottom, innerHeight) - Math.max(box.top, 0) < min)) out.push(`${name} has under ${min}px on screen`);
     for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) {
       const x = box.left + 1 + (box.width - 2) * i / 4, y = box.top + 1 + (box.height - 2) * j / 4;
       if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
@@ -121,12 +121,21 @@ const stolen = (page: Page) => page.evaluate(() => {
       if (top && isHandle(top) && !node.contains(top)) out.push(`${name} lost ${Math.round(x)},${Math.round(y)} to ${(top.closest("[data-kind]") as HTMLElement | null)?.dataset.kind ?? "resize"}`);
     }
   }
-  return { out: [...new Set(out)], seen };
-});
+  // The drawn pills of two spacing handles must sit clear of each other, or they read as one control.
+  const pills = nodes.filter(node => node.className.includes("spacing")).map(node => {
+    const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+    const [w, h] = node.hasAttribute("data-all") ? [14, 14] : node.dataset.side === "top" || node.dataset.side === "bottom" ? [18, 5] : [5, 18];
+    return { name: `${node.dataset.kind}-${node.dataset.side}`, l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 };
+  });
+  for (const [i, a] of pills.entries()) for (const b of pills.slice(i + 1)) {
+    if (Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b) < 16) out.push(`${a.name} and ${b.name} pills closer than 16px`);
+  }
+  return { out: [...new Set(out)], seen, far: pills.map(pill => pill.name) };
+}, min);
 
 describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
   it("keeps every handle's 44px area its own near the screen edges and on a small inline element", async () => {
-    for (const id of ["#edgeL", "#edgeR", "#edgeT", "#chip"]) {
+    for (const id of ["#edgeL", "#edgeR", "#edgeT", "#gutter", "#chip"]) {
       const { page, errors } = await phone();
       await page.evaluate(() => document.body.classList.add("edges"));
       await select(page, id);
@@ -137,6 +146,21 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
       expect(errors).toEqual([]);
       await page.close();
     }
+  });
+
+  it("keeps each margin handle's own 16px area on a mouse, clear of the edge resize strips", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    page.setDefaultTimeout(5000);
+    await page.goto(`${origin}/`);
+    await page.waitForFunction(() => !!(window as any).palette);
+    await openDesign(page);
+    await page.locator("#big").click();
+    await page.locator(".design-inspector .design-inspector__controls").waitFor({ state: "attached" });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const { out, seen } = await stolen(page, 16);
+    expect(seen.filter(name => name.startsWith("margin")).length).toBe(4);
+    expect(out.filter(line => line.startsWith("margin") && line.includes("lost"))).toEqual([]);
+    await page.close();
   });
 
   it("changes all four paddings from the one handle a small selection gets", async () => {

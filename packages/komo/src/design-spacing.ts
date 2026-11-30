@@ -35,6 +35,7 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__band{width:1px;height:1px}
 .design-spacing__band[data-kind=padding]{background:color-mix(in oklab,var(--sp-pad) 34%,transparent)}
 .design-spacing__band[data-kind=margin]{background:color-mix(in oklab,var(--sp-mar) 30%,transparent)}
+.design-spacing__link{width:1px;height:1px;background:var(--sp-mar);opacity:.7}.design-spacing__link[data-kind=padding]{background:var(--sp-pad)}
 .design-spacing__line{width:1px;height:1px;background:var(--sp-red)}
 .design-spacing__label{box-sizing:border-box;min-width:var(--w,0);text-align:center;padding:1px 5px;border-radius:4px;font:600 10px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;background:#1c1c1ce6;color:#fff;box-shadow:0 0 0 1px #ffffff40}
 :host(.light) .design-spacing__label{background:#fffffff2;color:#1c1c1c;box-shadow:0 0 0 1px #00000026}
@@ -77,6 +78,7 @@ export function bindSpacing(hooks: Hooks) {
   const bands = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('band', { kind, side }) })));
   const lines = Array.from({ length: 6 }, () => make('line'));
   const tags = Array.from({ length: 6 }, () => make('label', { kind: 'measure' }));
+  const links = Object.fromEntries((['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => [`${kind}-${side}`, make('link', { kind })]))) as Record<string, HTMLElement>;
   const values = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('label', { kind, side }) })));
   const handles = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('handle', { kind, side }) })));
   root.append(style, surface);
@@ -103,6 +105,7 @@ export function bindSpacing(hooks: Hooks) {
 
   function reset() {
     for (const { node } of [...bands, ...values, ...handles]) node.hidden = true;
+    for (const node of Object.values(links)) node.hidden = true;
     for (const node of [...lines, ...tags]) node.hidden = true;
   }
 
@@ -190,6 +193,14 @@ export function bindSpacing(hooks: Hooks) {
     }
     const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
     const spots = new Map<HTMLElement, [number, number]>();
+    // A handle pushed off its edge keeps a short line back to it.
+    const join = (side: Side, kind: Kind, from: [number, number], to: [number, number]) => {
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      if (length <= hit) return;
+      const link = links[`${kind}-${side}`];
+      link.hidden = false;
+      link.style.transform = `translate(${from[0]}px,${from[1]}px) rotate(${Math.atan2(to[1] - from[1], to[0] - from[0])}rad) scale(${length},1)`;
+    };
     const mark = (node: HTMLElement, x: number, y: number) => { place(node, whole(x - half), whole(y - half)); spots.set(node, [x, y]); };
     for (const { node } of handles) { node.style.setProperty('--hit', `${hit}px`); node.toggleAttribute('data-all', false); }
     if (touch) {
@@ -198,9 +209,11 @@ export function bindSpacing(hooks: Hooks) {
       const w = R - L, h = B - T, inw = w < 24 || h < 24 ? 0 : Math.min(14, Math.min(w, h) >> 2), reach = COARSE - inw;
       const zone = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inw] : side > 0 ? [high - inw, high + reach]
         : high - low - 2 * inw >= COARSE ? [low + inw, high - inw] : [(low + high - COARSE) / 2, (low + high + COARSE) / 2];
+      // The resize zones slide inward off the screen's edge, as the geometry layer does.
+      const fit = ([low, high]: [number, number], max: number): [number, number] => high - low > COARSE || max < high - low ? [low, high] : low < 0 ? [0, high - low] : high > max ? [max - high + low, max] : [low, high];
       const taken: Box[] = [];
       for (const ex of [-1, 0, 1]) for (const ey of [-1, 0, 1]) if (ex || ey) {
-        const [x0, x1] = zone(L, R, ex), [y0, y1] = zone(T, B, ey);
+        const [x0, x1] = fit(zone(L, R, ex), vw), [y0, y1] = fit(zone(T, B, ey), vh);
         taken.push([x0, y0, x1, y1]);
       }
       const find = (kind: Kind, side: Side, value: number, take = true): [number, number] | undefined => {
@@ -210,7 +223,7 @@ export function bindSpacing(hooks: Hooks) {
         const sign = (side === 'left' || side === 'top' ? -1 : 1) * (kind === 'padding' ? -1 : 1);
         const base = Math.max(value / 2, half), clear = (kind === 'padding' ? inw : reach) + half;
         const depths = kind === 'padding' ? [base, clear, clear + COARSE] : [base, clear, clear + COARSE, clear + 2 * COARSE];
-        for (const along of Array.from({ length: 13 }, (_, i) => (i + 1 >> 1) * (i % 2 ? 1 : -1) * COARSE).sort((p, q) => Math.abs(p) - Math.abs(q) || q - p)) {
+        for (const along of Array.from({ length: 5 }, (_, i) => (i + 1 >> 1) * (i % 2 ? 1 : -1) * COARSE).sort((p, q) => Math.abs(p) - Math.abs(q) || q - p)) {
           for (const depth of depths) {
             const x = Math.min(Math.max(across ? mid + along : edge + sign * depth, 4 + half), vw - 4 - half);
             const y = Math.min(Math.max(across ? edge + sign * depth : mid + along, 4 + half), vh - 4 - half);
@@ -228,16 +241,20 @@ export function bindSpacing(hooks: Hooks) {
         if (!spot) break;
         found.push([own('padding', side), spot]);
       }
-      if (found.length === 4) found.forEach(([node, spot]) => mark(node, ...spot));
-      else {
-        // A box too small for four padding handles gets one that sets all four sides, outside the box.
-        taken.length = reserved;
-        const all = own('padding', 'top'), spot = find('margin', 'bottom', 0);
-        if (spot) { all.toggleAttribute('data-all', true); mark(all, ...spot); }
-      }
+      const complete = found.length === 4;
+      if (complete) found.forEach(([node, spot]) => mark(node, ...spot));
+      else taken.length = reserved;
       for (const side of SIDES) {
         const spot = find('margin', side, at('margin', side) * scale(side));
-        if (spot) mark(own('margin', side), ...spot);
+        if (!spot) continue;
+        mark(own('margin', side), ...spot);
+        const mid: [number, number] = side === 'left' ? [L, (T + B) / 2] : side === 'right' ? [R, (T + B) / 2] : side === 'top' ? [(L + R) / 2, T] : [(L + R) / 2, B];
+        join(side, 'margin', mid, spot);
+      }
+      if (!complete) {
+        // A box too small for four padding handles gets one that sets all four sides, below the box.
+        const all = own('padding', 'top'), spot = find('margin', 'bottom', 0);
+        if (spot) { all.toggleAttribute('data-all', true); mark(all, ...spot); join('top', 'padding', [(L + R) / 2, B], spot); }
       }
     } else {
       // Handles sit mid-band, so they stay off the content; a narrow band keeps them half a hit area out.
@@ -245,7 +262,7 @@ export function bindSpacing(hooks: Hooks) {
       for (const { kind, side, node } of handles) {
         if (kind === 'padding' && !roomy) continue;
         const f = frames[kind], value = at(kind, side) * scale(side);
-        const offset = Math.max(value / 2, kind === 'padding' ? 3 : half);
+        const offset = Math.max(value / 2, kind === 'padding' ? 3 : hit);
         const sign = kind === 'padding' ? 1 : -1;
         const x = side === 'left' ? f.L + sign * offset : side === 'right' ? f.R - sign * offset : (f.L + f.R) / 2;
         const y = side === 'top' ? f.T + sign * offset : side === 'bottom' ? f.B - sign * offset : (f.T + f.B) / 2;
