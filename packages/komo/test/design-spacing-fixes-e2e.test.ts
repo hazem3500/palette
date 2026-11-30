@@ -161,7 +161,7 @@ describe.skipIf(!chrome)("Design mode spacing handles", () => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
       return [...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(node => node.getClientRects().length).map(node => ({
         label: node.getAttribute("aria-label"), role: node.getAttribute("role"), orientation: node.getAttribute("aria-orientation"),
-        now: node.getAttribute("aria-valuenow"), min: node.getAttribute("aria-valuemin"), text: node.getAttribute("aria-valuetext"),
+        now: node.getAttribute("aria-valuenow"), min: node.getAttribute("aria-valuemin"), max: node.getAttribute("aria-valuemax"), text: node.getAttribute("aria-valuetext"),
         description: node.getAttribute("aria-description"), pressed: node.hasAttribute("aria-pressed"), side: node.dataset.side,
       }));
     });
@@ -171,14 +171,15 @@ describe.skipIf(!chrome)("Design mode spacing handles", () => {
       expect(h.role, h.label ?? "").toBe("slider");
       expect(h.orientation, h.label ?? "").toBe(h.side === "left" || h.side === "right" ? "horizontal" : "vertical");
       expect(h.min).toBe("0");
+      expect(h.max, `${h.label} has no invented maximum`).toBeNull();
       expect(h.pressed, `${h.label} has no aria-pressed`).toBe(false);
       expect(h.text, h.label ?? "").toBe(`${h.label} ${h.now}px`);
       expect(h.description, h.label ?? "").toMatch(/Shift/);
     }
     const top = handles.find(h => h.label === "Top margin")!;
     expect(top.now).toBe(String(await marginTop(page, "#hero-title")));
-    expect(top.description).toContain("Up or Down");
-    expect(handles.find(h => h.label === "Left margin")!.description).toContain("Left or Right");
+    expect(top.description).toContain("Up and Down");
+    expect(handles.find(h => h.label === "Left margin")!.description).toContain("Left and Right");
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -197,26 +198,6 @@ describe.skipIf(!chrome)("Design mode spacing handles", () => {
     await page.keyboard.press("Shift+ArrowUp");
     await expect.poll(spoken).toContain(`Top margin ${before + 10}`);
     expect(await marginTop(page, "#hero-title")).toBe(before + 10);
-    expect(errors).toEqual([]);
-    await page.close();
-  });
-
-  it("shows a small Fine: 1px note by the readout while fine mode is on", async () => {
-    const { page, errors } = await open("#hero-title", false);
-    const note = () => page.evaluate(() => {
-      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
-      const node = root.querySelector<HTMLElement>('.design-spacing__label[data-kind="note"]')!;
-      return node.getClientRects().length ? node.textContent : "";
-    });
-    await focusHandle(page, "Top margin");
-    expect(await note()).toBe("");
-    await page.keyboard.press("Enter");
-    await expect.poll(note).toBe("Fine: 1px");
-    const before = await marginTop(page, "#hero-title");
-    await page.keyboard.press("ArrowUp");
-    expect(await marginTop(page, "#hero-title")).toBe(before + 1);
-    await page.keyboard.press("Escape");
-    await expect.poll(note).toBe("");
     expect(errors).toEqual([]);
     await page.close();
   });

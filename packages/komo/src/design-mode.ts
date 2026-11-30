@@ -220,6 +220,8 @@ export function createDesignMode(options: DesignModeOptions) {
       before: () => showingBefore, remember, track, history, update: updateActions,
       tokens: () => reactPanelModule,
     });
+    // A selection made while the module was still loading gets its handles now.
+    if (selected) spacing.render();
   }, () => undefined);
 
   function remember(element: DesignTarget, property: string, value = element.style.getPropertyValue(property), priority = element.style.getPropertyPriority(property)) {
@@ -443,6 +445,16 @@ export function createDesignMode(options: DesignModeOptions) {
     const frame = options.root.querySelector<HTMLElement>(".design-geometry__frame");
     if (frame?.getClientRects().length) frame.focus({ preventScroll: true });
   }
+  /** The Margin fields one side at a time, for a margin handle the phone canvas has no room to draw. */
+  function openMarginSides() {
+    setFolded(false, true);
+    const body = options.root.querySelector<HTMLElement>('.design-box[aria-label="Margin"] .design-box__body');
+    if (body?.dataset.linked === "true") body.parentElement?.querySelector<HTMLElement>(".design-box__link")?.click();
+    const field = options.root.querySelector<HTMLElement>('[data-field-property="margin-left"] input');
+    field?.scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
+  }
+  options.root.addEventListener("palette-margin-sides", openMarginSides, { signal: listeners.signal });
   function openPanel() {
     setFolded(false, true);
     focusSelection();
@@ -793,6 +805,17 @@ export function createDesignMode(options: DesignModeOptions) {
       [(isHTMLElement(element) ? textTools?.proposal(element) : undefined), reactPanelModule?.proposedDesignChanges(element), geometry?.proposal(element)],
       reactPanelModule?.designContext(element, options.design));
   }
+  /** What an Undo or Redo changed, for the live region: "Undid left padding, 20px". */
+  function said(verb: "Undid" | "Redid", edit?: { kind?: string; element?: DesignTarget; property?: string; spoken?: string }) {
+    if (!edit) return verb === "Undid" ? "Undone" : "Redone";
+    if (edit.kind === "text") return `${verb} text edit`;
+    if (edit.kind === "token") return `${verb} token change`;
+    if (edit.kind === "discard") return `${verb} discard all`;
+    const property = edit.property ?? edit.spoken;
+    if (!property || !edit.element) return `${verb} change`;
+    const value = edit.element.isConnected ? getComputedStyle(edit.element).getPropertyValue(property).trim() : "";
+    return `${verb} ${property.replace(/^--/, "").replace(/-/g, " ")}${value ? `, ${value}` : ""}`;
+  }
   undo.addEventListener("click", () => {
     // Undo after Discard all brings the whole set back; Redo discards it again.
     if (views?.restore()) {
@@ -833,8 +856,10 @@ export function createDesignMode(options: DesignModeOptions) {
       if (selected === edit.element) renderControls();
       renderOutlines();
     }
+    // Undo returns to After, but the selection and its handles stay decorated.
+    if (selected) { decorating = true; renderOutlines(); }
     updateActions();
-    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: "Undone" }));
+    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: said("Undid", edit) }));
     // A redrawn field gets its focus back (refocus); a control still shown keeps it. Otherwise focus
     // goes to Undo, or to the selection once nothing is left to undo, never to Exit.
     const now = options.root.activeElement;
@@ -850,8 +875,9 @@ export function createDesignMode(options: DesignModeOptions) {
     redoing = false;
     renderControls();
     renderOutlines();
+    if (selected) { decorating = true; renderOutlines(); }
     updateActions();
-    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: "Redone" }));
+    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: said("Redid", next[0]) }));
     // As for Undo: a redrawn field gets its focus back, a control still shown keeps it; otherwise
     // Redo, or the selection once nothing is left to redo, never Exit.
     const now = options.root.activeElement;
@@ -947,6 +973,7 @@ export function createDesignMode(options: DesignModeOptions) {
         return true;
       },
       select: show,
+      refresh: updateActions,
       compareBefore(before) { showBefore(before ?? !showingBefore); },
       help: options.shortcutHelp,
     });

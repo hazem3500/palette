@@ -58,7 +58,9 @@ it("keeps the selection outlined while a panel field has focus, and both decorat
   expect(markers[0].style.width).toBe("320px");
   const undo = root.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!;
   undo.focus(); undo.click(); flush();
-  expect(markers.every(marker => marker.hidden)).toBe(true);
+  // Undo keeps the selection outlined, so the edit it reverted stays in view.
+  expect(markers[0].hidden).toBe(false);
+  expect(markers[0].style.width).toBe("200px");
   expect(target.getAttribute("style")).toBe(before);
   move(target);
   expect(markers[0].hidden).toBe(false);
