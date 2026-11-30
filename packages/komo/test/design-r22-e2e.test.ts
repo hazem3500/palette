@@ -132,4 +132,95 @@ describe.skipIf(!chrome)("Design mode review fixes, round 22", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("says what Enter and Space do on a corner handle and names the keys that resize it", async () => {
+    const { page, errors } = await open("#hero-title", false);
+    await page.keyboard.press("m");
+    await page.keyboard.press("Tab");
+    const handle = page.locator('.design-geometry__handle[aria-label="Resize top-left corner"]');
+    await expect.poll(() => page.evaluate(`${shadow}.activeElement?.getAttribute("aria-label")`)).toBe("Resize top-left corner");
+    expect(await handle.getAttribute("aria-description")).toMatch(/^Left, Right, Up and Down resize it by 1 pixel, Shift by 10/);
+    for (const key of ["Enter", " "]) {
+      await page.keyboard.press(key);
+      await expect.poll(() => page.locator('.sr-only[aria-live="polite"]').textContent()).toBe("Resize top-left corner: use the arrow keys, Shift for 10 pixels");
+    }
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps focus on the Design mode button when a second Escape closes the comments list, on a phone", async () => {
+    const { page, errors } = await open("#hero-title", true);
+    await page.keyboard.press("m");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Escape");
+    await frames(page);
+    const label = `(() => ${shadow}.activeElement?.getAttribute("aria-label") ?? null)()`;
+    const first = await page.evaluate(label);
+    expect(first).toMatch(/design mode/i);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    const state = await page.evaluate(`(() => { const n = ${shadow}.activeElement; return { body: document.activeElement === document.body, label: n?.getAttribute("aria-label") ?? null, shown: !!n && n.getClientRects().length > 0, toolbar: !!n?.closest(".toolbar") }; })()`) as { body: boolean; label: string | null; shown: boolean; toolbar: boolean };
+    expect(state).toMatchObject({ body: false, shown: true, toolbar: true });
+    expect(state.label).toBe(first);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("gives the Margins chip and the Snap button 44px hit areas on a phone without touching the header buttons", async () => {
+    const { page, errors } = await open("#hero-title", true);
+    await page.keyboard.press("m");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const chip = await page.evaluate(`(() => {
+      const root = ${shadow}, node = root.querySelector('.design-spacing__route[data-kind="margin"]');
+      const r = node.getBoundingClientRect(), look = getComputedStyle(node), before = getComputedStyle(node, "::before");
+      const own = (x, y) => root.elementFromPoint(x, y) === node;
+      const mid = r.top + r.height / 2;
+      const left = r.left - 15, right = r.right - 1;
+      const neighbour = node.nextElementSibling.getBoundingClientRect();
+      return { width: r.width, height: r.height, before: before.width, hitLeft: own(left, mid), hitRight: own(right, mid), leftOf: neighbour.left >= r.right, ownLeft: parseFloat(before.left) };
+    })()`) as { width: number; height: number; before: string; hitLeft: boolean; hitRight: boolean; leftOf: boolean; ownLeft: number };
+    expect(chip.height).toBe(44);
+    expect(chip.width).toBe(28);
+    expect(chip.before).toBe("44px");
+    expect(chip.hitLeft && chip.hitRight && chip.leftOf).toBe(true);
+    // The button only shows for grid children, so its box is read hidden too.
+    const snap = await page.evaluate(`(() => {
+      const button = [...${shadow}.querySelectorAll(".design-geometry-note button")].find(node => node.textContent === "Snap to grid tracks");
+      const style = getComputedStyle(button);
+      return { height: style.minHeight, width: style.minWidth };
+    })()`);
+    expect(snap).toEqual({ height: "44px", width: "44px" });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("gives every bottom toolbar button a 44px-wide hit area on a phone", async () => {
+    const { page, errors } = await open(null, true);
+    const widths = await page.evaluate(`[...${shadow}.querySelectorAll(".toolbar .morphing-menu__shortcut")].filter(n => n.getClientRects().length).map(n => Math.round(n.getBoundingClientRect().width))`) as number[];
+    expect(widths.length).toBeGreaterThan(3);
+    for (const width of widths) expect(width).toBeGreaterThanOrEqual(44);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("walks Escape from a moved selection to the inspector title, then the toolbar, never the page, on desktop", async () => {
+    const { page, errors } = await open("#hero-title", false);
+    await page.keyboard.press("m");
+    await page.keyboard.press("Alt+ArrowRight");
+    await frames(page);
+    const where = () => page.evaluate(`(() => { const n = ${shadow}.activeElement; return { body: document.activeElement === document.body, label: n?.getAttribute("aria-label") ?? null, cls: n?.className ?? null, shown: !!n && n.getClientRects().length > 0, toolbar: !!n?.closest(".toolbar") }; })()`) as Promise<{ body: boolean; label: string | null; cls: string | null; shown: boolean; toolbar: boolean }>;
+    await page.keyboard.press("Escape");
+    await frames(page);
+    expect((await where()).cls).toContain("design-inspector__target");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    expect(await where()).toMatchObject({ toolbar: true, shown: true, label: "Design mode" });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    expect(await where()).toMatchObject({ body: false, toolbar: true, shown: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });
