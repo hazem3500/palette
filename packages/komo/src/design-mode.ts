@@ -201,6 +201,11 @@ export function createDesignMode(options: DesignModeOptions) {
       options, signal: listeners.signal, selected: () => selected,
       enabled: () => active && (decorating || typing()) && !showingBefore && !textTools?.element,
       remember, track, history, update: updateActions, select,
+      leave() {
+        clearSelection();
+        const target = [views?.empty.querySelector<HTMLElement>("button,a"), fold, close].find((node) => node?.getClientRects().length);
+        target?.focus({ preventScroll: true });
+      },
       tokens: () => reactPanelModule, panel: () => controls,
       before: () => showingBefore,
       pick(x, y) {

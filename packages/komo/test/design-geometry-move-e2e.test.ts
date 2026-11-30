@@ -279,10 +279,11 @@ describe.skipIf(!chrome)("structural move", () => {
       await page.keyboard.press("Alt+Shift+ArrowUp");
       await expect.poll(() => live(page).textContent()).toMatch(/^Moved after “First/);
       expect(await order(page, "stack")).toEqual(["First", "Second*", "Third"]);
-      // Escape returns to the canvas without leaving Design mode.
+      // Escape clears the selection and hands focus to a toolbar control, without leaving Design mode.
       await page.keyboard.press("Escape");
       expect(await page.locator(".design-inspector").isVisible()).toBe(true);
       expect(await page.evaluate(() => document.querySelector("[data-branch-comments]")!.shadowRoot!.activeElement?.className ?? "")).not.toBe("design-geometry__frame");
+      await pick(page, "s2");
       await inspector(page, "Reset").click();
       expect(await clones(page)).toBe(0);
       expect(await page.locator("#s2").getAttribute("style")).toBeNull();
@@ -373,8 +374,9 @@ describe.skipIf(!chrome)("structural move", () => {
       await restored();
 
       // Consecutive moves undo one at a time; a panel edit after a move undoes first.
-      // Focus went back to the canvas, so canvas keys still work.
-      expect(await page.evaluate(() => document.querySelector("[data-branch-comments]")!.shadowRoot!.activeElement)).toBeNull();
+      // Escape cleared the selection and focus sits on a named toolbar control; picking again brings the canvas keys back.
+      expect(await page.evaluate(() => document.querySelector("[data-branch-comments]")!.shadowRoot!.activeElement)).not.toBeNull();
+      await pick(page, "two");
       await page.keyboard.press("m");
       await page.keyboard.press("Alt+ArrowUp");
       await page.keyboard.press("Alt+ArrowDown");

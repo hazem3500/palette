@@ -41,7 +41,7 @@ export const designPanelStyles = `
 .design-box__body .design-field { height:28px; }
 @media (max-width:520px) and (pointer:coarse) { .design-box__body .design-field { height:44px; } .design-inspector :is(.design-text-edit,.design-inspector__eye) { min-width:44px; min-height:44px; } }
 /* Coarse pointers get 44px hit areas around slim visuals. */
-@media (pointer:coarse) { .design-section__title { height:44px; } .design-section__tools { top:10px; right:var(--palette-inset); } .design-section__tools button { position:relative; } .design-section__tools button::before { content:''; position:absolute; inset:-10px; }
+@media (pointer:coarse) { .design-section__title { height:44px; } .design-section__tools { top:0; right:calc(var(--palette-inset) - 10px); gap:0; } .design-section__tools button { width:44px; height:44px; border-radius:12px; }
 .design-field input[type="color"] { position:relative; z-index:1; width:44px; height:44px; margin:-14px -16px -14px -8px; box-shadow:none; } .design-field input[type="color"]::-webkit-color-swatch-wrapper { padding:14px; }
 .design-field:has(>.design-segments) { grid-column:1/-1; height:44px; } }
 `;

@@ -171,7 +171,7 @@ describe.skipIf(!chrome)("Design mode spacing handles", () => {
       expect(h.role, h.label ?? "").toBe("slider");
       expect(h.orientation, h.label ?? "").toBe(h.side === "left" || h.side === "right" ? "horizontal" : "vertical");
       expect(h.min).toBe("0");
-      expect(h.max, `${h.label} has no invented maximum`).toBeNull();
+      expect(Number(h.max), `${h.label} has a maximum above its value`).toBeGreaterThan(Number(h.now));
       expect(h.pressed, `${h.label} has no aria-pressed`).toBe(false);
       expect(h.text, h.label ?? "").toBe(`${h.label} ${h.now}px`);
       expect(h.description, h.label ?? "").toMatch(/Shift/);

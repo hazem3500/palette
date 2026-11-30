@@ -3,7 +3,8 @@ import { onFrame } from './frame-target.js';
 /** Moves a handle by this many screen pixels, as a drag of it would. */
 type Adjust = (dx: number, dy: number) => void;
 /** How a handle reads as a slider: the axis its edge moves on, and what a cross-direction arrow says. */
-type Slider = { axis: 'x' | 'y'; cross(): string };
+/** `sign` is +1 when arrows toward the positive axis raise the value, -1 when they lower it. */
+type Slider = { axis: 'x' | 'y'; cross(): string; sign: 1 | -1 };
 type Hooks = { signal: AbortSignal; options: { root: ShadowRoot | HTMLElement } };
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -12,7 +13,7 @@ const registries = new WeakMap<object, ReturnType<typeof create>>();
 /**
  * One tab stop for every resize and spacing handle on the canvas, shared by the layers that draw them.
  * Tab and Shift+Tab walk the handles and leave them past either end, arrows change the focused handle
- * by 1 (Shift by 10), and Escape returns focus to the selection.
+ * by 1 (Shift by 10), Page Up and Down by 10, Home and End jump to the smallest and largest value, and Escape returns focus to the selection.
  */
 export function handleKeys(hooks: Hooks) {
   const root = hooks.options.root;
@@ -72,6 +73,13 @@ function create(hooks: Hooks) {
       current = held = next;
       roving(next);
       next.focus({ preventScroll: true });
+    } else if (item.slider && ['Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) {
+      stop();
+      const read = (name: string, fallback: number) => parseFloat(node.getAttribute(name) ?? '') || fallback;
+      const now = read('aria-valuenow', 0), min = read('aria-valuemin', 0), max = read('aria-valuemax', now);
+      const target = event.key === 'Home' ? min : event.key === 'End' ? max : Math.max(min, now + (event.key === 'PageUp' ? 10 : -10));
+      const delta = (target - now) * item.slider.sign;
+      if (delta) item.adjust(item.slider.axis === 'x' ? delta : 0, item.slider.axis === 'y' ? delta : 0);
     } else if (arrow) {
       stop();
       const step = event.shiftKey ? 10 : 1;
@@ -98,7 +106,7 @@ function create(hooks: Hooks) {
       if (slider) {
         node.setAttribute('role', 'slider');
         node.setAttribute('aria-orientation', slider.axis === 'x' ? 'horizontal' : 'vertical');
-        node.setAttribute('aria-description', `${slider.axis === 'x' ? 'Left and Right' : 'Up and Down'} change it by 1 pixel, Shift by 10. Tab moves to the next handle, Escape returns to the element.`);
+        node.setAttribute('aria-description', `${slider.axis === 'x' ? 'Left and Right' : 'Up and Down'} change it by 1 pixel, Shift by 10, Page Up and Page Down by 10, Home and End to the smallest and largest. Tab moves to the next handle, Escape returns to the element.`);
       } else {
         node.setAttribute('role', 'button');
         node.setAttribute('aria-description', 'Arrow keys resize it by 1 pixel, Shift by 10. Tab moves to the next handle, Escape returns to the element.');

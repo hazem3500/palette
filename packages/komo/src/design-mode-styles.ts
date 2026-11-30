@@ -83,7 +83,7 @@ export const designModeStyles = `
   }
   /* The 44px grab strip sits above the breadcrumb, never over it. */
   .design-inspector__heading { padding:34px 8px 0 18px; }
-  .design-inspector__grab { display:block; position:absolute; top:0; left:50%; translate:-50% 0; width:96px; height:44px; touch-action:none; background:linear-gradient(#ffffff40,#ffffff40) 30px 12px/36px 4px no-repeat; }
+  .design-inspector__grab { display:block; position:absolute; top:0; left:50%; translate:-50% 0; width:68px; height:44px; touch-action:none; background:linear-gradient(#ffffff40,#ffffff40) 16px 12px/36px 4px no-repeat; }
   .design-inspector[data-empty] .design-inspector__identity { visibility:visible; }
   .design-inspector .design-field { height:34px; }
   /* Comment pins stay under the sheet. */
