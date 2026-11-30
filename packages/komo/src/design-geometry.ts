@@ -254,7 +254,6 @@ const SQUARE = 7, OUT = 8, IN = 4, TINY = 24, SMALL = 40, SNAP = 4, NEAR = 12;
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function bindGeometry(hooks: Hooks) {
-  const coarse = matchMedia('(pointer:coarse)');
   const node = (tag: string, className: string, parent: Element) => parent.appendChild(Object.assign(document.createElement(tag), { className }));
   const surface = document.createElement('div');
   surface.className = 'design-geometry';
@@ -637,7 +636,7 @@ export function bindGeometry(hooks: Hooks) {
     });
     // Hit areas reach outward so the body stays draggable; boxes under 24px draw no squares at all.
     // A finger gets 44px handles, reaching at most a quarter of the box inward.
-    const tiny = right - left < TINY || bottom - top < TINY, fat = coarse.matches, thick = fat ? 44 : OUT + IN;
+    const tiny = right - left < TINY || bottom - top < TINY, fat = globalThis.matchMedia?.('(pointer:coarse)').matches, thick = fat ? 44 : OUT + IN;
     const inward = tiny ? 0 : fat ? Math.min(14, Math.min(right - left, bottom - top) >> 2) : IN, reach = thick - inward;
     const corners = axes[0] && axes[1];
     const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
