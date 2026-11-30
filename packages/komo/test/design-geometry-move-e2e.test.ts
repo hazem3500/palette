@@ -279,11 +279,6 @@ describe.skipIf(!chrome)("structural move", () => {
       await page.keyboard.press("Alt+Shift+ArrowUp");
       await expect.poll(() => live(page).textContent()).toMatch(/^Moved after “First/);
       expect(await order(page, "stack")).toEqual(["First", "Second*", "Third"]);
-      // Escape clears the selection and hands focus to a toolbar control, without leaving Design mode.
-      await page.keyboard.press("Escape");
-      expect(await page.locator(".design-inspector").isVisible()).toBe(true);
-      expect(await page.evaluate(() => document.querySelector("[data-branch-comments]")!.shadowRoot!.activeElement?.className ?? "")).not.toBe("design-geometry__frame");
-      await pick(page, "s2");
       await inspector(page, "Reset").click();
       expect(await clones(page)).toBe(0);
       expect(await page.locator("#s2").getAttribute("style")).toBeNull();

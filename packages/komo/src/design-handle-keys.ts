@@ -79,7 +79,11 @@ function create(hooks: Hooks) {
       const now = read('aria-valuenow', 0), min = read('aria-valuemin', 0), max = read('aria-valuemax', now);
       const target = event.key === 'Home' ? min : event.key === 'End' ? max : Math.max(min, now + (event.key === 'PageUp' ? 10 : -10));
       const delta = (target - now) * item.slider.sign;
-      if (delta) item.adjust(item.slider.axis === 'x' ? delta : 0, item.slider.axis === 'y' ? delta : 0);
+      if (delta) {
+        item.adjust(item.slider.axis === 'x' ? delta : 0, item.slider.axis === 'y' ? delta : 0);
+        // The next key reads this before the redraw lands.
+        node.setAttribute('aria-valuenow', String(target));
+      }
     } else if (arrow) {
       stop();
       const step = event.shiftKey ? 10 : 1;
