@@ -1,5 +1,5 @@
 import { eachFrameDocument, isElement } from "./frame-target.js";
-import { handleHeld } from "./design-hold.js";
+import { handleHeld, viewBounds } from "./design-hold.js";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 const visibleColor = (value: string) =>
@@ -10,7 +10,7 @@ export function drawHighlight(
   node: HTMLElement,
   rect: Box,
   element: Element | null,
-  bounds: Box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight },
+  bounds: Box = viewBounds(),
   /** Redraw the box only; the corner radius stays as last drawn, so no style is read. */
   keepRadius = false,
 ) {

@@ -981,6 +981,9 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   /** The visible frame: the viewport iframe's port, else the page root. */
   const frameRect = () => (viewportShown && viewport ? viewport.port : surface).getBoundingClientRect();
+  // A held handle never moves the frame, so one read serves the whole hold and its frames add no layout of their own.
+  let heldFrame: DOMRect | undefined;
+  const heldFrameRect = () => handleHeld() ? heldFrame ??= frameRect() : (heldFrame = undefined, frameRect());
   /** True for page elements shown inside the frame. */
   const inFramePage = (element: Element) =>
     viewportShown ? element.ownerDocument === pageDocument() : surface.contains(element);
@@ -6636,7 +6639,7 @@ export function initComments(options: CommentsOptions): CommentsController {
             sourceHref: sourceLink,
             page,
             settle: settleEdgeMorph,
-            bounds: element => framed && inFramePage(element) ? frameRect() : undefined,
+            bounds: element => framed && inFramePage(element) ? heldFrameRect() : undefined,
             flip() {
               if (!edgeSidebar || !expanded || designDragged || edgeMorphing) return;
               const from = sidebar.getBoundingClientRect();

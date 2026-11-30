@@ -229,14 +229,41 @@ describe.skipIf(!chrome)("Design mode drag placement", () => {
       const counts = () => page.evaluate(() => ({ ...(window as any).__calls }) as { hover: number; relayout: number; transition: number });
       let held = { hover: 0, relayout: 0, transition: 0 };
       await dragBottom(page, phone, 20, async () => { held = await counts(); });
+      // The pins catch up once the handle is let go, a few frames after the release's own redraw.
+      await expect.poll(async () => (await counts()).relayout).toBeGreaterThan(held.relayout);
       const released = await counts();
       console.log(`drag-hold ${phone ? "phone" : "desktop"} over 20 moves: ${JSON.stringify(held)}; after release: ${JSON.stringify(released)}`);
       // 20 moves, yet at most the press itself did any of it.
       expect(held.hover).toBe(0);
       expect(held.relayout).toBeLessThan(10);
       expect(held.transition).toBeLessThan(6);
-      // The pins catch up once the handle is let go.
-      expect(released.relayout).toBeGreaterThan(held.relayout);
+      expect(errors).toEqual([]);
+      await page.close();
+    });
+  }
+  // Each frame of a held padding drag reads the page once, after its writes: one layout per move, the page's own, plus at most one forced on a phone.
+  for (const phone of [false, true]) {
+    it(`lays the page out about once per move while a padding handle is held on ${phone ? "a phone" : "desktop"}`, async () => {
+      const { page, errors } = await open("#kpi-revenue", phone);
+      const handle = page.getByRole("slider", { name: phone ? "All padding sides" : "Right padding" });
+      const box = (await handle.boundingBox())!;
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send("Performance.enable");
+      const layouts = async () => (await cdp.send("Performance.getMetrics")).metrics.find(metric => metric.name === "LayoutCount")!.value;
+      const touch = (type: string, shift: number) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + shift, id: 1 }] });
+      if (phone) await touch("touchStart", 0); else { await page.mouse.move(x, y); await page.mouse.down(); }
+      await frames(page);
+      const moves = 30, start = await layouts();
+      for (let i = 1; i <= moves; i++) {
+        if (phone) await touch("touchMove", i); else await page.mouse.move(x - i, y);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      const perMove = (await layouts() - start) / moves;
+      console.log(`drag-layouts ${phone ? "phone" : "desktop"}: ${perMove.toFixed(2)} layouts per move`);
+      expect(perMove).toBeLessThan(phone ? 2.5 : 1.5);
+      if (phone) await touch("touchEnd", 0); else await page.mouse.up();
+      await frames(page);
       expect(errors).toEqual([]);
       await page.close();
     });

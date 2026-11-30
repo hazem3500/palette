@@ -1,3 +1,4 @@
+import { handleHeld } from "./design-hold.js";
 import { registerCustomField, inputValue, syncFields as syncCustom } from "./custom-field.js";
 
 const groups = new WeakMap<Element, () => void>();
@@ -347,7 +348,18 @@ function boxGroup(context: PanelContext, name: string, whole: Field, parts: Fiel
   toggle.className = "design-box__link";
   const body = document.createElement("div");
   body.className = "design-box__body";
-  const values = () => parts.map((part) => valueFor(part, context.element));
+  // Mid-hold only the dragged edges change, written inline in px: those read from the style and the rest once per hold, so a frame adds no style pass.
+  let still: Map<string, string> | undefined;
+  const values = () => {
+    if (!handleHeld()) { still = undefined; return parts.map((part) => valueFor(part, context.element)); }
+    still ??= new Map();
+    return parts.map((part) => {
+      const inline = context.element.style.getPropertyValue(part.property).trim();
+      if (/^-?[\d.]+px$/.test(inline)) return valueFor(part, context.element, inline);
+      if (!still!.has(part.property)) still!.set(part.property, valueFor(part, context.element));
+      return still!.get(part.property)!;
+    });
+  };
   let linked = new Set(values()).size === 1, split = false;
   // Linked edges that come apart elsewhere (a one-side drag) unlink on their own, and link again once they agree.
   groups.set(body, () => {

@@ -1,4 +1,5 @@
 import { previewStyle } from "./design-preview.js";
+import { afterHandleRelease, handleHeld } from "./design-hold.js";
 // In-row controls for the Design panel's fields, fetched with the panel like the select menu:
 // keyword fields whose every option has a natural icon (text alignment, border style) become a
 // segmented control, weight options show in their own weight, numeric fields carry their
@@ -100,6 +101,8 @@ export function enhance(container: HTMLElement, element: Element): void {
     // already names the field and holds the value; Edit as CSS stays. Several values keep Custom.
     // An open popup keeps its layout while its rows preview other values; it settles on close.
     const settle = () => {
+      // A held handle writes this field every frame; its computed value is read once, after the release.
+      if (inline && handleHeld()) return afterHandleRelease(settle);
       if (inline && !box.querySelector(":scope > .palette-tokens"))
         box.toggleAttribute("data-inline-token", !/\s/.test(getComputedStyle(element).getPropertyValue(property).trim()));
     };

@@ -1,4 +1,5 @@
 import { clientPoint, isElement, isHTMLElement, isSVGElement, onFrame, screenRect } from './frame-target.js';
+import { afterHandleRelease, handleHeld, viewBounds } from './design-hold.js';
 import { previewMessage, changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import { STILL } from './host-motion.js';
 import type { DesignTarget } from './design-target.js';
@@ -659,10 +660,12 @@ export function bindGeometry(hooks: Hooks) {
 
   type Seen = { element: DesignTarget; box: Element; reason: string | null; moved: boolean; waiting: boolean; still: string | null | undefined; visible: boolean; info?: ReturnType<typeof boxInfo>; pins?: Zone[] };
   let last: Seen | undefined;
+  // One query list serves every frame; it tracks the pointer type itself.
+  let coarse: MediaQueryList | undefined;
   /** Places the frame, squares and size chip on `rect`; `full` also refreshes what only an edit changes (labels, ranges, colour, state). */
   function lay(rect: ReturnType<typeof screenRect>, seen: Seen, full: boolean) {
     const { element, box, reason, moved, waiting, still, visible } = seen;
-    const bounds = hooks.options.bounds?.(box) ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    const bounds = hooks.options.bounds?.(box) ?? viewBounds();
     // Fixed and sticky bars the page draws over the selection's edges: read per selection and again after a scroll or resize, as spacing does.
     if (full && !gesture && (bars?.el !== element || bars.w !== innerWidth || bars.h !== innerHeight)) bars = undefined;
     bars ??= { el: element, w: innerWidth, h: innerHeight, list: readPinned(element, hooks.options.host, innerWidth, innerHeight) };
@@ -690,7 +693,7 @@ export function bindGeometry(hooks: Hooks) {
     });
     // Hit areas reach outward so the body stays draggable; boxes under 24px draw no squares at all.
     // A finger gets 44px handles, reaching at most a quarter of the box inward.
-    const tiny = right - left < TINY || bottom - top < TINY, fat = globalThis.matchMedia?.('(pointer:coarse)').matches, thick = OUT + IN;
+    const tiny = right - left < TINY || bottom - top < TINY, fat = (coarse ??= globalThis.matchMedia?.('(pointer:coarse)'))?.matches, thick = OUT + IN;
     const touch = fat ? touchZones(left, top, right, bottom, bounds) : undefined;
     const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
     // A finger's areas keep a full 44px: clear of pinned bars and comment pins, moved off them or dropped.
@@ -830,7 +833,8 @@ export function bindGeometry(hooks: Hooks) {
     }
     render();
   };
-  const moved = (event: PointerEvent) => { point = clientPoint(event); over = event.composedPath(); later(); };
+  // Another handle's hold settles these flags once, on release, rather than on every move.
+  const moved = (event: PointerEvent) => { point = clientPoint(event); over = event.composedPath(); if (gesture || !handleHeld()) later(); else afterHandleRelease(later); };
   for (const [type, listener] of [['scroll', scrolled], ['pointermove', moved], ['focusin', later], ['focusout', later]] as const) {
     const options = { capture: true, passive: type !== 'focusin' && type !== 'focusout', signal: controller.signal };
     window.addEventListener(type, listener as EventListener, options);

@@ -1,4 +1,5 @@
 import { fieldControl, fields, syncFields, valueFor, type PanelContext } from "./design-panel.js";
+import { handleHeld } from "./design-hold.js";
 import { onPage } from "./dom.js";
 import type { DesignTarget } from "./design-target.js";
 
@@ -181,7 +182,8 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     return box.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
   };
   addEventListener("pointermove", (event) => {
-    if (bar.hidden || bar.dataset.mode !== "float" || coarse?.matches) return;
+    // A held handle's drag never arms the bar, so its moves skip the bar's layout read.
+    if (bar.hidden || bar.dataset.mode !== "float" || coarse?.matches || handleHeld()) return;
     const { clientX: x, clientY: y } = event;
     if (!covers(x, y)) { entry = null; return void (bar.matches(":focus-within") || engage(false)); }
     if (bar.hasAttribute("data-armed")) return;

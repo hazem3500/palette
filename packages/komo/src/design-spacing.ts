@@ -1,6 +1,7 @@
 import { handleKeys } from './design-handle-keys.js';
 import { clientPoint, isHTMLElement, onFrame, screenRect, toScreen } from './frame-target.js';
 import { changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
+import { viewBounds } from './design-hold.js';
 import type { DesignTarget } from './design-target.js';
 import { readPinned, readPins, touchZones } from './design-zones.js';
 
@@ -142,15 +143,20 @@ export function bindSpacing(hooks: Hooks) {
   root.append(style, surface);
   const rove = handleKeys(hooks);
 
-  const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const fingers = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : undefined;
+  const coarse = () => !!fingers?.matches;
   // A finger or a pen never hovers, so neither draws distance guides to the element under it.
   let touch = false, pen = false, alt = false;
   let drag: Drag | undefined;
   // The handle under the pointer; only its value, or the dragged one's, shows.
   let hot: HTMLElement | undefined;
   let frame = 0;
-  // Handle placement is worked out once when a drag starts, kept while it lasts and redone on release.
+  // Between a pointer's release and the full redraw after its frame: the release still to run on teardown.
+  let settling = 0, unheld: (() => void) | undefined;
+  // Handle placement is kept while a drag lasts and redone on release.
   let frozen: Layout | undefined;
+  // The handles' places as last drawn, which a drag starting on them keeps.
+  let laid: Layout | undefined;
   let scales: { el: Element; sx: number; sy: number } | undefined;
   const controller = new AbortController();
   const signal = AbortSignal.any ? AbortSignal.any([controller.signal, hooks.signal]) : controller.signal;
@@ -225,10 +231,8 @@ export function bindSpacing(hooks: Hooks) {
   }
 
   type Rect = { left: number; top: number; right: number; bottom: number };
-  const clip = (rect: DOMRect): Rect => ({
-    left: Math.max(rect.left, 0), top: Math.max(rect.top, 0),
-    right: Math.min(rect.right, document.documentElement.clientWidth || innerWidth),
-    bottom: Math.min(rect.bottom, document.documentElement.clientHeight || innerHeight),
+  const clip = (rect: DOMRect, vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight): Rect => ({
+    left: Math.max(rect.left, 0), top: Math.max(rect.top, 0), right: Math.min(rect.right, vw), bottom: Math.min(rect.bottom, vh),
   });
   const within = (inner: Rect, outer: Rect) => inner.left >= outer.left - 0.5 && inner.right <= outer.right + 0.5 && inner.top >= outer.top - 0.5 && inner.bottom <= outer.bottom + 0.5;
 
@@ -253,13 +257,14 @@ export function bindSpacing(hooks: Hooks) {
     return out;
   }
 
-  /** One batched read-then-write pass; every overlay moves by transform only. */
+  /** One pass a frame: a held handle's latest value is written, the page is read once, then every overlay moves by transform. */
   function draw() {
+    // Written before `frame` clears, so the write's own redraw request is this pass.
+    flush();
     frame = 0;
     // A handle stays shown through the pass unless it goes unplaced, so layout never sees a focused one hidden and drops its focus.
     unplaced = new Set(handles.map(h => h.node));
     noRoom = false;
-    reset();
     seen = read = undefined;
     try { paint(); if (drag && read) hooks.follow(read); } finally {
       const box = seen as Rect | undefined;
@@ -323,20 +328,27 @@ export function bindSpacing(hooks: Hooks) {
   function paint() {
     const element = hooks.selected();
     const visible = hooks.enabled() && !hooks.before() && !!element?.isConnected && isHTMLElement(element);
+    // Every read comes before the first write, so a frame lays the page out once.
+    const el = element as HTMLElement;
+    const rect = visible ? screenRect(el) : undefined;
+    const css = visible ? getComputedStyle(el) : undefined;
+    const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, narrow = innerWidth <= 520;
+    // The outline and geometry frame that follow a held handle clip to the window, read here with the rest.
+    if (drag) viewBounds();
+    // A computed style is live, so its values are copied out before the overlay's own writes would make it recompute.
+    const shown = !!css && css.display !== 'none';
+    const pad = shown ? sides(css!, 'padding') : [0, 0, 0, 0], mar = shown ? sides(css!, 'margin') : [0, 0, 0, 0], border = shown ? sides(css!, 'border', '-width') : [0, 0, 0, 0];
+    // The page's zoom does not change mid-drag, so its first frame's ratio serves the rest.
+    const ratio = !rect ? undefined : drag && scales?.el === el ? scales : (scales = { el, sx: el.offsetWidth ? rect.width / el.offsetWidth : 1, sy: el.offsetHeight ? rect.height / el.offsetHeight : 1 });
+    reset();
     surface.hidden = !visible;
     surface.toggleAttribute('data-touch', touch);
     if (!visible) { if (drag) finish(true); return; }
-    const el = element as HTMLElement;
-    const rect = screenRect(el);
-    const css = getComputedStyle(el);
-    if (!rect.width || !rect.height || css.display === 'none') return;
-    // The page's zoom does not change mid-drag, so its first frame's ratio serves the rest.
-    const ratio = drag && scales?.el === el ? scales : (scales = { el, sx: el.offsetWidth ? rect.width / el.offsetWidth : 1, sy: el.offsetHeight ? rect.height / el.offsetHeight : 1 });
+    if (!rect || !ratio || !rect.width || !rect.height || !shown) return;
     const { sx, sy } = ratio;
-    const pad = sides(css, 'padding'), mar = sides(css, 'margin'), border = sides(css, 'border', '-width');
     const dpr = devicePixelRatio || 1, whole = (value: number) => Math.round(value * dpr) / dpr;
     const L = whole(rect.left), T = whole(rect.top), R = whole(rect.right), B = whole(rect.bottom);
-    seen = clip(rect);
+    seen = clip(rect, vw, vh);
     read = rect;
     const iL = L + border[3] * sx, iT = T + border[0] * sy, iR = R - border[1] * sx, iB = B - border[2] * sy;
     const scale = (side: Side) => side === 'top' || side === 'bottom' ? sy : sx;
@@ -362,7 +374,6 @@ export function bindSpacing(hooks: Hooks) {
       const [x, y, w, h] = bandRects[kind][side];
       if (w > 0 && h > 0) place(node, x, y, w, h);
     }
-    const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
     const spots = new Map<HTMLElement, [number, number]>();
     const replay = drag && frozen?.element === el ? frozen : undefined;
     const fresh: Layout = { element: el, slots: [], joins: [] };
@@ -382,7 +393,7 @@ export function bindSpacing(hooks: Hooks) {
     };
     const mark = (node: HTMLElement, x: number, y: number) => put(node, whole(x - half), whole(y - half), x, y);
     const lineStart = (side: Side, spot: [number, number]): [number, number] => side === 'left' ? [L, spot[1]] : side === 'right' ? [R, spot[1]] : side === 'top' ? [spot[0], T] : [spot[0], B];
-    for (const { node } of handles) { node.style.setProperty('--hit', `${hit}px`); node.toggleAttribute('data-all', false); }
+    if (!replay) for (const { node } of handles) { node.style.setProperty('--hit', `${hit}px`); node.toggleAttribute('data-all', false); }
     if (replay) {
       // Mid-drag the handles stay in their slots; only the dragged value, the outline and the readout follow.
       for (const [node, px, py, sx, sy] of replay.slots) put(node, px, py, sx, sy);
@@ -538,10 +549,11 @@ export function bindSpacing(hooks: Hooks) {
         const x = side === 'left' ? f.L + sign * offset : side === 'right' ? f.R - sign * offset : (f.L + f.R) / 2;
         const y = side === 'top' ? f.T + sign * offset : side === 'bottom' ? f.B - sign * offset : (f.T + f.B) / 2;
         // On a phone the side margin handles stay on screen, 8px in from its edges.
-        const left = kind === 'margin' && side !== 'top' && side !== 'bottom' && innerWidth <= 520 ? Math.min(Math.max(x - half, 8), vw - 8 - hit) : x - half;
+        const left = kind === 'margin' && side !== 'top' && side !== 'bottom' && narrow ? Math.min(Math.max(x - half, 8), vw - 8 - hit) : x - half;
         put(node, whole(left), whole(y - half), left + half, y);
       }
     }
+    if (!replay) laid = fresh;
     if (drag && !replay) frozen = fresh;
     for (const { kind, side, node } of handles) {
       // Mid-drag only the held handle's reading follows; the release names them all again.
@@ -559,7 +571,7 @@ export function bindSpacing(hooks: Hooks) {
     for (const { kind, side, node } of values) {
       const handle = handles.find(h => h.kind === kind && h.side === side)!.node, spot = spots.get(handle);
       if (!spot || (drag ? drag.source !== handle : hot !== handle)) continue;
-      const text = node.textContent = `${round(at(kind, side))}px`, across = side === 'top' || side === 'bottom';
+      const text = `${round(at(kind, side))}px`, across = side === 'top' || side === 'bottom';
       const w = text.length * 6 + 12, gap = half + 4;
       // Right beside the handle on its outer side; a padding handle sits inside the box, so its value goes just past the outline.
       let x: number, y: number;
@@ -572,6 +584,7 @@ export function bindSpacing(hooks: Hooks) {
         y = kind === 'margin' ? spot[1] - 8 : spot[1] + gap + 16 > vh - 4 ? spot[1] - gap - 16 : spot[1] + gap;
         x = side === 'left' ? (kind === 'margin' ? spot[0] - gap - w : L - 4 - w) : (kind === 'margin' ? spot[0] + gap : R + 4);
       }
+      if (node.textContent !== text) node.textContent = text;
       node.hidden = false;
       node.style.setProperty('--w', `${w}px`);
       const lx = whole(Math.min(Math.max(x, 4), vw - 4 - w)), ly = whole(Math.min(Math.max(y, 4), vh - 20));
@@ -589,7 +602,7 @@ export function bindSpacing(hooks: Hooks) {
       });
     }
   }
-  const request = () => { if (!frame) frame = requestAnimationFrame(draw); };
+  const request = () => { if (!frame && !settling) frame = requestAnimationFrame(draw); };
   // A key press changes the page at once; everything that reads it back (fields, quick bar, readout) follows in the next frame.
   let later = 0;
   const updateLater = () => { if (!later) later = requestAnimationFrame(() => { later = 0; hooks.update(); }); };
@@ -597,11 +610,9 @@ export function bindSpacing(hooks: Hooks) {
   let group: { node: HTMLElement; entry: { undo(): void; redo(): void }; timer: number } | undefined;
   const closeGroup = () => { if (group) clearTimeout(group.timer); group = undefined; };
 
-  // A pointer can move several times per frame; only the latest value is written, once a frame, and at once on release.
-  let queued: { delta: number; shift: boolean; alt: boolean } | undefined, queuedFrame = 0;
+  // A pointer can move several times per frame; only the latest value is written, at the start of the frame's pass, and at once on release.
+  let queued: { delta: number; shift: boolean; alt: boolean } | undefined;
   function flush() {
-    cancelAnimationFrame(queuedFrame);
-    queuedFrame = 0;
     const next = queued;
     queued = undefined;
     if (drag && next) setValue(drag, next.delta, next.shift, next.alt);
@@ -614,7 +625,7 @@ export function bindSpacing(hooks: Hooks) {
     const horizontal = side === 'left' || side === 'right';
     queued = { delta: (horizontal ? point.x - current.x : point.y - current.y) / scale, shift: event.shiftKey, alt: event.altKey };
     if (now) flush();
-    else queuedFrame ||= requestAnimationFrame(flush);
+    else request();
   }
 
   /** Moves the dragged edge by `delta` CSS pixels from where the drag began. */
@@ -628,6 +639,8 @@ export function bindSpacing(hooks: Hooks) {
     const write = new Map<string, string>([[prop(kind, side), `${value}px`]]);
     if (altKey) write.set(prop(kind, OPPOSITE[side]), `${value}px`);
     if (current.all) for (const s of SIDES) write.set(prop(kind, s), `${value}px`);
+    // A release where the last move left it writes nothing again.
+    if (write.size === current.values.size && [...write].every(([name, v]) => current.values.get(name) === v)) return;
     changePreviewStyles(element, current.before.keys(), () => {
       for (const [name, snapshot] of current.before) {
         const next = write.get(name);
@@ -636,6 +649,9 @@ export function bindSpacing(hooks: Hooks) {
       }
     }, false);
     current.values = write;
+    // The held value's reading is known before the page is read, so the pass after the read changes no text.
+    const label = values.find(v => v.kind === kind && v.side === side)!.node;
+    if (label.textContent !== `${value}px`) label.textContent = `${value}px`;
     hooks.track(element, prop(kind, side));
     surface.dataset.dragging = '';
     // Only the fields being written follow the finger; the full inspector refresh waits for the release.
@@ -646,10 +662,9 @@ export function bindSpacing(hooks: Hooks) {
   function finish(cancel = false) {
     const current = drag;
     if (!current) return;
-    cancelAnimationFrame(queuedFrame);
-    queuedFrame = 0;
     queued = undefined;
-    current.release?.();
+    // A pointer's hold lasts until the release has painted, so the bookkeeping below redraws nothing yet.
+    if (current.pointer === -1) current.release?.();
     drag = undefined;
     frozen = undefined;
     obstacles = undefined;
@@ -707,8 +722,23 @@ export function bindSpacing(hooks: Hooks) {
     }
     try { if (current.source.hasPointerCapture(current.pointer)) current.source.releasePointerCapture(current.pointer); } catch { /* Already released. */ }
     current.source.removeAttribute('data-active');
-    if (keyboard) updateLater(); else hooks.update();
-    request();
+    if (keyboard) { updateLater(); request(); return; }
+    cancelAnimationFrame(frame);
+    frame = 0;
+    // The release's own frame only paints; the full redraw of handles, fields and outlines follows it, before the next.
+    // An earlier release still waiting settles now, so its hold never outlives this one.
+    if (settling) { cancelAnimationFrame(settling); clearTimeout(settling); settling = 0; unheld?.(); }
+    unheld = current.release;
+    settling = requestAnimationFrame(() => { settling = window.setTimeout(settle); });
+    function settle() {
+      settling = 0;
+      const release = unheld;
+      unheld = undefined;
+      release?.();
+      hooks.update();
+      stale();
+      request();
+    }
   }
 
   /** Starts changing a handle's edge, from a pointer at `point` or, with none, from the keyboard. */
@@ -733,7 +763,8 @@ export function bindSpacing(hooks: Hooks) {
       drag.min = pointer === -1 && ranges.has(node) ? ranges.get(node)![0] : kind === 'margin' ? Math.min(0, drag.start[side]) : 0;
       node.setAttribute('data-active', '');
       if (pointer !== -1) drag.release = holdPreviewStyles(element);
-      frozen = undefined;
+      // The handles stay where they were drawn when it was pressed; placing them again is the slowest part of a frame.
+      frozen = laid?.element === element ? laid : undefined;
       request();
     }
     return drag;
@@ -780,7 +811,8 @@ export function bindSpacing(hooks: Hooks) {
   };
   listen('scroll', () => { stale(); request(); });
   listen('resize', () => { stale(); request(); });
-  const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { stale(); request(); }) : undefined;
+  // A held handle redraws on each move, so its own style writes ask for no extra pass.
+  const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (!drag && !settling) { stale(); request(); } }) : undefined;
   watch?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   signal.addEventListener('abort', () => watch?.disconnect(), { once: true });
   listen('pointermove', ((event: PointerEvent) => {
@@ -797,7 +829,7 @@ export function bindSpacing(hooks: Hooks) {
   listen('keyup', keys);
   window.addEventListener('blur', () => { alt = false; request(); }, { signal });
   touch = coarse();
-  hooks.signal.addEventListener('abort', () => { drag?.release?.(); cancelAnimationFrame(queuedFrame); cancelAnimationFrame(frame); cancelAnimationFrame(later); closeGroup(); controller.abort(); surface.remove(); style.remove(); }, { once: true });
+  hooks.signal.addEventListener('abort', () => { drag?.release?.(); unheld?.(); cancelAnimationFrame(frame); cancelAnimationFrame(settling); clearTimeout(settling); cancelAnimationFrame(later); closeGroup(); controller.abort(); surface.remove(); style.remove(); }, { once: true });
   request();
   return { render: request, cancel: () => finish(true) };
 }
