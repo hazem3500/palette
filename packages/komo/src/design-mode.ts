@@ -104,6 +104,8 @@ export function createDesignMode(options: DesignModeOptions) {
   grab.ariaLabel = "Expand or fold inspector";
   grab.tabIndex = -1;
   heading.append(grab, back, identity, fold, close);
+  // Design mode opens with focus on the heading, not a ringed Close; Tab moves on through its buttons.
+  heading.tabIndex = -1;
 
   const controls = el("div", "design-inspector__controls");
   const bar = el("div", "design-inspector__bar");
@@ -613,12 +615,13 @@ export function createDesignMode(options: DesignModeOptions) {
   });
   function onMove(event: PointerEvent) {
     if (!active) return;
-    if (event.composedPath().includes(options.host)) {
+    const point = clientPoint(event);
+    // The quick bar, even while it still lets presses through, outlines nothing beneath it.
+    if (event.composedPath().includes(options.host) || quick?.covers(point.x, point.y)) {
       hovered = null;
       renderOutlines();
       return;
     }
-    const point = clientPoint(event);
     const element = pickDesignTarget(options.targetAt(point.x, point.y), event.metaKey || event.ctrlKey);
     hovered = element && !options.host.contains(element) ? element : null;
     if (hovered) decorating = true;
@@ -715,7 +718,7 @@ export function createDesignMode(options: DesignModeOptions) {
       // Compact screens open on the folded sheet: its heading, plus the quick bar once something is picked.
       setFolded(true);
       renderOutlines();
-      close.focus({ preventScroll: true });
+      heading.focus({ preventScroll: true });
     } else {
       hovered = null;
       outline.hidden = prospective.hidden = true;

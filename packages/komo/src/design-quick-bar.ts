@@ -40,24 +40,30 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   bar.title = "Quick edits (F2)";
   // The bar owns its Escapes before any page listener (window capture runs first); the field inside still
   // hears a copy that stays in the shadow tree, so it can cancel its edit. An open popup keeps its own.
+  // A second Escape before the bar has taken focus back waits its turn, so a quick double press never leaves Design mode.
+  let stepping = false;
   addEventListener("keydown", (event) => {
     const path = event.composedPath(), from = path[0];
-    if (event.key !== "Escape" || event.isComposing || !path.includes(bar) || bar.querySelector("[aria-expanded=true]")) return;
+    if (event.key !== "Escape" || event.isComposing) return;
+    if (!stepping && (!path.includes(bar) || bar.querySelector("[aria-expanded=true]"))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (stepping) return;
+    stepping = true;
     if (from !== bar) from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: event.code, bubbles: true, cancelable: true }));
-    setTimeout(() => { fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
+    setTimeout(() => { stepping = false; fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
   }, { capture: true, signal: options.signal });
-  // F2 on the focused selection (also inside Frame's viewport) moves into the first field; plain Enter already posts a comment.
+  // F2 with a selection (also inside Frame's viewport) moves into the first field, its value selected; plain Enter
+  // already posts a comment. A text field, in the app or in Palette, keeps F2.
   onPage(options.host, "keydown", (event: KeyboardEvent) => {
-    const from = event.composedPath()[0] as Element | undefined;
-    if (event.key !== "F2" || event.defaultPrevented || event.isComposing || bar.hidden || !from) return;
-    // Only the selection frame (or Frame's viewport document) hands F2 over; an editable target in the app keeps it.
-    if (!from.closest?.(".design-geometry__frame")) return;
+    const from = event.composedPath()[0] as HTMLElement | undefined;
+    if (event.key !== "F2" || event.defaultPrevented || event.isComposing || bar.hidden || !element || !from) return;
+    if (from.isContentEditable || from.closest?.("input,textarea,select")) return;
     const first = bar.querySelector<HTMLElement>("[data-property]");
     if (!first) return;
     event.preventDefault();
     first.focus({ preventScroll: true });
+    (first as HTMLInputElement).select?.();
   }, { signal: options.signal });
   // On a phone the sheet rises above the on-screen keyboard while a field has focus, never taller than the room left.
   const sheet = () => phone?.matches ? options.mount.querySelector<HTMLElement>(".design-inspector") : null;
@@ -86,8 +92,8 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     heading.addEventListener("pointermove", (event) => {
       const move = event as PointerEvent;
       if (!dragging && Math.abs(move.clientY - start) < 6) return;
-      // Past the dead zone the sheet follows the finger from where it stands, with no jump.
-      if (!dragging) start = move.clientY;
+      // Past the dead zone the sheet follows from the zone's edge, so a fast first move never leaves it trailing.
+      if (!dragging) start += Math.sign(move.clientY - start) * 6;
       dragging = true;
       const d = move.clientY - start;
       dy = (folded ? d < 0 : d > 0) ? d : band(d);
@@ -123,17 +129,54 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   window.visualViewport?.addEventListener("resize", lift, { signal: options.signal });
   window.visualViewport?.addEventListener("scroll", lift, { signal: options.signal });
   options.mount.append(bar);
-  // The floating bar lets a press through to the page until the pointer has rested on it: a click that lands on
-  // a page element under the bar selects that element. Fingers and focus engage it at once.
+  // The floating bar takes presses once the pointer moves on it (or rests there 50ms): a pointer that aims at it
+  // engages it at its second move inside, while a single jump onto a page element under it (or a bar that appears
+  // under a still pointer) lets the press through, selecting that element. Fingers and focus engage it at once.
   const coarse = query("(pointer:coarse)");
-  let dwell: ReturnType<typeof setTimeout> | undefined;
+  let dwell: ReturnType<typeof setTimeout> | undefined, entry: [number, number, number] | null = null;
   const engage = (on: boolean) => { clearTimeout(dwell); dwell = undefined; if (bar.hasAttribute("data-armed") !== on) bar.toggleAttribute("data-armed", on); };
+  /** Whether a page point lies on the floating bar, armed or not; Design mode outlines nothing under it. */
+  const covers = (x: number, y: number) => {
+    if (bar.hidden || bar.dataset.mode !== "float") return false;
+    const box = bar.getBoundingClientRect();
+    return box.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  };
   addEventListener("pointermove", (event) => {
     if (bar.hidden || bar.dataset.mode !== "float" || coarse?.matches) return;
-    const { clientX: x, clientY: y } = event, box = bar.getBoundingClientRect();
-    if (x < box.left || x > box.right || y < box.top || y > box.bottom) return void (bar.matches(":focus-within") || engage(false));
-    if (!dwell && !bar.hasAttribute("data-armed")) dwell = setTimeout(() => engage(true), 50);
+    const { clientX: x, clientY: y } = event;
+    if (!covers(x, y)) { entry = null; return void (bar.matches(":focus-within") || engage(false)); }
+    if (bar.hasAttribute("data-armed")) return;
+    if (entry && (entry[0] !== x || entry[1] !== y)) return engage(true);
+    entry ??= [x, y, event.timeStamp];
+    dwell ??= setTimeout(() => engage(true), 50);
   }, { capture: true, passive: true, signal: options.signal });
+  // A press a frame or more after the pointer landed on the bar is aimed at it: it arms the bar and takes the field
+  // under it, value selected. A press in the same instant as the jump still selects the page element beneath.
+  addEventListener("pointerdown", (event) => {
+    if (!entry || event.button || bar.hasAttribute("data-armed") || !covers(event.clientX, event.clientY) || event.timeStamp - entry[2] < 16) return;
+    // A picker or menu open over the bar keeps its own presses.
+    if ((event.composedPath()[0] as Element).closest?.(":popover-open")) return;
+    engage(true);
+    const hit = [...bar.querySelectorAll<HTMLElement>(".design-field")].find((node) => {
+      const box = node.getBoundingClientRect();
+      return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    })?.querySelector<HTMLInputElement>("input[data-property]");
+    if (!hit) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    hit.focus({ preventScroll: true });
+    hit.select();
+  }, { capture: true, signal: options.signal });
+  // A click into a quick field selects its value, as F2 does; a drag still places its own selection.
+  let pressed: HTMLInputElement | null = null;
+  bar.addEventListener("pointerdown", (event) => {
+    const input = (event.target as Element).closest?.("input[data-property]") as HTMLInputElement | null;
+    pressed = input && (options.mount as ShadowRoot).activeElement !== input ? input : null;
+  });
+  bar.addEventListener("pointerup", () => {
+    if (pressed && pressed.selectionStart === pressed.selectionEnd) pressed.select();
+    pressed = null;
+  });
   bar.addEventListener("focusin", () => engage(true));
   bar.addEventListener("focusout", () => { if (!bar.matches(":focus-within")) engage(false); });
 
@@ -141,9 +184,12 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   let at: [number, number] | null = null, side: Side | null = null, motion: Animation | undefined, folding: Animation | undefined;
   // The bar's size and the last placement's inputs: explicit signals (selection, Open panel, resize, upgrade) drop it.
   let size: [number, number] | null = null, openHidden = open.hidden;
-  /** The rulers' badges, and the frame-size controls, that the bar keeps off, measured at most once a frame. */
+  /**
+   * The selection's own padding and margin badges, and the frame-size controls, that the bar keeps off, measured at
+   * most once a frame. The red measurements to a hovered element come and go with the pointer, so they never count.
+   */
   let ruled: DOMRect[] | null = null;
-  const rulers = () => ruled ??= (requestAnimationFrame(() => { ruled = null; }), [...options.mount.querySelectorAll<HTMLElement>(".design-spacing__label,.frame-bar>:not([hidden])")]
+  const rulers = () => ruled ??= (requestAnimationFrame(() => { ruled = null; }), [...options.mount.querySelectorAll<HTMLElement>(".design-spacing__label:not([data-kind=measure]),.frame-bar>:not([hidden])")]
     .map((node) => node.getBoundingClientRect()).filter((box) => box.width || box.height));
   addEventListener("resize", () => { size = null; }, { signal: options.signal });
 
@@ -207,22 +253,44 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
    * It also stays off the docked inspector (`panel`), keeping to the page side of it.
    */
   type Args = [DOMRect | null, boolean, Mode, (bar: HTMLElement) => void, () => DOMRect | null];
-  let last: Args | undefined, pending = 0, seen = "", settling = false;
+  let last: Args | undefined, pending = 0, seen = "", settling = false, arriving = false, placed = "";
   const signature = (hits: DOMRect[]) => hits.map((b) => [b.left, b.top, b.width, b.height].map(Math.round)).join(";");
-  /** The rulers draw their badges a frame after the outline, so a placement is checked again after it, but only if they (or the bar's size) changed. */
+  /**
+   * The rulers draw their badges a frame after the outline, so a placement is checked again after it, but only if they
+   * (or the bar's size) changed. A new selection's bar waits, unseen, for that frame and arrives once in its final slot.
+   */
   function place(...args: Args) {
-    if (args[1]) settling = true;
+    const [rect, move, mode] = args, box = args[4]();
+    // Hovering other elements redraws the outlines with the same inputs: nothing to do.
+    const inputs = [rect && signature([rect]), mode, open.hidden, size, box && signature([box])].join();
+    if (!move && inputs === placed && !bar.hidden) return;
+    placed = inputs;
+    if (move) settling = true;
+    if (move && !at && mode === "float") arriving = true;
     run(...args);
+    if (arriving) bar.style.visibility = "hidden";
     // Only a new selection (or a scroll) re-slots; every later placement of the same inputs keeps the bar where it is.
-    last = [args[0], false, args[2], args[3], args[4]];
+    last = [rect, false, mode, args[3], args[4]];
     pending ||= requestAnimationFrame(() => {
       pending = 0;
       const fresh = settling;
       settling = false;
       // A ruler badge that appears later only dims the bar; just the frame after a new selection may still move it.
-      if (last?.[2] === "float" && signature(rulers()) !== seen) run(last[0], fresh, last[2], last[3], last[4]);
+      // An arriving bar picks its side afresh, from the new selection's badges rather than the last one's.
+      if (arriving) side = null;
+      if (last?.[2] === "float" && (arriving || signature(rulers()) !== seen)) run(last[0], fresh, last[2], last[3], last[4]);
+      if (!arriving) return;
+      arriving = false;
+      bar.style.visibility = "";
+      if (!bar.hidden && !calm()) arrive();
     });
   }
+  // It arrives with a short fade and a 4px drift away from the selection.
+  const arrive = () => {
+    motion?.cancel();
+    const drift = side === "above" ? "0 4px" : side === "below" ? "0 -4px" : side === "right" ? "-4px 0" : "4px 0";
+    motion = bar.animate([{ opacity: 0, transform: `translate(${drift})` }, {}], { duration: 160, easing: smooth });
+  };
   const fade = (on: boolean) => { if (bar.hasAttribute("data-faded") !== on) bar.toggleAttribute("data-faded", on); };
   function run(rect: DOMRect | null, move: boolean, mode: Mode, mountSheet: (bar: HTMLElement) => void, panel: () => DOMRect | null) {
     if (!element || !rect || !rect.width && !rect.height) return void (bar.hidden = true);
@@ -304,18 +372,15 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     const from = at;
     write(x, y);
     fade(clash(x, y));
-    if (calm() || from && side === previous) return;
-    motion?.cancel();
-    // It arrives with a short fade and a 4px drift away from the selection.
-    const drift = side === "above" ? "0 4px" : side === "below" ? "0 -4px" : side === "right" ? "-4px 0" : "4px 0";
-    motion = bar.animate([{ opacity: 0, transform: `translate(${drift})` }, {}], { duration: 160, easing: smooth });
+    if (!calm() && !arriving && (!from || side !== previous)) arrive();
   }
 
   return {
     element: bar,
     render,
     place,
-    hide() { last = undefined; bar.hidden = true; fade(false); },
+    hide() { last = undefined; arriving = false; bar.style.visibility = ""; bar.hidden = true; fade(false); },
+    covers,
     /** Folds or unfolds the docked panel (`change` flips it), easing its height; reduced motion snaps. */
     fold(panel: HTMLElement, change: () => void) {
       // A new fold cancels the one in flight and eases on from the height that one had reached.

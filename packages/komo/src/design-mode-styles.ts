@@ -30,12 +30,13 @@ export const designModeStyles = `
 .design-inspector[data-state="closing"] { opacity:0; translate:0 4px; }
 .design-inspector button { cursor:pointer; }
 /* Header and icon buttons match the Comments panel's title and icons, on the inspector's 12px gutter. */
+.design-inspector__heading:focus { outline:none; }
 .design-inspector__heading { flex:none; display:flex; align-items:center; gap:4px; min-height:54px; padding:0 8px 0 12px; }
 .design-inspector__identity { min-width:0; flex:1; display:flex; align-items:baseline; gap:6px; white-space:nowrap; }
-.design-inspector__parent { flex:none; max-width:35%; overflow:hidden; text-overflow:ellipsis; margin-left:-6px; padding:2px 6px; border-radius:7px; color:#909090; font-size:15px; font-weight:500; }
+.design-inspector__parent { flex:0 99 auto; min-width:4ch; overflow:hidden; text-overflow:ellipsis; margin-left:-6px; padding:2px 6px; border-radius:7px; color:#909090; font-size:15px; font-weight:500; }
 .design-inspector__parent::after { content:'/'; margin-left:6px; color:#555; }
-.design-inspector__target { flex:none; max-width:60%; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; }
-.design-inspector__heading small { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
+.design-inspector__target { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; }
+.design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
 .design-inspector__back,.design-inspector__close,.design-inspector__fold,.design-inspector__actions button { display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
 .design-inspector__back,.design-inspector__close,.design-inspector__fold { flex:none; }
 .design-inspector__back svg,.design-inspector__close svg,.design-inspector__fold svg,.design-inspector__actions svg { width:16px; height:16px; }
@@ -70,6 +71,8 @@ export const designModeStyles = `
 @container (max-width:419px) { .design-inspector__actions { flex-basis:calc(100% + 6px); margin-left:-6px; } .design-inspector__actions button:last-child { margin-left:auto; } }
 .design-inspector :focus-visible { outline:2px solid var(--accent,#bda6ef); outline-offset:2px; }
 @media (max-width:520px) {
+  /* The element's own name wins the narrow heading. */
+  .design-inspector__parent { display:none; }
   /* A content-sized bottom sheet; folding it leaves only the heading over the page. */
   .design-inspector {
     position:fixed; inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px));
@@ -78,8 +81,9 @@ export const designModeStyles = `
     transition:translate 320ms cubic-bezier(.22,1,.36,1),scale 320ms cubic-bezier(.22,1,.36,1),opacity 150ms ease,transform .25s var(--ease-smooth-out);
     transform-origin:bottom center;
   }
-  .design-inspector__heading { height:52px; padding-left:18px; }
-  .design-inspector__grab { display:block; position:absolute; top:0; left:50%; translate:-50% 0; width:96px; height:44px; touch-action:none; background:linear-gradient(#ffffff40,#ffffff40) 30px 8px/36px 4px no-repeat; }
+  /* The 44px grab strip sits above the breadcrumb, never over it. */
+  .design-inspector__heading { padding:34px 8px 0 18px; }
+  .design-inspector__grab { display:block; position:absolute; top:0; left:50%; translate:-50% 0; width:96px; height:44px; touch-action:none; background:linear-gradient(#ffffff40,#ffffff40) 30px 12px/36px 4px no-repeat; }
   .design-inspector[data-empty] .design-inspector__identity { visibility:visible; }
   .design-inspector .design-field { height:34px; }
 }
