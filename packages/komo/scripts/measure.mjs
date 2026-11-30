@@ -270,7 +270,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // Net style and token tracking brings Design mode to 8,449 bytes in CI.
 // 8,550 -> 9,300: the floating quick bar's hooks (placement, Open panel, sheet gestures, F2 entry); the bar itself is its own lazy chunk (8,449 -> 9,239).
 // 9,350: 44px margin and padding handles that never meet, and the Comment button's tap area on phones (9,296 -> 9,323).
-if (report.optionalDesignMode.gzip > 9_350)
+// 9,350 -> 9,365: the sheet's scroller pads its bottom by the footer's height (9,323 -> 9,362 measured on main 28de7a9 plus this change).
+if (report.optionalDesignMode.gzip > 9_365)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).

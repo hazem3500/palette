@@ -236,6 +236,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(order.filter((name) => ["border-radius", "font-size", "Open panel", "outside"].includes(name))).toEqual(["border-radius", "font-size", "Open panel", "outside"]);
     await page.locator(field("border-radius")).focus();
     await page.keyboard.press("Escape");
+    await expect.poll(() => focused(page)).toContain("border-radius");
+    await page.keyboard.press("Escape");
     await expect.poll(() => focused(page)).toContain("design-quickbar|");
     await page.keyboard.press("Escape");
     await expect.poll(() => focused(page)).toContain("design-inspector__target");
@@ -247,7 +249,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
-  it.each(["shift-tab", "focus"] as const)("steps Escape from a quick bar field to the bar, then the heading, never the page (%s)", async how => {
+  it.each(["shift-tab", "focus"] as const)("steps Escape from a quick bar field: cancel in place, then the bar, then the heading, never the page (%s)", async how => {
     const { page, errors } = await open("dark", undefined, "no-preference");
     await page.evaluate(() => document.querySelector("#row")!.insertAdjacentHTML("afterend", '<button id="cta" style="margin-top:40px">New report</button>'));
     await pick(page, "#cta");
@@ -258,6 +260,9 @@ describe.skipIf(!chrome)("Design quick bar", () => {
       await page.keyboard.press("Shift+Tab");
     }
     await expect.poll(() => focused(page)).toContain("font-size");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    expect(await focused(page)).toContain("font-size");
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     expect(await focused(page)).toContain("design-quickbar|");
@@ -307,12 +312,14 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   }, 40000);
 
-  it("lifts a comment pin clear of the selection's corner handle while Design mode has a selection", async () => {
+  it("moves a pin sideways off the selection's corner handle, never up into the quick bar", async () => {
     const { page, errors } = await open("dark");
-    const spot = (await rect(page, "#card"));
-    const place = () => page.evaluate(({ x, y }) => {
+    await page.locator("#card").evaluate(node => node.scrollIntoView({ block: "start" }));
+    const spot = await rect(page, "#card");
+    // Rendering clears the fixture's stand-in pins, so each read puts it back.
+    const pinBox = () => page.evaluate(({ x, y }) => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
-      let pin = root.querySelector<HTMLElement>(".pins .test-pin");
+      let pin = root.querySelector<HTMLElement>(".test-pin");
       if (!pin) {
         pin = document.createElement("button");
         pin.className = "pin test-pin";
@@ -321,22 +328,50 @@ describe.skipIf(!chrome)("Design quick bar", () => {
       }
       return pin.getBoundingClientRect().toJSON();
     }, { x: spot.left, y: spot.top });
-    const resting = await place();
+    const resting = await pinBox();
     await pick(page, "#card");
     await page.locator(".design-geometry[data-on]").waitFor({ state: "attached" });
-    const handle = await rect(page, '.design-geometry__handle[data-handle="nw"]');
-    const lifted = await page.evaluate(() => {
-      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
-      return root.querySelector<HTMLElement>(".test-pin")!.getBoundingClientRect().toJSON();
-    });
-    expect(lifted.top).toBeLessThan(resting.top);
-    expect(overlaps(lifted, handle)).toBe(false);
+    await expect.poll(async () => (await pinBox()).left).toBeLessThan(resting.left);
+    await frames(page);
+    const moved = await pinBox(), handle = await rect(page, '.design-geometry__handle[data-handle="nw"]');
+    expect(moved.top).toBe(resting.top);
+    expect(overlaps(moved, handle)).toBe(false);
+    expect(overlaps(moved, await rect(page, bar))).toBe(false);
     // Back in place once the selection ends.
     await page.keyboard.press("Escape");
-    await expect.poll(() => page.evaluate(() => {
+    await page.keyboard.press("Escape");
+    await expect.poll(async () => (await pinBox()).left).toBe(resting.left);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("catches taps in the gaps between quick bar fields", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    await page.locator(field("border-radius")).focus();
+    const gap = await page.locator(`${bar} [data-field-property]`).evaluateAll(nodes => {
+      const [a, b] = nodes.filter(node => node.getClientRects().length).map(node => node.getBoundingClientRect());
+      return { x: (a.right + b.left) / 2, y: (a.top + a.bottom) / 2 };
+    });
+    const hit = await page.evaluate(({ x, y }) => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
-      return root.querySelector<HTMLElement>(".test-pin")!.getBoundingClientRect().top;
-    })).toBe(resting.top);
+      return root.elementFromPoint(x, y)?.className;
+    }, gap);
+    expect(hit).toBe("design-quickbar");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the phone sheet's controls clear of its sticky footer", async () => {
+    const { page, errors } = await open("dark", { width: 390, height: 844 }, "reduce", true);
+    await pick(page, "#card");
+    await expandSheet(page);
+    const footer = await rect(page, ".design-inspector__bar");
+    expect(await page.locator(".design-inspector__controls").evaluate(node => parseFloat(getComputedStyle(node).scrollPaddingBottom))).toBeCloseTo(footer.height, 0);
+    const last = page.locator(".design-inspector__controls :is(input,button,select):visible").last();
+    await last.focus();
+    await frames(page);
+    expect((await last.evaluate(node => node.getBoundingClientRect().bottom))).toBeLessThanOrEqual(footer.top + 1);
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -595,7 +630,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
-  it("takes two Escapes: the first cancels an edit and lands on the bar, the second moves to the panel heading, never Close", async () => {
+  it("takes three Escapes: cancel the edit in the field, move to the bar, then the panel heading, never Close", async () => {
     const { page, errors } = await open("dark");
     await pick(page, "#card");
     const radius = page.locator(field("border-radius"));
@@ -603,6 +638,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await radius.fill("30");
     await page.keyboard.press("Escape");
     await expect.poll(() => radius.inputValue()).toBe("10");
+    expect(await focused(page)).toContain("border-radius");
+    await page.keyboard.press("Escape");
     await expect.poll(() => focused(page)).toContain("design-quickbar|");
     await page.keyboard.press("Escape");
     await expect.poll(() => focused(page)).toContain("design-inspector__target");
@@ -618,13 +655,15 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
-  it("holds Design mode through two quick Escapes from a field", async () => {
+  it("holds Design mode through three quick Escapes from a field", async () => {
     const { page, errors } = await open("dark");
     expect(await focused(page)).toContain("design-inspector__heading");
     await pick(page, "#card");
     const radius = page.locator(field("border-radius"));
     await radius.focus();
     await radius.fill("30");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(30);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(30);
     await page.keyboard.press("Escape");
@@ -737,7 +776,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
-  it("keeps Escape from the host page: two presses in a field reach no window listener", async () => {
+  it("keeps Escape from the host page: three presses in a field reach no window listener", async () => {
     const { page, errors } = await open("dark");
     await pick(page, "#card");
     await page.evaluate(() => {
@@ -749,6 +788,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
       document.addEventListener("keydown", count);
     });
     await page.locator(field("border-radius")).focus();
+    await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await expect.poll(() => focused(page)).toContain("design-quickbar|");
     await page.keyboard.press("Escape");

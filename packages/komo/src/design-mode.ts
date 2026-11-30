@@ -526,6 +526,9 @@ export function createDesignMode(options: DesignModeOptions) {
   }
   // Style edits resize the selection; the outline follows it.
   const resized = typeof ResizeObserver === "function" ? new ResizeObserver(scheduleOutline) : null;
+  // A focused or scrolled-to control in the phone sheet stays clear of the footer (quickBarStyles).
+  if (typeof ResizeObserver === "function")
+    new ResizeObserver(() => controls.style.setProperty("--footer", `${bar.offsetHeight}px`)).observe(bar);
   function select(element: Element | null) {
     if (!isDesignTarget(element) || !element.isConnected || options.host.contains(element)) return;
     views?.settle();

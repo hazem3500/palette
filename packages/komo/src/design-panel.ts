@@ -282,8 +282,8 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
   // The frame then stands in for the canvas, so the next Escape still leaves Design mode.
   const letGo = () => {
     const root = control.getRootNode() as Document | ShadowRoot;
-    if (root.activeElement !== control) return;
-    const frame = !control.closest(".design-quickbar") && root.querySelector?.<HTMLElement>(".design-geometry__frame");
+    if (root.activeElement !== control || control.closest(".design-quickbar")) return;
+    const frame = root.querySelector?.<HTMLElement>(".design-geometry__frame");
     if (!frame || !frame.getClientRects().length) return control.blur();
     frame.dataset.landed = "";
     frame.addEventListener("blur", () => delete frame.dataset.landed, { once: true });
