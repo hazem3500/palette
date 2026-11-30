@@ -7,8 +7,9 @@ type Context = Pick<PanelContext, "element" | "begin" | "apply" | "commit" | "ca
 type Mode = "float" | "sheet";
 type Side = "above" | "below" | "right" | "left";
 
-// The selection's resize handles and readouts reach this far past its edge; the bar keeps clear of them.
-const CLEAR = 20, EDGE = 12;
+// The selection's resize handles and readouts reach this far past its edge; the bar keeps clear of them, and of the
+// 44px area around each margin handle, which sits up to 12px outside the margin box.
+const CLEAR = 36, EDGE = 12;
 const sides: Side[] = ["above", "below", "right", "left"];
 const smooth = "cubic-bezier(.22,1,.36,1)";
 // Missing matchMedia (jsdom) reads as a calm, wide screen.

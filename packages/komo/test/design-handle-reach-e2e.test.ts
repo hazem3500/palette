@@ -241,4 +241,25 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("keeps the quick bar off the 44px area around every margin handle at 1280", async () => {
+    for (const selector of ["#hero-title", "#kpi-customers", "#kpi-revenue"]) {
+      const { page, errors } = await playgroundSelect(selector, { width: 1280, height: 800 });
+      const found = await page.evaluate(() => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const bar = root.querySelector(".design-quickbar")!.getBoundingClientRect();
+        const handles = [...root.querySelectorAll<HTMLElement>(".design-spacing__handle[data-kind=margin]")].filter(node => node.getClientRects().length);
+        const covered = handles.filter(node => {
+          const b = node.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+          return x + 22 > bar.left && x - 22 < bar.right && y + 22 > bar.top && y - 22 < bar.bottom;
+        }).map(node => node.dataset.side);
+        return { handles: handles.length, bar: bar.width, covered };
+      });
+      expect(found.handles, selector).toBeGreaterThan(0);
+      expect(found.bar, selector).toBeGreaterThan(0);
+      expect(found.covered, selector).toEqual([]);
+      expect(errors).toEqual([]);
+      await page.close();
+    }
+  });
 });
