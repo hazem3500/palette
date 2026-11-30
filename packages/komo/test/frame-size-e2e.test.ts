@@ -314,7 +314,11 @@ describe.skipIf(!chrome)("Frame size controls", () => {
     await page.screenshot({ path: join(shots, "scaled-tip.png") });
     await hint.getByRole("button", { name: "Use 100%", exact: true }).click();
     await page.waitForTimeout(150);
-    expect((await frame(page)).scale).toBe("100%");
+    const full = await frame(page);
+    expect(full.scale).toBe("100%");
+    // It opens at the page's start, never scrolled sideways.
+    near(full.rect.left, 24, "starts at the stage's left");
+    expect(await page.evaluate(() => [document.scrollingElement!.scrollLeft, document.querySelector("main")!.scrollLeft])).toEqual([0, 0]);
     expect(await hint.isVisible()).toBe(false);
     // Seen through once, it stays away, also back at Fit and after a reload.
     await frameZoom(page, "Fit");

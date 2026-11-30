@@ -50,7 +50,8 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__handle[data-side=left],.design-spacing__handle[data-side=right]{cursor:ew-resize}
 .design-spacing__handle[data-active]::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}
 .design-spacing[data-dragging] .design-spacing__line,.design-spacing[data-dragging] .design-spacing__label[data-kind=measure]{display:none}
-.design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}`;
+.design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}
+@media (pointer:coarse){.design-spacing__handle::before{content:'';position:absolute;inset:calc(var(--hit)/2 - 22px)}}`;
 
 type Drag = {
   element: DesignTarget; kind: Kind; side: Side; pointer: number; source: Element;
