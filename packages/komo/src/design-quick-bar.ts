@@ -12,6 +12,18 @@ type Side = "above" | "below" | "right" | "left";
 // 44px area around each margin handle, which sits up to 12px outside the margin box.
 const CLEAR = 36, EDGE = 12;
 const sides: Side[] = ["above", "below", "right", "left"];
+/** The boxes of the page's visible text, so the floating bar can keep off them. */
+function textBoxes(vw: number, vh: number) {
+  const boxes: DOMRect[] = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let node = walker.nextNode(), seen = 0; node && seen < 4000; node = walker.nextNode(), seen++) {
+    if (!node.nodeValue?.trim()) continue;
+    const parent = node.parentElement;
+    if (!parent || parent.closest("script,style,noscript")) continue;
+    range.selectNodeContents(node);
+    for (const box of range.getClientRects()) if (box.width && box.height && box.right > 0 && box.bottom > 0 && box.left < vw && box.top < vh) boxes.push(box);
+  }
+  return boxes;
+}
 const smooth = "cubic-bezier(.22,1,.36,1)";
 // Missing matchMedia (jsdom) reads as a calm, wide screen.
 const query = (text: string) => globalThis.matchMedia?.(text);
@@ -368,6 +380,9 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     };
     // The rulers' badges (halfway along each measured gap) and the frame-size controls are off limits in every slot.
     const clash = (x: number, y: number) => hits.some((b) => x - 4 < b.right && b.left < x + width + 4 && y - 4 < b.bottom && b.top < y + height + 4);
+    // Page text is avoided too: the bar prefers a slot over empty space and only covers text when every side would.
+    let words: DOMRect[] | undefined;
+    const covers = (x: number, y: number) => (words ??= textBoxes(vw, vh)).some((b) => x < b.right && b.left < x + width && y < b.bottom && b.top < y + height);
     // While the selection is unchanged the bar never re-slots: it stays put (kept inside the viewport and off the
     // panel) and a ruler badge on top of it only dims it. Growing into the bar, or a new selection, places it again.
     if (!move && at && !wasHidden) {
@@ -396,20 +411,26 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     const free = (name: Side): [number, number] | null => {
       if (room[name] < 0) return null;
       const spot = aligned(name);
-      return clash(...spot) ? null : spot;
+      return clash(...spot) || covers(...spot) ? null : spot;
     };
     // Last resort: slide along the selection's edge, snapping to its start or end.
     const slide = (name: Side): [number, number] | null => {
       if (room[name] < 0) return null;
       const [x, y] = aligned(name), across = name === "above" || name === "below";
       const tries: [number, number][] = across ? [[clampX(rect.left), y], [clampX(rect.right - width), y]] : [[x, clampY(rect.top)], [x, clampY(rect.bottom - height)]];
-      return tries.find(([px, py]) => !clash(px, py)) ?? null;
+      return tries.find(([px, py]) => !clash(px, py) && !covers(px, py)) ?? null;
+    };
+    // Last resort: any side that is clear of badges, even over text.
+    const bare = (name: Side): [number, number] | null => {
+      if (room[name] < 0) return null;
+      const spot = aligned(name);
+      return clash(...spot) ? null : spot;
     };
     // A scroll keeps the side it has while it is free; otherwise the opposite side is tried first.
     const previous = side;
     const order = side ? [...new Set([side, sides[sides.indexOf(side) ^ 1], ...sides])] : sides;
-    if (!side || !free(side)) side = order.find(free) ?? order.find(slide) ?? sides.reduce((best, name) => room[name] > room[best] ? name : best);
-    const [x, y] = free(side) ?? slide(side) ?? aligned(side);
+    if (!side || !free(side)) side = order.find(free) ?? order.find(slide) ?? order.find(bare) ?? sides.reduce((best, name) => room[name] > room[best] ? name : best);
+    const [x, y] = free(side) ?? slide(side) ?? bare(side) ?? aligned(side);
     const from = at;
     write(x, y);
     fade(clash(x, y));

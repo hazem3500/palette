@@ -527,7 +527,7 @@ export function bindSpacing(hooks: Hooks) {
           const x = clampX(cx + sx * dx), y = clampY(cy + sy * dy);
           if (x < L || x > R || y < T || y > B) continue;
           const area: Box = [x - half, y - half, x + half, y + half];
-          if (barred.some(other => meets(area, other))) continue;
+          if (barred.some(other => meets(area, other)) || texts.some(text => meets([x - 11, y - 11, x + 11, y + 11], text))) continue;
           const cost = dx + dy + (h >= 40 && dy < 14 ? 30 : 0) + (h >= 40 && sy < 0 ? 20 : 0);
           if (cost < least) { least = cost; spot = [x, y]; }
         }
