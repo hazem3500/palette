@@ -3370,39 +3370,54 @@ export function initComments(options: CommentsOptions): CommentsController {
   const nudgeWatch = new MutationObserver(() => {
     nudgeFrame ||= requestAnimationFrame(() => { nudgeFrame = 0; nudgePins(); });
   });
-  let nudgeGeometry: Element | null = null;
+  let nudgeGeometry: Element | null = null, nudgeSpacing: Element | null = null;
   nudgeWatch.observe(shadow, { childList: true });
   nudgeWatch.observe(pins, { childList: true });
   abort.signal.addEventListener("abort", () => nudgeWatch.disconnect());
   function nudgePins() {
-    const surface = shadow.querySelector(".design-geometry");
+    const surface = shadow.querySelector(".design-geometry"), spacing = shadow.querySelector(".design-spacing");
     if (surface && surface !== nudgeGeometry) {
       nudgeGeometry = surface;
       nudgeWatch.observe(surface, { attributes: true, subtree: true, attributeFilter: ["style", "hidden", "data-on"] });
+    }
+    if (spacing && spacing !== nudgeSpacing) {
+      nudgeSpacing = spacing;
+      nudgeWatch.observe(spacing, { attributes: true, subtree: true, attributeFilter: ["style", "hidden"] });
     }
     const frame = surface?.matches("[data-on]:not([hidden])") ? surface.querySelector<HTMLElement>(".design-geometry__frame") : null;
     const items = [...pins.children] as HTMLElement[];
     const box = frame?.getClientRects().length ? frame.getBoundingClientRect() : null;
     const resting = (item: HTMLElement) => item.style.getPropertyValue("--nudge") || item.style.getPropertyValue("--nudge-y");
     if (!box && !items.some(resting)) return;
-    // Each corner's real resize hit area (a finger's is far larger than the 7px square), else the square plus a margin.
+    // Every resize and spacing handle's real hit area (a finger's is far larger than its drawn square) is kept clear,
+    // and a corner without one keeps a small square around it.
     const reach = 10;
-    const corners = !box ? [] : [["nw", box.left, box.top, -1], ["ne", box.right, box.top, 1], ["sw", box.left, box.bottom, -1], ["se", box.right, box.bottom, 1]].map(([name, x, y, side]) => {
-      const hit = surface!.querySelector<HTMLElement>(`.design-geometry__handle[data-handle="${name}"]`);
-      const area = hit?.getClientRects().length ? hit.getBoundingClientRect() : null;
-      return { side: side as number, left: area ? area.left : (x as number) - reach, right: area ? area.right : (x as number) + reach, top: area ? area.top : (y as number) - reach, bottom: area ? area.bottom : (y as number) + reach };
-    });
+    type Area = { left: number; right: number; top: number; bottom: number };
+    const areas: Area[] = !box ? [] : [...shadow.querySelectorAll<HTMLElement>(".design-geometry__handle, .design-spacing__handle")]
+      .filter((node) => node.getClientRects().length)
+      .map((node) => node.getBoundingClientRect())
+      .concat([[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]].map(([x, y]) => new DOMRect(x - reach, y - reach, 2 * reach, 2 * reach)));
+    const across = box ? (box.left + box.right) / 2 : 0;
     const shifts = items.map((item): [number, number] => {
       const rect = item.getBoundingClientRect();
       const nowX = parseFloat(item.style.getPropertyValue("--nudge")) || 0, nowY = parseFloat(item.style.getPropertyValue("--nudge-y")) || 0;
-      const left = rect.left - nowX, right = rect.right - nowX, top = rect.top - nowY, bottom = rect.bottom - nowY;
-      const area = corners.find((c) => left < c.right && right > c.left && top < c.bottom && bottom > c.top);
-      if (!area) return [0, 0];
-      const outward = area.side < 0 ? area.left - right : area.right - left, inward = area.side < 0 ? area.right - left : area.left - right;
-      const fits = (dx: number) => left + dx >= 0 && right + dx <= innerWidth;
-      if (fits(outward)) return [outward, 0];
-      if (fits(inward)) return [inward, 0];
-      return [0, area.bottom - top];
+      const base: Area = { left: rect.left - nowX, right: rect.right - nowX, top: rect.top - nowY, bottom: rect.bottom - nowY };
+      const overlap = (dx: number, dy: number) => areas.reduce((sum, o) => {
+        const w = Math.min(base.right + dx, o.right) - Math.max(base.left + dx, o.left), h = Math.min(base.bottom + dy, o.bottom) - Math.max(base.top + dy, o.top);
+        return w > 0.5 && h > 0.5 ? sum + w * h : sum;
+      }, 0);
+      if (!overlap(0, 0)) return [0, 0];
+      const xs = new Set([0]), ys = new Set([0]);
+      for (const o of areas) { xs.add(o.left - base.right); xs.add(o.right - base.left); ys.add(o.bottom - base.top); }
+      let best: [number, number] = [0, 0], cost = Infinity;
+      for (const dx of xs) for (const dy of ys) {
+        if (base.left + dx < 0 || base.right + dx > innerWidth || base.top + dy < 0 || base.bottom + dy > innerHeight) continue;
+        // Fewest overlapped pixels first, then the shortest step, outward from the selection before inward.
+        const inward = (base.left + base.right) / 2 < across ? dx > 0 : dx < 0;
+        const total = overlap(dx, dy) * 1000 + Math.abs(dx) + Math.abs(dy) * 1.5 + (inward ? 0.5 : 0);
+        if (total < cost) { cost = total; best = [dx, dy]; }
+      }
+      return best;
     });
     items.forEach((item, index) => {
       const [dx, dy] = shifts[index];
