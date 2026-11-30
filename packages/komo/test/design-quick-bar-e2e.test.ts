@@ -336,9 +336,13 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(await where()).toBe("bar");
     // With the bar hidden, Shift+Tab goes to the selection's outline, never the page.
     await width.focus();
-    await page.locator(bar).evaluate(node => { (node as HTMLElement).hidden = true; });
+    // Any redraw places the bar again and shows it, so it is hidden just before the key reaches the inspector.
+    await page.locator(bar).evaluate(node => {
+      const hide = (event: KeyboardEvent) => { if (event.key === "Tab") { (node as HTMLElement).hidden = true; removeEventListener("keydown", hide, true); } };
+      addEventListener("keydown", hide, true);
+    });
     await page.keyboard.press("Shift+Tab");
-    expect(await where()).toBe("frame");
+    await expect.poll(where).toBe("frame");
     expect(errors).toEqual([]);
     await page.close();
   });
