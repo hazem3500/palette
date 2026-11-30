@@ -41,10 +41,6 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 :host(.light) .design-spacing{--sp-pad:#2e8b3a;--sp-mar:#c2650d}
 .design-spacing[hidden],.design-spacing [hidden]{display:none}
 .design-spacing__route[hidden]{display:none}
-.design-inspector__heading:has(>.design-spacing__route:not([hidden])){flex-wrap:wrap;padding-bottom:8px}
-.design-inspector__heading:has(>.design-spacing__route:not([hidden]))::after{content:'';flex-basis:100%;order:1}
-.design-inspector__heading>.design-spacing__route{order:2;margin-left:auto;position:relative}
-.design-inspector__heading>.design-spacing__route~.design-spacing__route{margin-left:8px}
 :host(.design-active[data-palette-overlays-hidden]) .design-spacing{visibility:hidden}
 .design-spacing>*{position:fixed;left:0;top:0;box-sizing:border-box;transform-origin:0 0;will-change:transform}
 .design-spacing__band{width:1px;height:1px}
@@ -57,12 +53,18 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__label[data-kind=padding]{color:#b8e6b8}.design-spacing__label[data-kind=margin]{color:#ffd0a0}
 :host(.light) .design-spacing__label[data-kind=padding]{color:#1f6a29}:host(.light) .design-spacing__label[data-kind=margin]{color:#8f4a06}
 .design-spacing__label[data-kind=measure]{background:var(--sp-red);color:var(--sp-ink);box-shadow:none}
-.design-spacing__route[data-kind=padding]{border-color:var(--sp-pad);color:#b8e6b8}
-:host(.light) .design-spacing__route[data-kind=padding]{color:#1f6a29}
-.design-spacing__route{pointer-events:auto;min-width:44px;min-height:44px;padding:0 14px;border:1.5px solid var(--sp-mar);border-radius:22px;background:#1c1c1ce6;color:#ffd0a0;font:600 12px system-ui,sans-serif;white-space:nowrap}
-:host(.light) .design-spacing__route{background:#fffffff2;color:#8f4a06}
+.design-spacing__route{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-width:44px;min-height:44px;padding:0 14px 0 12px;border:0;border-radius:22px;background:#1c1c1cf2;box-shadow:0 0 0 1px #ffffff26,0 4px 14px #0000004d;color:#eee;font:500 12px system-ui,sans-serif;white-space:nowrap;--hue:var(--sp-mar,#e8913a)}
+.design-spacing__route[data-kind=padding]{--hue:var(--sp-pad,#5fae5f)}
+.design-spacing__route>*{pointer-events:none}
 /* The pill's rounded corners press the chip too, so every point of its 44px box is its own. */
-.design-spacing__route::after{content:'';position:absolute;inset:-1.5px}
+.design-spacing__route::after{content:'';position:absolute;inset:0}
+.design-spacing__route svg{flex:none;width:16px;height:16px;color:var(--hue)}
+:host(.light) .design-spacing__route{background:#fffffff2;color:#1c1c1c;box-shadow:0 0 0 1px #00000026,0 4px 14px #0000001f}
+/* In the sheet's header the chip is an icon button like fold and close. */
+.design-inspector .design-inspector__heading>.design-spacing__route{position:relative;flex:none;min-width:28px;height:28px;min-height:0;padding:0;border-radius:7px;background:none;box-shadow:none;justify-content:center}
+.design-inspector .design-inspector__heading>.design-spacing__route>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (pointer:coarse){.design-inspector .design-inspector__heading>.design-spacing__route{min-width:44px;height:44px}}
+@media (hover:hover) and (pointer:fine){.design-inspector .design-inspector__heading>.design-spacing__route:hover{background:#161616}}
 .design-spacing__handle{pointer-events:auto;touch-action:none;width:var(--hit);height:var(--hit)}
 .design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:var(--hue);box-shadow:0 0 0 1.5px #fff,0 1px 3px #0004}
 .design-spacing__handle[data-side=top]::after,.design-spacing__handle[data-side=bottom]::after{width:18px;height:5px}
@@ -116,8 +118,14 @@ export function bindSpacing(hooks: Hooks) {
   const values = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('label', { kind, side }) })));
   const handles = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('handle', { kind, side }) })));
   // A margin or padding handle a phone has no clear spot for is still reachable: a chip opens that kind's fields one side at a time.
+  // Margin: a solid box inside a dashed edge; padding: a dashed box inside a solid edge.
+  const glyph: Record<Kind, string> = {
+    margin: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2" stroke-dasharray="2 2"/><rect x="5" y="5" width="6" height="6" rx="1" fill="currentColor" stroke="none"/></svg>',
+    padding: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2"/><rect x="5" y="5" width="6" height="6" rx="1" stroke-dasharray="2 1.5"/></svg>',
+  };
   const chip = (kind: Kind, text: string, label: string) => {
-    const node = surface.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'design-spacing__route', textContent: text }));
+    const node = surface.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'design-spacing__route' }));
+    node.innerHTML = glyph[kind] + `<span>${text}</span>`;
     node.dataset.kind = kind;
     node.setAttribute('aria-label', label);
     node.hidden = true;
@@ -297,9 +305,9 @@ export function bindSpacing(hooks: Hooks) {
             .every(([fx, fy]) => scope.elementFromPoint(at.left + at.width * fx, at.top + at.height * fy) === route);
         };
         const y = spots.find(top => free(top) && reachable(top));
-        // With no clear spot on the page a chip rides on its own row in the sheet's header, where it covers nothing and leaves the name whole.
+        // With no clear spot on the page a chip becomes an icon button in the sheet's header, beside fold and close.
         const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
-        if (y === undefined && header) { header.append(route); route.style.transform = 'none'; }
+        if (y === undefined && header) { if (route.parentElement !== header) header.insertBefore(route, header.querySelector('.design-inspector__fold')); route.style.transform = 'none'; }
         else {
           if (route.parentElement !== surface) surface.append(route);
           if (y === undefined) route.hidden = true;
