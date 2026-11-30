@@ -46,6 +46,10 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:var(--hue);box-shadow:0 0 0 1.5px #fff,0 1px 3px #0004}
 .design-spacing__handle[data-side=top]::after,.design-spacing__handle[data-side=bottom]::after{width:18px;height:5px}
 .design-spacing__handle[data-side=left]::after,.design-spacing__handle[data-side=right]::after{width:5px;height:18px}
+.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin]:is([data-side=top],[data-side=bottom]){height:8px}.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin]:is([data-side=left],[data-side=right]){width:8px}
+.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=bottom]{margin-top:8px}.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=right]{margin-left:8px}
+.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=top]::after{top:100%}.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=left]::after{left:100%}
+.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=bottom]::after{top:0}.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=right]::after{left:0}
 .design-spacing__handle[data-kind=padding]{--hue:var(--sp-pad)}.design-spacing__handle[data-kind=margin]{--hue:var(--sp-mar)}
 .design-spacing__handle[data-side=top],.design-spacing__handle[data-side=bottom]{cursor:ns-resize}
 .design-spacing__handle[data-side=left],.design-spacing__handle[data-side=right]{cursor:ew-resize}
@@ -158,6 +162,7 @@ export function bindSpacing(hooks: Hooks) {
     const element = hooks.selected();
     const visible = hooks.enabled() && !hooks.before() && !!element?.isConnected && isHTMLElement(element);
     surface.hidden = !visible;
+    surface.toggleAttribute('data-touch', touch);
     if (!visible) { if (drag) finish(true); return; }
     const el = element as HTMLElement;
     const rect = screenRect(el);
@@ -262,7 +267,7 @@ export function bindSpacing(hooks: Hooks) {
       for (const { kind, side, node } of handles) {
         if (kind === 'padding' && !roomy) continue;
         const f = frames[kind], value = at(kind, side) * scale(side);
-        const offset = Math.max(value / 2, kind === 'padding' ? 3 : hit);
+        const offset = Math.max(value / 2, kind === 'padding' ? 12 : half);
         const sign = kind === 'padding' ? 1 : -1;
         const x = side === 'left' ? f.L + sign * offset : side === 'right' ? f.R - sign * offset : (f.L + f.R) / 2;
         const y = side === 'top' ? f.T + sign * offset : side === 'bottom' ? f.B - sign * offset : (f.T + f.B) / 2;

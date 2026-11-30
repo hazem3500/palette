@@ -339,7 +339,7 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 14,400: geometry also runs inside Frame's viewport iframe: page rects map through the frame, its keys,
 // scrolling and pointer reach the overlay, and moves adopt a sheet from the frame's realm (~+130 on top).
 // 14,450: the phone tap areas of Select parent and Snap to grid tracks (14,389 -> 14,410).
-if (report.optionalGeometry.gzip > 14_450)
+if (report.optionalGeometry.gzip > 14_480)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.

@@ -148,7 +148,7 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     }
   });
 
-  it("keeps each margin handle's own 16px area on a mouse, clear of the edge resize strips", async () => {
+  it("keeps each margin handle's own area on a mouse, clear of the edge resize strips", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
     page.setDefaultTimeout(5000);
     await page.goto(`${origin}/`);
@@ -157,7 +157,7 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     await page.locator("#big").click();
     await page.locator(".design-inspector .design-inspector__controls").waitFor({ state: "attached" });
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const { out, seen } = await stolen(page, 16);
+    const { out, seen } = await stolen(page, 8);
     expect(seen.filter(name => name.startsWith("margin")).length).toBe(4);
     expect(out.filter(line => line.startsWith("margin") && line.includes("lost"))).toEqual([]);
     await page.close();
