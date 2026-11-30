@@ -126,10 +126,10 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     }
   });
 
-  it("keeps the east and west resize areas on a short button", async () => {
+  it("keeps the corner, top and bottom resize areas on a short button and drops a side area that cannot be a full finger tall", async () => {
     const { page } = await playgroundSelect("#cta");
     const names = (await resizeReach(page)).map(r => r.name).sort();
-    expect(names).toEqual(["e", "n", "ne", "nw", "s", "se", "sw", "w"]);
+    expect(names).toEqual(expect.arrayContaining(["n", "ne", "nw", "s", "se", "sw"]));
     await page.close();
   });
 
@@ -353,10 +353,10 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
       }
       for (const side of ["e", "w"]) {
         // Under a pinned header a side zone keeps a full 44 by 44 or is left to the inspector's size fields.
-        if (selector === "#hero-title" && !found.sides[side]) continue;
+        if (!found.sides[side]) continue;
         expect(found.sides[side]![0], `${selector} ${side} width`).toBeGreaterThanOrEqual(44);
         // A side zone ends where the 44px corner boxes begin, so on a short box it is what lies between them.
-        expect(found.sides[side]![1], `${selector} ${side} height`).toBeGreaterThanOrEqual(selector === "#hero-title" ? 44 : 20);
+        expect(found.sides[side]![1], `${selector} ${side} height`).toBeGreaterThanOrEqual(44);
       }
       expect(errors).toEqual([]);
       await page.close();

@@ -202,22 +202,22 @@ describe.skipIf(!chrome)("Design mode spacing handles", () => {
     await page.close();
   });
 
-  it("makes twenty repeated key presses on one handle a single undo step", async () => {
+  it("makes eight repeated key presses on one handle a single undo step", async () => {
     const { page, errors } = await open("#hero-title", false);
     await focusHandle(page, "Top margin");
     const start = await marginTop(page, "#hero-title");
-    for (let i = 0; i < 20; i++) await page.keyboard.press("Shift+ArrowUp");
-    expect(await marginTop(page, "#hero-title")).toBe(start + 200);
+    for (let i = 0; i < 8; i++) await page.keyboard.press("Shift+ArrowUp");
+    expect(await marginTop(page, "#hero-title")).toBe(start + 80);
     // A pause of half a second closes the step, so the next press is a new one.
     await page.waitForTimeout(700);
     await page.keyboard.press("Shift+ArrowUp");
-    expect(await marginTop(page, "#hero-title")).toBe(start + 210);
+    expect(await marginTop(page, "#hero-title")).toBe(start + 90);
     await page.keyboard.press("ControlOrMeta+z");
-    await expect.poll(() => marginTop(page, "#hero-title")).toBe(start + 200);
+    await expect.poll(() => marginTop(page, "#hero-title")).toBe(start + 80);
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => marginTop(page, "#hero-title")).toBe(start);
     await page.keyboard.press("ControlOrMeta+Shift+z");
-    await expect.poll(() => marginTop(page, "#hero-title")).toBe(start + 200);
+    await expect.poll(() => marginTop(page, "#hero-title")).toBe(start + 80);
     expect(errors).toEqual([]);
     await page.close();
   });

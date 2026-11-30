@@ -179,7 +179,7 @@ describe.skipIf(!chrome)("Design mode slider keys", () => {
 
   it("offers a Margins chip when a phone margin handle has no spot, and it opens the side fields", async () => {
     const { page, errors } = await open("#kpi-customers", true);
-    const chip = page.locator(".design-spacing__route");
+    const chip = page.locator('.design-spacing__route[data-kind="margin"]');
     await chip.waitFor({ state: "visible" });
     expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.waitForTimeout(450);

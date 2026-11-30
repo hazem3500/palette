@@ -387,7 +387,7 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     }
   });
 
-  it("shows the corner resize squares after a tap and keeps side zones on a short button", async () => {
+  it("shows the corner resize squares after a tap and keeps only side zones that are a full finger tall on a short button", async () => {
     const { page, errors } = await playgroundSelect("#cta");
     const result = await page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
@@ -400,8 +400,8 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     });
     expect(result.opacity).toBe("1");
     expect(result.corners).toEqual([true, true, true, true]);
-    // A 43px button still has 23px between its corner zones, enough for a usable side zone.
-    expect(result.east && result.west).toBe(true);
+    // A 43px button leaves under 44px between its corner zones, so its side zones are dropped rather than made small.
+    expect(result.east || result.west).toBe(false);
     expect(errors).toEqual([]);
     await page.close();
   });
