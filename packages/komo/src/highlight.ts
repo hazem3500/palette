@@ -1,4 +1,5 @@
 import { eachFrameDocument, isElement } from "./frame-target.js";
+import { handleHeld } from "./design-hold.js";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 const visibleColor = (value: string) =>
@@ -10,6 +11,8 @@ export function drawHighlight(
   rect: Box,
   element: Element | null,
   bounds: Box = { left: 0, top: 0, right: innerWidth, bottom: innerHeight },
+  /** Redraw the box only; the corner radius stays as last drawn, so no style is read. */
+  keepRadius = false,
 ) {
   const left = Math.max(0, bounds.left, rect.left),
     top = Math.max(bounds.top, rect.top);
@@ -17,7 +20,7 @@ export function drawHighlight(
     bottom = Math.min(bounds.bottom, rect.bottom);
   if (right <= left || bottom <= top) return false;
   let radius = "0px";
-  if (element) {
+  if (element && !keepRadius) {
     const css = getComputedStyle(element);
     let width = parseFloat(css.width);
     if (css.boxSizing !== "border-box")
@@ -49,7 +52,7 @@ export function drawHighlight(
     top: `${rect.top}px`,
     width: `${rect.right - rect.left}px`,
     height: `${rect.bottom - rect.top}px`,
-    borderRadius: radius,
+    ...(keepRadius ? {} : { borderRadius: radius }),
     clipPath: `inset(${Math.max(bounds.top - rect.top, -4)}px ${Math.max(rect.right - bounds.right, -4)}px ${Math.max(rect.bottom - bounds.bottom, -4)}px ${Math.max(Math.max(0, bounds.left) - rect.left, -4)}px)`,
   });
   return true;
@@ -69,6 +72,8 @@ export function watchHighlight(host: HTMLElement, targets: () => Array<Element |
     frame = view.requestAnimationFrame(() => {
       frame = 0;
       update();
+      // A held handle suppresses transitions; the animation scan, a forced style pass, waits for the release.
+      if (handleHeld()) return;
       for (const target of targets())
         for (let node = target; node?.isConnected; node = node.parentElement)
           if (node.getAnimations?.().some(animation => animation.playState === "running")) {
