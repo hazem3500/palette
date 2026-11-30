@@ -194,4 +194,64 @@ describe.skipIf(!chrome)("Design mode slider keys", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+  it("announces what undo and redo changed", async () => {
+    const { page, errors } = await open("#hero-title", false);
+    await focusHandle(page, "Top margin");
+    const start = await marginTop(page, "#hero-title");
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => page.locator('.sr-only[aria-live="polite"]').textContent()).toBe(`Undid margin top, ${start}px`);
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await expect.poll(() => page.locator('.sr-only[aria-live="polite"]').textContent()).toBe(`Redid margin top, ${start + 3}px`);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("shows the value with px beside the hovered handle, outside the selection outline", async () => {
+    const { page, errors } = await open("#hero-title", false);
+    const handle = page.locator('.design-spacing__handle[aria-label="Top margin"]');
+    await handle.hover();
+    await frames(page);
+    const value = page.locator(".design-spacing__label:visible");
+    expect(await value.textContent()).toMatch(/^\d+(\.\d+)?px$/);
+    const [v, h, target] = [await value.boundingBox(), await handle.boundingBox(), await page.locator("#hero-title").boundingBox()];
+    // Clear of the outline, and within a handle's width of the handle itself.
+    expect(v!.y + v!.height).toBeLessThanOrEqual(target!.y + 1);
+    expect(Math.hypot(v!.x + v!.width / 2 - (h!.x + h!.width / 2), v!.y + v!.height / 2 - (h!.y + h!.height / 2))).toBeLessThanOrEqual(h!.height + 24);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps phone handles off the sticky header and joins any handle that is not on its edge", async () => {
+    const { page, errors } = await open("h1", true);
+    const state = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const bars = [...document.querySelectorAll<HTMLElement>("body *")].filter(n => ["fixed", "sticky"].includes(getComputedStyle(n).position) && !n.contains(document.querySelector("h1")) && n.getBoundingClientRect().height < 200).map(n => n.getBoundingClientRect());
+      const handles = [...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(n => n.getClientRects().length).map(n => ({ label: n.getAttribute("aria-label"), box: n.getBoundingClientRect() }));
+      const links = [...root.querySelectorAll<HTMLElement>(".design-spacing__link")].filter(n => !n.hidden).length;
+      const target = document.querySelector("h1")!.getBoundingClientRect();
+      const overlap = handles.filter(h => bars.some(b => h.box.left < b.right && b.left < h.box.right && h.box.top < b.bottom && b.top < h.box.bottom)).map(h => h.label);
+      const apart = handles.filter(h => (h.label ?? "").endsWith("margin") && Math.min(Math.abs(h.box.bottom - target.top), Math.abs(h.box.top - target.bottom), Math.abs(h.box.right - target.left), Math.abs(h.box.left - target.right)) > 2).length;
+      return { overlap, links, apart };
+    });
+    expect(state.overlap).toEqual([]);
+    expect(state.links).toBeGreaterThanOrEqual(state.apart);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("reads the page's text once for a whole phone drag", async () => {
+    const { page, errors } = await open("#hero-title", true);
+    await page.evaluate(() => { (window as any).passes = 0; const make = document.createTreeWalker.bind(document); document.createTreeWalker = ((...args: Parameters<Document["createTreeWalker"]>) => { (window as any).passes++; return make(...args); }) as never; });
+    const box = (await page.locator(".design-spacing__handle:visible").first().boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    const times: number[] = [];
+    for (let i = 1; i <= 24; i++) { await page.mouse.move(box.x + box.width / 2 + i, box.y + box.height / 2 + i); const t = Date.now(); await frames(page); times.push(Date.now() - t); }
+    const during = await page.evaluate(() => (window as any).passes);
+    await page.mouse.up();
+    expect(during).toBeLessThanOrEqual(1);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });

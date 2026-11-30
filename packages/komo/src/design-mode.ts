@@ -805,6 +805,17 @@ export function createDesignMode(options: DesignModeOptions) {
       [(isHTMLElement(element) ? textTools?.proposal(element) : undefined), reactPanelModule?.proposedDesignChanges(element), geometry?.proposal(element)],
       reactPanelModule?.designContext(element, options.design));
   }
+  /** What an Undo or Redo changed, for the live region: "Undid left padding, 20px". */
+  function said(verb: "Undid" | "Redid", edit?: { kind?: string; element?: DesignTarget; property?: string; spoken?: string }) {
+    if (!edit) return verb === "Undid" ? "Undone" : "Redone";
+    if (edit.kind === "text") return `${verb} text edit`;
+    if (edit.kind === "token") return `${verb} token change`;
+    if (edit.kind === "discard") return `${verb} discard all`;
+    const property = edit.property ?? edit.spoken;
+    if (!property || !edit.element) return `${verb} change`;
+    const value = edit.element.isConnected ? getComputedStyle(edit.element).getPropertyValue(property).trim() : "";
+    return `${verb} ${property.replace(/^--/, "").replace(/-/g, " ")}${value ? `, ${value}` : ""}`;
+  }
   undo.addEventListener("click", () => {
     // Undo after Discard all brings the whole set back; Redo discards it again.
     if (views?.restore()) {
@@ -848,7 +859,7 @@ export function createDesignMode(options: DesignModeOptions) {
     // Undo returns to After, but the selection and its handles stay decorated.
     if (selected) { decorating = true; renderOutlines(); }
     updateActions();
-    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: "Undone" }));
+    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: said("Undid", edit) }));
     // A redrawn field gets its focus back (refocus); a control still shown keeps it. Otherwise focus
     // goes to Undo, or to the selection once nothing is left to undo, never to Exit.
     const now = options.root.activeElement;
@@ -866,7 +877,7 @@ export function createDesignMode(options: DesignModeOptions) {
     renderOutlines();
     if (selected) { decorating = true; renderOutlines(); }
     updateActions();
-    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: "Redone" }));
+    options.root.dispatchEvent(new CustomEvent("palette-announce", { detail: said("Redid", next[0]) }));
     // As for Undo: a redrawn field gets its focus back, a control still shown keeps it; otherwise
     // Redo, or the selection once nothing is left to redo, never Exit.
     const now = options.root.activeElement;

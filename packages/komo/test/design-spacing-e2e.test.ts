@@ -104,7 +104,7 @@ describe.skipIf(!chrome)("on-canvas spacing handles and distance guides", () => 
     await page.mouse.move(5, 5);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     expect(await shown().count()).toBe(0);
-    for (const [kind, side, value] of [["padding", "left", "20"], ["padding", "top", "16"], ["margin", "left", "32"], ["margin", "top", "24"]]) {
+    for (const [kind, side, value] of [["padding", "left", "20px"], ["padding", "top", "16px"], ["margin", "left", "32px"], ["margin", "top", "24px"]]) {
       const box = (await handle(page, kind, side).boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await expect.poll(() => shown().allTextContents()).toEqual([value]);
@@ -113,7 +113,7 @@ describe.skipIf(!chrome)("on-canvas spacing handles and distance guides", () => 
     // The handles are keyboard-focusable controls now, so the surface itself can't be hidden from assistive tech;
     // everything that only decorates (bands, lines, labels, links) still is.
     expect(await page.locator(".design-spacing").getAttribute("aria-hidden")).toBeNull();
-    expect(await page.locator(".design-spacing > :not(.design-spacing__handle):not([aria-hidden=true])").count()).toBe(0);
+    expect(await page.locator(".design-spacing > :not(.design-spacing__handle):not(.design-spacing__route):not([aria-hidden=true])").count()).toBe(0);
     expect(await page.locator(".design-spacing__handle[aria-hidden]").count()).toBe(0);
     await page.screenshot({ path: join(shots, "bands.png") });
     await page.close();

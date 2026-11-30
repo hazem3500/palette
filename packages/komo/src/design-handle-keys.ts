@@ -48,7 +48,7 @@ function create(hooks: Hooks) {
       if (held !== gone || (now && now !== document.body)) return;
       if (shown().includes(gone)) { gone.focus({ preventScroll: true }); return; }
       const field = items.get(gone)?.field;
-      const target = field && [...root.querySelectorAll<HTMLElement>(`[data-field-property="${CSS.escape(field)}"]`)].find(node => !node.closest('.design-quickbar'));
+      const target = field ? [...root.querySelectorAll<HTMLElement>(`[data-field-property="${CSS.escape(field)}"]`)].find(node => !node.closest('.design-quickbar')) : undefined;
       const control = target?.matches('input,select,button,textarea') ? target : target?.querySelector<HTMLElement>('input,select,button,textarea');
       if (control) { held = undefined; control.focus({ preventScroll: true }); }
     }, 150);

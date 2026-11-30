@@ -138,7 +138,7 @@ describe.skipIf(!chrome)("inspector focus and announcements", () => {
     await expect.poll(() => page.locator(".fixture-button").getAttribute("data-variant")).toBe("primary");
     await page.waitForTimeout(450);
     expect(await focused(page)).toBe("Button variant");
-    await expect.poll(() => announced(page)).toBe("Undone");
+    await expect.poll(() => announced(page)).toMatch(/^Undid /);
 
     // Before/After from the keyboard on the same control.
     await variant(page).selectOption("ghost");

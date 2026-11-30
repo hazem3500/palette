@@ -152,10 +152,36 @@ export function bindSpacing(hooks: Hooks) {
     }
     return { texts, own };
   }
+  // Pins keep a 6px gap from a handle.
   const readPins = () => [...root.querySelectorAll<HTMLElement>('.pins > :is(.pin, .pin-stack)')].filter(pin => pin.getClientRects().length).map(pin => {
     const box = pin.getBoundingClientRect();
-    return [box.left, box.top, box.right, box.bottom] as [number, number, number, number];
+    return [box.left - 6, box.top - 6, box.right + 6, box.bottom + 6] as [number, number, number, number];
   });
+  /** Fixed and sticky bars (a pinned header, a bottom bar) that a handle must not sit on, unless they hold the selection. */
+  function readPinned(el: Element, vw: number, vh: number) {
+    const doc = el.ownerDocument, view = doc.defaultView, found: Array<[number, number, number, number]> = [];
+    if (!doc.body || !view) return found;
+    let seen = 0;
+    for (const node of doc.body.querySelectorAll('*')) {
+      if (++seen > 2500) break;
+      if (hooks.options.host.contains(node) || node.contains(el) || el.contains(node)) continue;
+      const position = view.getComputedStyle(node).position;
+      if (position !== 'fixed' && position !== 'sticky') continue;
+      const box = toScreen(node.getBoundingClientRect(), view);
+      if (box.right - box.left < 1 || box.bottom - box.top < 1 || box.right < 0 || box.bottom < 0 || box.left > vw || box.top > vh) continue;
+      if ((box.right - box.left) * (box.bottom - box.top) > vw * vh * 0.6) continue;
+      found.push([box.left, box.top, box.right, box.bottom]);
+    }
+    return found;
+  }
+  // What a placement reads off the page is read once per selection and again only after a scroll, a resize or a page change (never mid-drag).
+  let obstacles: { el: Element; vw: number; vh: number; texts: Array<[number, number, number, number]>; own: Array<[number, number, number, number]>; pins: Array<[number, number, number, number]>; pinned: Array<[number, number, number, number]> } | undefined;
+  const stale = () => { if (!drag) obstacles = undefined; };
+  const obstaclesFor = (el: Element, vw: number, vh: number) => {
+    if (drag && obstacles?.el === el) return obstacles;
+    if (!obstacles || obstacles.el !== el || obstacles.vw !== vw || obstacles.vh !== vh) obstacles = { el, vw, vh, ...readText(el, vw, vh), pins: readPins(), pinned: readPinned(el, vw, vh) };
+    return obstacles;
+  };
 
   /** The box a guide measures against, or null: another hovered element, else the selection's parent while Alt is held. */
   function reference(element: DesignTarget) {
@@ -207,17 +233,22 @@ export function bindSpacing(hooks: Hooks) {
     reset();
     seen = undefined;
     try { paint(); } finally {
+      const box = seen as Rect | undefined;
       for (const node of unplaced) node.hidden = true;
       // On a phone, a margin side with no spot to hold its handle gets the chip, mid-box where no handle sits.
-      const missing = touch && !!seen && handles.some(h => h.kind === 'margin' && unplaced.has(h.node));
+      const missing = touch && !!box && handles.some(h => h.kind === 'margin' && unplaced.has(h.node));
       if (missing && route.hidden) routeAt = performance.now();
       route.hidden = !missing;
-      if (missing && seen) {
+      if (missing && box) {
         const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
-        const x = Math.min(Math.max((seen.left + seen.right) / 2 - w / 2, 8), vw - w - 8);
-        // Mid-box on a card with room clear of its resize areas; beside a small box, under it or else above it.
-        const roomy = seen.bottom - seen.top >= 140 && seen.right - seen.left >= w + 120;
-        const y = Math.min(Math.max(roomy ? (seen.top + seen.bottom) / 2 - 22 : seen.bottom + 52 <= vh ? seen.bottom + 8 : seen.top - 52, 8), vh - 52);
+        const x = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
+        // Mid-box on a card with room between its padding handles, else under or above it: the first spot clear of every handle shown.
+        const roomy = box.bottom - box.top >= 160 && box.right - box.left >= w + 120;
+        const shown = handles.filter(h => !unplaced.has(h.node)).map(h => h.node.getBoundingClientRect());
+        const free = (top: number) => !shown.some(box => x - 4 < box.right && box.left < x + w + 4 && top - 4 < box.bottom && box.top < top + 48);
+        const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom + 24, box.top - 68, box.bottom + 80, box.top - 124, box.bottom + 140]
+          .map(top => Math.min(Math.max(top, 8), vh - 52));
+        const y = spots.find(free) ?? spots[roomy ? 0 : 1];
         route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
       }
       rove.sync();
@@ -268,7 +299,7 @@ export function bindSpacing(hooks: Hooks) {
     // A handle pushed off its edge keeps a short line back to it.
     const join = (side: Side, kind: Kind, from: [number, number], to: [number, number]) => {
       const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      if (length <= hit) return;
+      if (length <= half + 1) return;
       const link = links[`${kind}-${side}`];
       link.hidden = false;
       link.style.transform = `translate(${from[0]}px,${from[1]}px) rotate(${Math.atan2(to[1] - from[1], to[0] - from[0])}rad) scale(${length},1)`;
@@ -281,7 +312,7 @@ export function bindSpacing(hooks: Hooks) {
       type Box = [number, number, number, number];
       const w = R - L, h = B - T, small = Math.min(w, h) < 60;
       // The page's text and the comment pins, read once: a margin handle keeps off both, and so does its line.
-      const { texts, own: inner } = readText(el, vw, vh), pins = readPins();
+      const { texts, own: inner, pins, pinned } = obstaclesFor(el, vw, vh);
       const textHeight = inner.length ? Math.max(...inner.map(t => t[3])) - Math.min(...inner.map(t => t[1])) : 0;
       let strict = true;
       // Where the geometry layer draws its resize areas and their dots, as it does.
@@ -335,7 +366,7 @@ export function bindSpacing(hooks: Hooks) {
               if (x >= L - 0.5 && x <= R + 0.5 && y >= T - 0.5 && y <= B + 0.5) continue;
               if (across ? x < L || x > R : y < T || y > B) continue;
               const area: Box = [x - half, y - half, x + half, y + half];
-              if (pins.some(pin => meets(area, pin)) || texts.some(text => meets([x - 11, y - 11, x + 11, y + 11], text))) continue;
+              if (pins.some(pin => meets(area, pin)) || pinned.some(bar => meets(area, bar)) || texts.some(text => meets([x - 11, y - 11, x + 11, y + 11], text))) continue;
               const crowded = texts.some(text => meets(area, text));
               if (crowded && strict) continue;
               // The line back to the box, when there is one, crosses no text.
@@ -429,17 +460,18 @@ export function bindSpacing(hooks: Hooks) {
     for (const { kind, side, node } of values) {
       const handle = handles.find(h => h.kind === kind && h.side === side)!.node, spot = spots.get(handle);
       if (!spot || (drag ? drag.source !== handle : hot !== handle)) continue;
-      const text = node.textContent = String(round(at(kind, side))), across = side === 'top' || side === 'bottom';
-      const w = text.length * 6 + 12, gap = 14;
+      const text = node.textContent = `${round(at(kind, side))}px`, across = side === 'top' || side === 'bottom';
+      const w = text.length * 6 + 12, gap = half + 4;
+      // Right beside the handle on its outer side; a padding handle sits inside the box, so its value goes just past the outline.
       let x: number, y: number;
       if (across) {
-        // Right of the pill, flipping left at the viewport edge; padding values sit just past the border.
+        // Beside the handle (flipping at the viewport edge), level with it, or just above or below the outline for a padding one.
         x = spot[0] + gap + w > vw - 4 ? spot[0] - gap - w : spot[0] + gap;
         y = kind === 'margin' ? spot[1] - 8 : side === 'top' ? T - 20 : B + 4;
       } else {
-        // Below the pill, flipping above at the viewport edge; padding values sit just past the border.
-        y = spot[1] + gap + 16 > vh - 4 ? spot[1] - gap - 16 : spot[1] + gap;
-        x = side === 'left' ? Math.min(kind === 'margin' ? spot[0] + w / 2 : L, L - 4) - w : Math.max(kind === 'margin' ? spot[0] - w / 2 : R, R + 4);
+        // A padding value sits just past the outline, below its handle's level so a margin pill beside it stays clear.
+        y = kind === 'margin' ? spot[1] - 8 : spot[1] + gap + 16 > vh - 4 ? spot[1] - gap - 16 : spot[1] + gap;
+        x = side === 'left' ? (kind === 'margin' ? spot[0] - gap - w : L - 4 - w) : (kind === 'margin' ? spot[0] + gap : R + 4);
       }
       node.hidden = false;
       node.style.setProperty('--w', `${w}px`);
@@ -504,6 +536,7 @@ export function bindSpacing(hooks: Hooks) {
     const current = drag;
     if (!current) return;
     drag = undefined;
+    obstacles = undefined;
     surface.removeAttribute('data-dragging');
     const { element, before, values: written } = current;
     const keyboard = current.pointer === -1;
@@ -534,6 +567,8 @@ export function bindSpacing(hooks: Hooks) {
       // One drag is one undo step, however many sides it set; so is a run of key presses on one handle.
       const entry = {
         element,
+        // What Undo and Redo announce: the first property this step set.
+        spoken: [...final.keys()][0],
         undo() {
           restore();
           bindings.reverse().forEach(undo => undo?.());
@@ -615,8 +650,11 @@ export function bindSpacing(hooks: Hooks) {
     window.addEventListener(type, listener as EventListener, full);
     onFrame(type, listener, full, 'window');
   };
-  listen('scroll', request);
-  listen('resize', request);
+  listen('scroll', () => { stale(); request(); });
+  listen('resize', () => { stale(); request(); });
+  const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { stale(); request(); }) : undefined;
+  watch?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  signal.addEventListener('abort', () => watch?.disconnect(), { once: true });
   listen('pointermove', ((event: PointerEvent) => {
     touch = event.pointerType === 'touch' || coarse();
     pen = event.pointerType === 'pen';
