@@ -682,7 +682,7 @@ export function bindGeometry(hooks: Hooks) {
       if (!gesture) return;
       apply(dx * gesture.sx, dy * gesture.sy);
       finish();
-    }, kind === 1 || kind === 2 ? { axis: kind === 1 ? 'x' : 'y', cross: () => `${NAMES[name]} resizes with ${kind === 1 ? 'Left and Right' : 'Up and Down'}` } : undefined);
+    }, kind === 1 || kind === 2 ? { axis: kind === 1 ? 'x' : 'y', cross: () => `${NAMES[name]} resizes with ${kind === 1 ? 'Left and Right' : 'Up and Down'}` } : undefined, kind === 2 ? 'height' : 'width');
     handle.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault(); event.stopPropagation();

@@ -22,8 +22,10 @@ export function handleKeys(hooks: Hooks) {
 }
 
 function create(hooks: Hooks) {
-  const items = new Map<HTMLElement, { adjust: Adjust; order: number; slider?: Slider }>();
+  const items = new Map<HTMLElement, { adjust: Adjust; order: number; slider?: Slider; field?: string }>();
   let current: HTMLElement | undefined, home: HTMLElement | undefined;
+  // The handle focus belongs on: set when one takes focus, dropped when focus goes anywhere on purpose.
+  let held: HTMLElement | undefined, waiting = 0;
   const shown = () => [...items.keys()].filter(node => node.getClientRects().length).sort((a, b) => items.get(a)!.order - items.get(b)!.order);
   const roving = (node?: HTMLElement) => {
     for (const other of items.keys()) other.tabIndex = other === node ? 0 : -1;
@@ -33,6 +35,23 @@ function create(hooks: Hooks) {
     const list = shown();
     current = current && list.includes(current) ? current : list[0];
     roving(current);
+    // An undo or redraw can drop focus from the handle being adjusted; give it back, or to its field.
+    const root = hooks.options.root, active = root instanceof ShadowRoot ? root.activeElement : document.activeElement;
+    if (held && !held.isConnected) held = undefined;
+    if (!held || (active && active !== document.body)) return;
+    if (list.includes(held)) { held.focus({ preventScroll: true }); return; }
+    // A handle can be missing for a pass or two while the page settles; only one still gone then hands focus to its field.
+    const gone = held;
+    clearTimeout(waiting);
+    waiting = window.setTimeout(() => {
+      const root = hooks.options.root, now = root instanceof ShadowRoot ? root.activeElement : document.activeElement;
+      if (held !== gone || (now && now !== document.body)) return;
+      if (shown().includes(gone)) { gone.focus({ preventScroll: true }); return; }
+      const field = items.get(gone)?.field;
+      const target = field && [...root.querySelectorAll<HTMLElement>(`[data-field-property="${CSS.escape(field)}"]`)].find(node => !node.closest('.design-quickbar'));
+      const control = target?.matches('input,select,button,textarea') ? target : target?.querySelector<HTMLElement>('input,select,button,textarea');
+      if (control) { held = undefined; control.focus({ preventScroll: true }); }
+    }, 150);
   };
   const say = (node: HTMLElement, text: string) => node.dispatchEvent(new CustomEvent('palette-announce', { detail: text, bubbles: true, composed: true }));
   const keydown = (event: KeyboardEvent) => {
@@ -43,13 +62,14 @@ function create(hooks: Hooks) {
     const stop = () => { event.preventDefault(); event.stopImmediatePropagation(); };
     if (event.key === 'Escape') {
       stop();
+      held = undefined;
       home?.focus({ preventScroll: true });
     } else if (event.key === 'Tab') {
       // Tab walks the handles; past the last (or before the first) it leaves them as usual.
       const list = shown(), next = list[list.indexOf(node) + (event.shiftKey ? -1 : 1)];
       if (!next) return;
       stop();
-      current = next;
+      current = held = next;
       roving(next);
       next.focus({ preventScroll: true });
     } else if (arrow) {
@@ -65,11 +85,15 @@ function create(hooks: Hooks) {
   onFrame('keydown', keydown, { capture: true, signal: hooks.signal }, 'window');
   hooks.options.root.addEventListener('focusin', event => {
     const node = event.target as HTMLElement;
-    if (items.has(node)) { current = node; roving(node); }
+    if (items.has(node)) { current = held = node; roving(node); } else held = undefined;
   }, { signal: hooks.signal });
+  // Focus that lands outside the handles, on the page or beyond, is no loss to repair.
+  window.addEventListener('focusin', event => { if (!event.composedPath().some(node => items.has(node as HTMLElement))) held = undefined; }, { signal: hooks.signal });
+  // Choosing something else with the pointer lets go of the handle for good.
+  window.addEventListener('pointerdown', () => { held = undefined; }, { capture: true, signal: hooks.signal });
   return {
     /** Registers a handle; `order` places it among the others. */
-    add(node: HTMLElement, order: number, adjust: Adjust, slider?: Slider) {
+    add(node: HTMLElement, order: number, adjust: Adjust, slider?: Slider, field?: string) {
       node.tabIndex = -1;
       if (slider) {
         node.setAttribute('role', 'slider');
@@ -79,7 +103,7 @@ function create(hooks: Hooks) {
         node.setAttribute('role', 'button');
         node.setAttribute('aria-description', 'Arrow keys resize it by 1 pixel, Shift by 10. Tab moves to the next handle, Escape returns to the element.');
       }
-      items.set(node, { adjust, order, slider });
+      items.set(node, { adjust, order, slider, field });
     },
     sync,
     /** Where Escape sends focus once no handle is adjusting. */

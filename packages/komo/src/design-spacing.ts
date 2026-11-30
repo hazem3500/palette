@@ -46,6 +46,8 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__label[data-kind=padding]{color:#b8e6b8}.design-spacing__label[data-kind=margin]{color:#ffd0a0}
 :host(.light) .design-spacing__label[data-kind=padding]{color:#1f6a29}:host(.light) .design-spacing__label[data-kind=margin]{color:#8f4a06}
 .design-spacing__label[data-kind=measure]{background:var(--sp-red);color:var(--sp-ink);box-shadow:none}
+.design-spacing__route{pointer-events:auto;min-width:44px;min-height:44px;padding:0 14px;border:1.5px solid var(--sp-mar);border-radius:22px;background:#1c1c1ce6;color:#ffd0a0;font:600 12px system-ui,sans-serif;white-space:nowrap}
+:host(.light) .design-spacing__route{background:#fffffff2;color:#8f4a06}
 .design-spacing__handle{pointer-events:auto;touch-action:none;width:var(--hit);height:var(--hit)}
 .design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:var(--hue);box-shadow:0 0 0 1.5px #fff,0 1px 3px #0004}
 .design-spacing__handle[data-side=top]::after,.design-spacing__handle[data-side=bottom]::after{width:18px;height:5px}
@@ -89,6 +91,14 @@ export function bindSpacing(hooks: Hooks) {
   const links = Object.fromEntries((['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => [`${kind}-${side}`, make('link', { kind })]))) as Record<string, HTMLElement>;
   const values = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('label', { kind, side }) })));
   const handles = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('handle', { kind, side }) })));
+  // A margin handle a phone has no clear spot for is still reachable: this chip opens the Margin fields one side at a time.
+  const route = surface.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'design-spacing__route', textContent: 'Margins' }));
+  route.setAttribute('aria-label', 'Edit each margin side');
+  route.hidden = true;
+  // The chip appears under the tap that selected the box; that tap's own click must not press it.
+  let routeAt = 0;
+  route.addEventListener('click', () => performance.now() - routeAt > 400 && route.dispatchEvent(new CustomEvent('palette-margin-sides', { bubbles: true, composed: true })));
+  let seen: Rect | undefined;
   root.append(style, surface);
   const rove = handleKeys(hooks);
 
@@ -195,8 +205,18 @@ export function bindSpacing(hooks: Hooks) {
     // A handle stays shown through the pass unless it goes unplaced, so layout never sees a focused one hidden and drops its focus.
     unplaced = new Set(handles.map(h => h.node));
     reset();
+    seen = undefined;
     try { paint(); } finally {
       for (const node of unplaced) node.hidden = true;
+      // On a phone, a margin side with no spot to hold its handle gets the chip, mid-box where no handle sits.
+      const missing = touch && !!seen && handles.some(h => h.kind === 'margin' && unplaced.has(h.node));
+      if (missing && route.hidden) routeAt = performance.now();
+      route.hidden = !missing;
+      if (missing && seen) {
+        const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
+        const x = Math.min(Math.max((seen.left + seen.right) / 2 - w / 2, 8), vw - w - 8), y = Math.min(Math.max((seen.top + seen.bottom) / 2 - 22, 8), vh - 52);
+        route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      }
       rove.sync();
     }
   }
@@ -215,6 +235,7 @@ export function bindSpacing(hooks: Hooks) {
     const pad = sides(css, 'padding'), mar = sides(css, 'margin'), border = sides(css, 'border', '-width');
     const dpr = devicePixelRatio || 1, whole = (value: number) => Math.round(value * dpr) / dpr;
     const L = whole(rect.left), T = whole(rect.top), R = whole(rect.right), B = whole(rect.bottom);
+    seen = clip(rect);
     const iL = L + border[3] * sx, iT = T + border[0] * sy, iR = R - border[1] * sx, iB = B - border[2] * sy;
     const scale = (side: Side) => side === 'top' || side === 'bottom' ? sy : sx;
     const index = (side: Side) => SIDES.indexOf(side);
@@ -571,7 +592,7 @@ export function bindSpacing(hooks: Hooks) {
     }, {
       axis: horizontal ? 'x' : 'y',
       cross: () => `${node.getAttribute('aria-label')} moves with ${horizontal ? 'Left and Right' : 'Up and Down'}`,
-    });
+    }, prop(kind, side));
     node.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !hooks.enabled() || !hooks.selected()) return;
       event.preventDefault(); event.stopPropagation();

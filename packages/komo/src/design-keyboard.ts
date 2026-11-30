@@ -26,6 +26,8 @@ export function designKeyboard(options: {
   keys?: DesignKeys;
   /** Plain Enter with a selection. Return false when Comment is disabled. */
   comment?(): boolean;
+  /** Brings Undo and Redo up to date, for a key pressed before the frame that follows an edit. */
+  refresh?(): void;
   root?: ShadowRoot;
   signal?: AbortSignal;
 }) {
@@ -64,6 +66,7 @@ export function designKeyboard(options: {
     const button = typing || !mod || event.altKey ? undefined
       : key === "z" ? (event.shiftKey ? options.redo : options.undo) : key === "y" && !isMac() && !event.shiftKey ? options.redo : undefined;
     if (button) {
+      if (button.disabled) options.refresh?.();
       if (button.disabled) return false;
       event.preventDefault();
       event.stopImmediatePropagation();
