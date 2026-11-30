@@ -24,8 +24,8 @@ const OPPOSITE: Record<Side, Side> = { top: 'bottom', bottom: 'top', left: 'righ
 const num = (value: string) => parseFloat(value) || 0;
 const round = (value: number) => Math.round(value * 10) / 10;
 const prop = (kind: Kind, side: Side) => `${kind}-${side}`;
-// Fine pointers get 16px handle hit areas and coarse ones 28px; a handle's centre sits half a hit area off the edge.
-const FINE = 16, COARSE = 28, STEP = 4;
+// Fine pointers get 16px handle hit areas and coarse ones 44px; a handle's centre sits half a hit area off the edge.
+const FINE = 16, COARSE = 44, STEP = 4;
 
 const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f24822;--sp-ink:#fff;position:fixed;inset:0;pointer-events:none;z-index:2;contain:layout style}
 :host(.light) .design-spacing{--sp-pad:#2e8b3a;--sp-mar:#c2650d}
@@ -50,8 +50,7 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__handle[data-side=left],.design-spacing__handle[data-side=right]{cursor:ew-resize}
 .design-spacing__handle[data-active]::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}
 .design-spacing[data-dragging] .design-spacing__line,.design-spacing[data-dragging] .design-spacing__label[data-kind=measure]{display:none}
-.design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}
-@media (pointer:coarse){.design-spacing__handle::before{content:'';position:absolute;inset:calc(var(--hit)/2 - 22px)}}`;
+.design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}`;
 
 type Drag = {
   element: DesignTarget; kind: Kind; side: Side; pointer: number; source: Element;
@@ -189,17 +188,24 @@ export function bindSpacing(hooks: Hooks) {
       if (w > 0 && h > 0) place(node, x, y, w, h);
     }
     const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
-    const roomy = rect.width >= 3 * hit && rect.height >= 3 * hit;
+    // A finger's 44px areas must not meet: padding needs two fit across the box, and a box under three leaves only its top and bottom.
+    const room = touch ? 2 : 3, roomy = rect.width >= room * hit && rect.height >= room * hit;
+    const cramped = touch && rect.width < 3 * hit && rect.height < 3 * hit;
     // Handles sit mid-band, so they stay off the content; a narrow band keeps them half a hit area out.
     const spots = new Map<HTMLElement, [number, number]>();
     for (const { kind, side, node } of handles) {
       node.style.setProperty('--hit', `${hit}px`);
-      if (kind === 'padding' && !roomy) continue;
+      if (kind === 'padding' && (!roomy || (cramped && (side === 'left' || side === 'right')))) continue;
       const f = frames[kind], value = at(kind, side) * scale(side);
-      const offset = kind === 'padding' ? Math.max(value / 2, 3) : Math.max(value / 2, half);
+      const offset = Math.max(value / 2, kind === 'padding' && !touch ? 3 : half);
       const sign = kind === 'padding' ? 1 : -1;
-      const x = side === 'left' ? f.L + sign * offset : side === 'right' ? f.R - sign * offset : (f.L + f.R) / 2;
-      const y = side === 'top' ? f.T + sign * offset : side === 'bottom' ? f.B - sign * offset : (f.T + f.B) / 2;
+      let x = side === 'left' ? f.L + sign * offset : side === 'right' ? f.R - sign * offset : (f.L + f.R) / 2;
+      let y = side === 'top' ? f.T + sign * offset : side === 'bottom' ? f.B - sign * offset : (f.T + f.B) / 2;
+      // On a short or narrow box a margin handle would cover its corner resize handles: it moves past their reach instead.
+      if (touch && kind === 'margin') {
+        if ((side === 'left' || side === 'right') && rect.height < 72) y = side === 'left' ? T - 66 : B + 66;
+        if ((side === 'top' || side === 'bottom') && rect.width < 72) x = side === 'top' ? R + 66 : L - 66;
+      }
       // On a phone the side margin handles stay on screen, 8px in from its edges.
       const left = kind === 'margin' && side !== 'top' && side !== 'bottom' && innerWidth <= 520 ? Math.min(Math.max(x - half, 8), vw - 8 - hit) : x - half;
       place(node, whole(left), whole(y - half));
