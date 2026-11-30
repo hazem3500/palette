@@ -39,18 +39,16 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   bar.title = "Quick edits (F2)";
   // The bar owns its Escapes before any page listener (window capture runs first); the field inside still
   // hears a copy that stays in the shadow tree, so it can cancel its edit. An open popup keeps its own.
-  // A second Escape before the bar has taken focus back waits its turn, so a quick double press never leaves Design mode.
-  let stepping = false;
   addEventListener("keydown", (event) => {
     const path = event.composedPath(), from = path[0];
-    if (event.key !== "Escape" || event.isComposing) return;
-    if (!stepping && (!path.includes(bar) || bar.querySelector("[aria-expanded=true]"))) return;
+    if (event.key !== "Escape" || event.isComposing || !path.includes(bar) || bar.querySelector("[aria-expanded=true]")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (stepping) return;
-    stepping = true;
-    if (from !== bar) from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: event.code, bubbles: true, cancelable: true }));
-    setTimeout(() => { stepping = false; fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
+    if (from === bar) return options.leave();
+    from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: event.code, bubbles: true, cancelable: true }));
+    // Focus moves right after the cancel, before the focus-out that lets the page hide the bar (a hidden bar cannot focus).
+    bar.focus({ preventScroll: true });
+    fit();
   }, { capture: true, signal: options.signal });
   // The floating bar sits outside the panel in focus order, so Tab past its last field goes on into the
   // inspector's fields and Shift+Tab before its first goes back to the selection; focus never falls to the page.

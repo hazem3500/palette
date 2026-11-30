@@ -247,6 +247,28 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
+  it.each(["shift-tab", "focus"] as const)("steps Escape from a quick bar field to the bar, then the heading, never the page (%s)", async how => {
+    const { page, errors } = await open("dark", undefined, "no-preference");
+    await page.evaluate(() => document.querySelector("#row")!.insertAdjacentHTML("afterend", '<button id="cta" style="margin-top:40px">New report</button>'));
+    await pick(page, "#cta");
+    const last = page.locator(field("font-size"));
+    if (how === "focus") await last.focus();
+    else {
+      await page.locator('.design-inspector [data-property="width"]').first().focus();
+      await page.keyboard.press("Shift+Tab");
+    }
+    await expect.poll(() => focused(page)).toContain("font-size");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(300);
+    expect(await focused(page)).toContain("design-quickbar|");
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+    await page.keyboard.press("Escape");
+    await expect.poll(() => focused(page)).toContain("design-inspector__target");
+    expect(await page.locator('.design-inspector[aria-hidden="false"]').count()).toBe(1);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
   it("draws no focus ring on the inspector heading that D focuses", async () => {
     const { page, errors } = await open("dark");
     const ring = await page.locator(".design-inspector__heading").evaluate(node => {
