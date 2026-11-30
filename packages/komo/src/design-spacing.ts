@@ -37,6 +37,9 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 :host(.light) .design-spacing{--sp-pad:#2e8b3a;--sp-mar:#c2650d}
 .design-spacing[hidden],.design-spacing [hidden]{display:none}
 .design-spacing__route[hidden]{display:none}
+.design-inspector__heading:has(>.design-spacing__route:not([hidden])){flex-wrap:wrap;padding-bottom:8px}
+.design-inspector__heading:has(>.design-spacing__route:not([hidden]))::after{content:'';flex-basis:100%;order:1}
+.design-inspector__heading>.design-spacing__route{order:2;margin-left:auto}
 :host(.design-active[data-palette-overlays-hidden]) .design-spacing{visibility:hidden}
 .design-spacing>*{position:fixed;left:0;top:0;box-sizing:border-box;transform-origin:0 0;will-change:transform}
 .design-spacing__band{width:1px;height:1px}
@@ -260,14 +263,10 @@ export function bindSpacing(hooks: Hooks) {
         const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom - 56, box.bottom + 8, box.top - 56]
           .map(top => Math.min(Math.max(top, 8), vh - 52));
         const y = spots.find(free);
-        // With no clear spot on the page the chip rides in the sheet's header, where it covers nothing.
+        // With no clear spot on the page the chip rides on its own row in the sheet's header, where it covers nothing and leaves the name whole.
         const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
-        if (y === undefined && header) {
-          header.querySelector('.design-inspector__fold')?.before(route); route.style.transform = 'none';
-          // The element's name keeps the header: if the chip would cut it short, the sheet's margin fields stand in.
-          const name = header.querySelector<HTMLElement>('.design-inspector__target');
-          if (name && name.scrollWidth > name.clientWidth) { surface.append(route); route.hidden = true; }
-        } else {
+        if (y === undefined && header) { header.append(route); route.style.transform = 'none'; }
+        else {
           if (route.parentElement !== surface) surface.append(route);
           if (y === undefined) route.hidden = true;
           else route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
