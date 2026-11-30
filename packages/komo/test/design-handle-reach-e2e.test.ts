@@ -1,0 +1,191 @@
+import { build } from "esbuild";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { expandSheet, openDesign } from "./design-e2e";
+
+// Canvas handles on the playground page: resize areas stay theirs, handles are keyboard reachable and named, and nothing covers them.
+const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+  .find((path): path is string => !!path && existsSync(path));
+let directory: string, origin: string;
+let server: Server, browser: Browser, playground = "";
+
+const html = `<html><meta name="viewport" content="width=device-width,initial-scale=1"><main>hi</main><script type="module" src="/entry.js"></script></html>`;
+
+beforeAll(async () => {
+  if (!chrome) return;
+  playground = (await readFile(resolve("playground/index.html"), "utf8")).replace("/fixture.js", "/entry.js");
+  directory = await mkdtemp(join(tmpdir(), "komo-handle-reach-"));
+  await build({
+    stdin: { contents: `
+      import { initPalette } from ${JSON.stringify(resolve("src/index.ts"))};
+      window.fetch=async()=>Response.json({threads:[],guests:true});
+      window.palette=initPalette({endpoint:location.origin,project:'handle-reach',repo:'example/review',branch:'fixture',restoreOpen:false,pollInterval:60000,design:{}});
+    `, resolveDir: process.cwd(), loader: "ts" },
+    outdir: directory, entryNames: "entry", bundle: true, splitting: true, format: "esm", platform: "browser", target: "es2022",
+  });
+  server = createServer(async (request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    if (path === "/") { response.setHeader("content-type", "text/html"); response.end(html); return; }
+    if (path === "/playground") { response.setHeader("content-type", "text/html"); response.end(playground); return; }
+    try {
+      const file = resolve(directory, `.${path}`);
+      if (!file.startsWith(directory + "/")) throw new Error("outside fixture");
+      response.setHeader("content-type", "text/javascript");
+      response.end(await readFile(file));
+    } catch { response.statusCode = 404; response.end(); }
+  }).listen(0);
+  origin = `http://localhost:${(server.address() as { port: number }).port}`;
+  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox", "--disable-blink-features=EyeDropperAPI"] });
+});
+
+afterAll(async () => {
+  await browser?.close();
+  server?.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+async function phone() {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", hasTouch: true, isMobile: true });
+  page.setDefaultTimeout(5000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(`${error.message}\n${error.stack}`));
+  await page.goto(`${origin}/`);
+  await page.waitForFunction(() => !!(window as any).palette);
+  await openDesign(page);
+  return { page, errors };
+}
+
+const select = async (page: Page, selector: string) => {
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.locator(selector).tap();
+  await page.locator(".design-inspector .design-inspector__controls").waitFor({ state: "attached" });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+};
+
+
+const shadow = `[...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!`;
+
+const settle = (page: Page) => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+async function playgroundSelect(selector: string, size = { width: 390, height: 844 }) {
+  const phone = size.width < 600;
+  const page = await browser.newPage({ viewport: size, reducedMotion: "reduce", hasTouch: phone, isMobile: phone });
+  page.setDefaultTimeout(5000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(`${error.message}\n${error.stack}`));
+  await page.goto(`${origin}/playground`);
+  await page.waitForFunction(() => !!(window as any).palette);
+  await openDesign(page);
+  await page.evaluate(() => {
+    const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+    [...root.querySelectorAll<HTMLElement>("button")].find(button => button.textContent === "Use 100%")?.click();
+  });
+  await settle(page);
+  await page.evaluate(() => scrollTo(0, 0));
+  if (phone) await page.locator(selector).tap(); else await page.locator(selector).click();
+  await page.locator(".design-inspector .design-inspector__controls").waitFor({ state: "attached" });
+  await settle(page);
+  return { page, errors };
+}
+
+/** For every resize handle drawn: the share of its hit area (sampled on a grid) that returns it, and what owns its dot. */
+const resizeReach = (page: Page) => page.evaluate(() => {
+  const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+  return [...root.querySelectorAll<HTMLElement>(".design-geometry__handle")].filter(node => node.getClientRects().length).map(node => {
+    const box = node.getBoundingClientRect(), name = node.dataset.handle!;
+    let hit = 0, total = 0; const misses: string[] = [];
+    for (let i = 0; i < 11; i++) for (let j = 0; j < 11; j++) {
+      const x = box.left + 1.5 + (box.width - 3) * i / 10, y = box.top + 1.5 + (box.height - 3) * j / 10;
+      if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+      total++;
+      const top = root.elementFromPoint(x, y);
+      if (top && node.contains(top)) hit++; else misses.push(Math.round(x) + ',' + Math.round(y) + ':' + (top ? (top.closest('[class]')?.className ?? top.tagName) : 'none'));
+    }
+    const style = getComputedStyle(node), dx = box.left + parseFloat(style.getPropertyValue("--x")) + 3.5, dy = box.top + parseFloat(style.getPropertyValue("--y")) + 3.5;
+    const dot = root.elementFromPoint(dx, dy);
+    return { name, misses: misses.slice(0, 4), share: total ? hit / total : 1, dot: !!dot && node.contains(dot), box: [box.left, box.top, box.width, box.height].map(Math.round), at: dot?.className + ":" + ((dot as HTMLElement)?.dataset?.handle ?? (dot as HTMLElement)?.dataset?.kind ?? "") + ":" + ((dot as HTMLElement)?.dataset?.side ?? "") };
+  });
+});
+
+describe.skipIf(!chrome)("canvas handle reach", () => {
+  it("returns the matching resize handle for 95% of every touch resize area and for each dot on the headline, a short button and a full-width card", async () => {
+    for (const selector of ["#hero-title", "#cta", "#kpi-customers"]) {
+      const { page, errors } = await playgroundSelect(selector);
+      const reach = await resizeReach(page);
+      expect(reach.filter(r => r.name.length === 2).length, selector).toBe(4);
+      // Spacing handles never take a resize area's hits or its dot.
+      expect(reach.filter(r => r.name.length === 2 && r.share < 0.95).map(r => [r.name, r.share, r.misses]), selector).toEqual([]);
+      expect(reach.filter(r => !r.dot).map(r => r.name), selector).toEqual([]);
+      expect(errors).toEqual([]);
+      await page.close();
+    }
+  });
+
+  it("keeps the east and west resize areas on a short button", async () => {
+    const { page } = await playgroundSelect("#cta");
+    const names = (await resizeReach(page)).map(r => r.name).sort();
+    expect(names).toEqual(["e", "n", "ne", "nw", "s", "se", "sw", "w"]);
+    await page.close();
+  });
+
+  it("widens the short button from its top-right dot without moving a margin", async () => {
+    const { page, errors } = await playgroundSelect("#cta");
+    const read = () => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const node = root.querySelector<HTMLElement>('.design-geometry__handle[data-handle="ne"]')!, box = node.getBoundingClientRect(), style = getComputedStyle(node);
+      const el = document.querySelector("#cta")!, rect = el.getBoundingClientRect(), css = getComputedStyle(el);
+      return { x: box.left + parseFloat(style.getPropertyValue("--x")) + 3.5, y: box.top + parseFloat(style.getPropertyValue("--y")) + 3.5, width: rect.width, margin: css.margin };
+    });
+    const before = await read();
+    const client = await page.context().newCDPSession(page);
+    const touch = (type: string, x: number) => client.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: before.y }] });
+    await touch("touchStart", before.x);
+    for (let i = 1; i <= 6; i++) await touch("touchMove", before.x - i * 5);
+    await touch("touchEnd", before.x - 30);
+    await settle(page);
+    const after = await read();
+    expect(Math.abs(after.width - before.width)).toBeGreaterThan(10);
+    expect(after.margin).toBe(before.margin);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("puts a full-width card's side margin handles inside it, clear of every resize area", async () => {
+    const { page } = await playgroundSelect("#kpi-customers");
+    const result = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const el = document.querySelector("#kpi-customers")!.getBoundingClientRect();
+      const zones = [...root.querySelectorAll<HTMLElement>(".design-geometry__handle")].filter(n => n.getClientRects().length).map(n => n.getBoundingClientRect());
+      return [...root.querySelectorAll<HTMLElement>('.design-spacing__handle[data-kind="margin"]')].filter(n => ["left", "right"].includes(n.dataset.side!) && n.getClientRects().length).map(n => {
+        const b = n.getBoundingClientRect(), cx = (b.left + b.right) / 2;
+        const overlap = zones.filter(z => b.left < z.right - 0.5 && z.left < b.right - 0.5 && b.top < z.bottom - 0.5 && z.top < b.bottom - 0.5).length;
+        return { side: n.dataset.side, onScreen: b.left >= 0 && b.right <= innerWidth, inside: cx > el.left && cx < el.right, overlap };
+      });
+    });
+    expect(result.length).toBe(2);
+    expect(result.filter(r => !r.onScreen || !r.inside || r.overlap)).toEqual([]);
+    await page.close();
+  });
+
+  it("leaves a small status pill's label uncovered by the padding handle", async () => {
+    const { page } = await playgroundSelect(".pill.warn");
+    const covered = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const el = document.querySelector(".pill.warn")!, range = document.createRange();
+      range.selectNodeContents(el);
+      const text = range.getBoundingClientRect(), hit: string[] = [];
+      for (let i = 0; i <= 8; i++) for (const j of [0.3, 0.5, 0.7]) {
+        const top = root.elementFromPoint(text.left + (text.width * i) / 8, text.top + text.height * j);
+        if (top?.closest(".design-spacing__handle[data-kind=padding]")) hit.push(`${i}`);
+      }
+      return hit;
+    });
+    expect(covered).toEqual([]);
+    await page.close();
+  });
+});

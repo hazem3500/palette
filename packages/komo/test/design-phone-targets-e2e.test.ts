@@ -345,7 +345,8 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
       }, selector);
       expect(result.filter(handle => handle.name.startsWith("margin")).map(handle => handle.name).sort(), selector).toEqual(["margin-bottom", "margin-left", "margin-right", "margin-top"]);
       expect(result.filter(handle => !handle.own), selector).toEqual([]);
-      expect(result.filter(handle => handle.gap > 40), selector).toEqual([]);
+      // A full 44px resize zone now keeps its dots, so a margin handle sits just past it: 44px out plus its own half area (66px) at most.
+      expect(result.filter(handle => handle.gap > 66), selector).toEqual([]);
       expect(result.filter(handle => handle.all && !handle.inside), selector).toEqual([]);
       expect(result.filter(handle => handle.small && handle.name.startsWith("margin") && handle.level > 24), selector).toEqual([]);
       expect(errors).toEqual([]);
@@ -383,7 +384,7 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     }
   });
 
-  it("shows the corner resize squares after a tap and hides edge zones too short for 44px", async () => {
+  it("shows the corner resize squares after a tap and keeps side zones on a short button", async () => {
     const { page, errors } = await playgroundSelect("#cta");
     const result = await page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
@@ -396,7 +397,8 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     });
     expect(result.opacity).toBe("1");
     expect(result.corners).toEqual([true, true, true, true]);
-    expect(result.east || result.west).toBe(false);
+    // A 43px button still has 23px between its corner zones, enough for a usable side zone.
+    expect(result.east && result.west).toBe(true);
     expect(errors).toEqual([]);
     await page.close();
   });

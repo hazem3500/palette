@@ -4,6 +4,7 @@ import { STILL } from './host-motion.js';
 import type { DesignTarget } from './design-target.js';
 import { bindMove, moveLines, moveReason, type MoveRecord } from './design-move.js';
 import { isMac, shortcutKeys } from './kbd.js';
+import { touchZones, type Zone } from './design-zones.js';
 
 /** One previewed geometry change, as the proposal and DesignEdit record it. */
 export type GeometryChange = {
@@ -636,21 +637,20 @@ export function bindGeometry(hooks: Hooks) {
     });
     // Hit areas reach outward so the body stays draggable; boxes under 24px draw no squares at all.
     // A finger gets 44px handles, reaching at most a quarter of the box inward.
-    const tiny = right - left < TINY || bottom - top < TINY, fat = globalThis.matchMedia?.('(pointer:coarse)').matches, thick = fat ? 44 : OUT + IN;
-    const inward = tiny ? 0 : fat ? Math.min(14, Math.min(right - left, bottom - top) >> 2) : IN, reach = thick - inward;
+    const tiny = right - left < TINY || bottom - top < TINY, fat = globalThis.matchMedia?.('(pointer:coarse)').matches, thick = OUT + IN;
+    const touch = fat ? touchZones(left, top, right, bottom, bounds) : undefined;
+    const inward = tiny ? 0 : IN, reach = thick - inward;
     const corners = axes[0] && axes[1];
     const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
     const span = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inward] : side > 0 ? [high - inward, high + reach]
       : high - low - 2 * inward >= thick ? [low + inward, high - inward] : [(low + high - thick) / 2, (low + high + thick) / 2];
-    const fit = ([low, high]: [number, number], min: number, max: number): [number, number] => !fat || high - low > thick || max - min < high - low ? [low, high] : low < min ? [min, min + high - low] : high > max ? [max - high + low, max] : [low, high];
-    for (const { handle, ex, ey } of handles) {
+    for (const { name, handle, ex, ey } of handles) {
       const x = line(left, right, ex), y = line(top, bottom, ey);
       const edge = !ex || !ey;
-      // A finger's 44px area slides inward rather than run off the screen.
-      const [x0, x1] = fit(span(left, right, ex), bounds.left, bounds.right), [y0, y1] = fit(span(top, bottom, ey), bounds.top, bounds.bottom);
-      // A finger's edge zone too short for 44px between the corner zones is not drawn; the corners resize it.
-      const stub = fat && edge && (ex ? bottom - top : right - left) - 2 * inward < thick;
-      handle.hidden = stub || (edge ? !axes[ex ? 0 : 1] || !!info.ratio : !corners) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
+      // A finger's 44px areas slide inward rather than run off the screen; a side zone too short between the corner zones is not drawn.
+      const zone: Zone | undefined = touch ? touch.zones[name] : ((([x0, x1], [y0, y1]) => [x0, y0, x1, y1] as Zone)(span(left, right, ex), span(top, bottom, ey)));
+      const [x0, y0, x1, y1] = zone ?? [0, 0, 0, 0];
+      handle.hidden = !zone || (edge ? !axes[ex ? 0 : 1] || !!info.ratio : !corners) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
       handle.toggleAttribute('data-small', tiny || (edge && corners && (ex ? bottom - top : right - left) < SMALL));
       Object.assign(handle.style, { left: px(x0), top: px(y0), width: px(x1 - x0), height: px(y1 - y0) });
       handle.style.setProperty('--x', px(x - SQUARE / 2 - x0));
