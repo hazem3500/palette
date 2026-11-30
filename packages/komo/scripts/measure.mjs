@@ -280,7 +280,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,862 -> 9,865: a tap outside a handle's box selects what is under it, and fewer reads per held move (9,862 -> 9,865 measured, +3).
 // 9,865 -> 9,892: focus lands on the inspector title after a pick, Home/End/Page keys on the frame width, a corner-proof Margins chip and a 44px Keyboard shortcuts tap area (9,865 -> 9,892 measured, +27).
 // 9,892 -> 9,893: the sheet's Margins and Padding chip as a header icon (+1 measured).
-if (report.optionalDesignMode.gzip > 9_893)
+// 9,893 -> 9,894: the quick bar skips its pointer read while a handle is held (+1 measured).
+if (report.optionalDesignMode.gzip > 9_894)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
@@ -360,7 +361,9 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 15,199 -> 15,304: a held spacing or resize handle writes once a frame and switches the transition once (+105 measured).
 // 15,304 -> 15,414: the frame follows a held spacing handle without re-reading the page (+110 measured).
 // 15,414 -> 15,433: the M key also focuses the selection from the inspector's title (+19 measured).
-if (report.optionalGeometry.gzip > 15_433)
+// 15,433 -> 15,452: a held spacing handle reads the page once a frame and keeps its placement until release (+19 measured).
+// 15,452 -> 15,462: the handles show as soon as M focuses the selection (+10 measured).
+if (report.optionalGeometry.gzip > 15_462)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.
@@ -390,10 +393,12 @@ if (report.optionalFrameViewport.gzip > 2_300)
 // 2,100: the font size row keeps its value beside a bound token's chip and trims its popup to the token list (1,834 -> 2,024), plus ~3%.
 // 2,400: every single-value numeric field (line height, letter spacing, gap, border width, and padding, margin and radius with one value) gets that row, with a chip sized to its token's name (2,024 -> 2,351), plus ~2%.
 // 3,100: icon segments for flex direction, wrap, justify and align, and spinbutton values (2,351 -> 3,006 measured), plus ~3%.
-if (report.optionalFieldControls.gzip > 3_100)
+// 3,100 -> 3,101: a held handle refreshes only its own field until release (+1 measured).
+if (report.optionalFieldControls.gzip > 3_101)
   throw new Error("Palette's field controls chunk exceeds its gzip budget.");
 // 725 -> 735: live colours pause while a handle is held and refresh once on release (+10 measured).
-if (report.optionalLiveColors.gzip > 735)
+// 735 -> 736: live colours catch up a frame after the release's redraw (+1 measured).
+if (report.optionalLiveColors.gzip > 736)
   throw new Error("Palette's live color field chunk exceeds its gzip budget.");
 // The Custom color picker (area, sliders, eyedropper, value row with five formats, document and
 // recent swatches, token match) loads the first time a color field's Custom tab opens, instead of

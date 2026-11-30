@@ -1,4 +1,5 @@
 import { fontView } from "./css-value-parts.js";
+import { afterHandleRelease, handleHeld } from "./design-hold.js";
 import { inlineStyleSnapshot, validStyleValue } from "./design-preview.js";
 import type { Control, Field, PanelContext } from "./design-panel.js";
 import type { DesignTarget } from "./design-target.js";
@@ -34,7 +35,16 @@ export function registerCustomField(control: Control, field: Field, context: Pic
       aa.style.fontFamily = text.style.fontFamily = computed.fontFamily;
     };
     syncDisplay = sync;
-    control.addEventListener("input", sync); control.addEventListener("blur", sync); const watch = new MutationObserver(() => box.isConnected ? sync() : watch.disconnect()); watch.observe(context.element, { attributeFilter: ["style", "class"] }); sync(); box.append(style, name);
+    control.addEventListener("input", sync); control.addEventListener("blur", sync);
+    // A held handle rewrites the style every frame without changing the font, so the name resyncs once on release.
+    let waiting = false;
+    const later = () => { waiting = false; if (box.isConnected) sync(); };
+    const watch = new MutationObserver(() => {
+      if (!box.isConnected) return watch.disconnect();
+      if (!handleHeld()) return sync();
+      if (!waiting) { waiting = true; afterHandleRelease(later); }
+    });
+    watch.observe(context.element, { attributeFilter: ["style", "class"] }); sync(); box.append(style, name);
   }
   const declared = () => context.element.style.getPropertyValue(field.property);
   const entry = { field, declared, seen: declared(), set(value: string) {
