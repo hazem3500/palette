@@ -282,7 +282,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,892 -> 9,893: the sheet's Margins and Padding chip as a header icon (+1 measured).
 // 9,893 -> 9,894: the quick bar skips its pointer read while a handle is held (+1 measured).
 // 9,894 -> 9,895: the quick bar skips text it cannot measure (+1 measured).
-if (report.optionalDesignMode.gzip > 9_895)
+// 9,895 -> 9,910: corner handles name their keys and answer Enter, the Margins chip and Snap button get 44px phone hit areas, and Escape lands on the inspector title (9,894 -> 9,908 measured, +14).
+if (report.optionalDesignMode.gzip > 9_910)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
