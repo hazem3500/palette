@@ -58,7 +58,7 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__handle[data-side=top],.design-spacing__handle[data-side=bottom]{cursor:ns-resize}
 .design-spacing__handle[data-side=left],.design-spacing__handle[data-side=right]{cursor:ew-resize}
 .design-spacing__handle[data-all]::after{width:14px;height:14px}
-.design-spacing__handle:focus-visible{outline:none}.design-spacing__handle:focus-visible::after,.design-spacing__handle[data-fine]::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}.design-spacing__handle[data-active]::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}
+.design-spacing__handle:focus-visible{outline:none}.design-spacing__handle:focus-visible::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}.design-spacing__handle[data-active]::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}
 .design-spacing[data-dragging] .design-spacing__line,.design-spacing[data-dragging] .design-spacing__label[data-kind=measure]{display:none}
 .design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}`;
 
@@ -89,8 +89,6 @@ export function bindSpacing(hooks: Hooks) {
   const links = Object.fromEntries((['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => [`${kind}-${side}`, make('link', { kind })]))) as Record<string, HTMLElement>;
   const values = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('label', { kind, side }) })));
   const handles = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('handle', { kind, side }) })));
-  // A small note by the readout while a handle is in fine mode.
-  const fineNote = make('label', { kind: 'note' });
   root.append(style, surface);
   const rove = handleKeys(hooks);
 
@@ -119,7 +117,7 @@ export function bindSpacing(hooks: Hooks) {
   function reset() {
     for (const { node } of [...bands, ...values]) node.hidden = true;
     for (const node of Object.values(links)) node.hidden = true;
-    for (const node of [...lines, ...tags, fineNote]) node.hidden = true;
+    for (const node of [...lines, ...tags]) node.hidden = true;
   }
 
   /** Every line of text on the page in screen pixels (and whether it is the selection's own), read in one pass; the comment pins as boxes. */
@@ -424,11 +422,6 @@ export function bindSpacing(hooks: Hooks) {
       node.style.setProperty('--w', `${w}px`);
       const lx = whole(Math.min(Math.max(x, 4), vw - 4 - w)), ly = whole(Math.min(Math.max(y, 4), vh - 20));
       node.style.transform = `translate(${lx}px,${ly}px)`;
-      if (handle.hasAttribute('data-fine')) {
-        fineNote.textContent = 'Fine: 1px';
-        fineNote.hidden = false;
-        fineNote.style.transform = `translate(${lx}px,${ly + 18 + 14 > vh ? ly - 18 : ly + 18}px)`;
-      }
     }
     const other = !drag && reference(el);
     if (other) {
@@ -576,7 +569,7 @@ export function bindSpacing(hooks: Hooks) {
       setValue(current, horizontal ? dx : dy, false, false);
       finish();
     }, {
-      axis: horizontal ? 'x' : 'y', changed: request,
+      axis: horizontal ? 'x' : 'y',
       cross: () => `${node.getAttribute('aria-label')} moves with ${horizontal ? 'Left and Right' : 'Up and Down'}`,
     });
     node.addEventListener('pointerdown', event => {

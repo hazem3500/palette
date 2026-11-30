@@ -3391,10 +3391,14 @@ export function initComments(options: CommentsOptions): CommentsController {
       nudgeWatch.observe(sheet, { attributes: true, attributeFilter: ["style", "hidden", "data-state", "data-folded"] });
     }
     const under = sheet?.getClientRects().length ? sheet.getBoundingClientRect() : null;
-    for (const item of pins.children as Iterable<HTMLElement>) {
-      const rect = under && item.getBoundingClientRect();
-      item.toggleAttribute("data-covered", !!rect && rect.left < under!.right && rect.right > under!.left && rect.top < under!.bottom && rect.bottom > under!.top);
-    }
+    // Judged on the pins' final boxes, so one the handle nudge moves into the sheet's footprint (grab strip included) is taken out too.
+    const cover = () => {
+      for (const item of pins.children as Iterable<HTMLElement>) {
+        const rect = under && item.getBoundingClientRect();
+        item.toggleAttribute("data-covered", !!rect && rect.left < under!.right && rect.right > under!.left && rect.top < under!.bottom && rect.bottom > under!.top);
+      }
+    };
+    cover();
     const frame = surface?.matches("[data-on]:not([hidden])") ? surface.querySelector<HTMLElement>(".design-geometry__frame") : null;
     const items = [...pins.children] as HTMLElement[];
     const box = frame?.getClientRects().length ? frame.getBoundingClientRect() : null;
@@ -3407,7 +3411,8 @@ export function initComments(options: CommentsOptions): CommentsController {
     const areas: Area[] = !box ? [] : [...shadow.querySelectorAll<HTMLElement>(".design-geometry__handle, .design-spacing__handle")]
       .filter((node) => node.getClientRects().length)
       .map((node) => node.getBoundingClientRect())
-      .concat([[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]].map(([x, y]) => new DOMRect(x - reach, y - reach, 2 * reach, 2 * reach)));
+      .concat([[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]].map(([x, y]) => new DOMRect(x - reach, y - reach, 2 * reach, 2 * reach)))
+      .concat(under ? [under] : []);
     const across = box ? (box.left + box.right) / 2 : 0;
     const shifts = items.map((item): [number, number] => {
       const rect = item.getBoundingClientRect();
@@ -3437,6 +3442,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);
       }
     });
+    cover();
   }
   function followPins() {
     const pass = anchorPass();
