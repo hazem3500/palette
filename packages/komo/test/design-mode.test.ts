@@ -531,10 +531,8 @@ describe("design mode preview inspector", () => {
     expect(controller.active).toBe(false);
   });
 
-  it("moves keyboard focus into the inspector when Design mode opens", () => {
-    expect(shadow.activeElement).toBe(
-      shadow.querySelector<HTMLButtonElement>(".design-inspector__close"),
-    );
+  it("moves keyboard focus into the inspector's heading when Design mode opens, not onto Close", () => {
+    expect(shadow.activeElement).toBe(shadow.querySelector(".design-inspector__heading"));
   });
 
   it("uses a short open/close transition and hides the closing inspector from assistive tech", () => {

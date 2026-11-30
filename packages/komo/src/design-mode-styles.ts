@@ -30,6 +30,7 @@ export const designModeStyles = `
 .design-inspector[data-state="closing"] { opacity:0; translate:0 4px; }
 .design-inspector button { cursor:pointer; }
 /* Header and icon buttons match the Comments panel's title and icons, on the inspector's 12px gutter. */
+.design-inspector__heading:focus { outline:none; }
 .design-inspector__heading { flex:none; display:flex; align-items:center; gap:4px; min-height:54px; padding:0 8px 0 12px; }
 .design-inspector__identity { min-width:0; flex:1; display:flex; align-items:baseline; gap:6px; white-space:nowrap; }
 .design-inspector__parent { flex:0 99 auto; min-width:4ch; overflow:hidden; text-overflow:ellipsis; margin-left:-6px; padding:2px 6px; border-radius:7px; color:#909090; font-size:15px; font-weight:500; }
@@ -70,6 +71,8 @@ export const designModeStyles = `
 @container (max-width:419px) { .design-inspector__actions { flex-basis:calc(100% + 6px); margin-left:-6px; } .design-inspector__actions button:last-child { margin-left:auto; } }
 .design-inspector :focus-visible { outline:2px solid var(--accent,#bda6ef); outline-offset:2px; }
 @media (max-width:520px) {
+  /* The element's own name wins the narrow heading. */
+  .design-inspector__parent { display:none; }
   /* A content-sized bottom sheet; folding it leaves only the heading over the page. */
   .design-inspector {
     position:fixed; inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px));

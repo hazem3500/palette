@@ -40,13 +40,18 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   bar.title = "Quick edits (F2)";
   // The bar owns its Escapes before any page listener (window capture runs first); the field inside still
   // hears a copy that stays in the shadow tree, so it can cancel its edit. An open popup keeps its own.
+  // A second Escape before the bar has taken focus back waits its turn, so a quick double press never leaves Design mode.
+  let stepping = false;
   addEventListener("keydown", (event) => {
     const path = event.composedPath(), from = path[0];
-    if (event.key !== "Escape" || event.isComposing || !path.includes(bar) || bar.querySelector("[aria-expanded=true]")) return;
+    if (event.key !== "Escape" || event.isComposing) return;
+    if (!stepping && (!path.includes(bar) || bar.querySelector("[aria-expanded=true]"))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (stepping) return;
+    stepping = true;
     if (from !== bar) from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: event.code, bubbles: true, cancelable: true }));
-    setTimeout(() => { fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
+    setTimeout(() => { stepping = false; fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
   }, { capture: true, signal: options.signal });
   // F2 with a selection (also inside Frame's viewport) moves into the first field, its value selected; plain Enter
   // already posts a comment. A text field, in the app or in Palette, keeps F2.
@@ -87,8 +92,8 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     heading.addEventListener("pointermove", (event) => {
       const move = event as PointerEvent;
       if (!dragging && Math.abs(move.clientY - start) < 6) return;
-      // Past the dead zone the sheet follows the finger from where it stands, with no jump.
-      if (!dragging) start = move.clientY;
+      // Past the dead zone the sheet follows from the zone's edge, so a fast first move never leaves it trailing.
+      if (!dragging) start += Math.sign(move.clientY - start) * 6;
       dragging = true;
       const d = move.clientY - start;
       dy = (folded ? d < 0 : d > 0) ? d : band(d);
@@ -128,7 +133,7 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   // engages it at its second move inside, while a single jump onto a page element under it (or a bar that appears
   // under a still pointer) lets the press through, selecting that element. Fingers and focus engage it at once.
   const coarse = query("(pointer:coarse)");
-  let dwell: ReturnType<typeof setTimeout> | undefined, entry: [number, number] | null = null;
+  let dwell: ReturnType<typeof setTimeout> | undefined, entry: [number, number, number] | null = null;
   const engage = (on: boolean) => { clearTimeout(dwell); dwell = undefined; if (bar.hasAttribute("data-armed") !== on) bar.toggleAttribute("data-armed", on); };
   /** Whether a page point lies on the floating bar, armed or not; Design mode outlines nothing under it. */
   const covers = (x: number, y: number) => {
@@ -142,9 +147,36 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     if (!covers(x, y)) { entry = null; return void (bar.matches(":focus-within") || engage(false)); }
     if (bar.hasAttribute("data-armed")) return;
     if (entry && (entry[0] !== x || entry[1] !== y)) return engage(true);
-    entry ??= [x, y];
+    entry ??= [x, y, event.timeStamp];
     dwell ??= setTimeout(() => engage(true), 50);
   }, { capture: true, passive: true, signal: options.signal });
+  // A press a frame or more after the pointer landed on the bar is aimed at it: it arms the bar and takes the field
+  // under it, value selected. A press in the same instant as the jump still selects the page element beneath.
+  addEventListener("pointerdown", (event) => {
+    if (!entry || event.button || bar.hasAttribute("data-armed") || !covers(event.clientX, event.clientY) || event.timeStamp - entry[2] < 16) return;
+    // A picker or menu open over the bar keeps its own presses.
+    if ((event.composedPath()[0] as Element).closest?.(":popover-open")) return;
+    engage(true);
+    const hit = [...bar.querySelectorAll<HTMLElement>(".design-field")].find((node) => {
+      const box = node.getBoundingClientRect();
+      return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    })?.querySelector<HTMLInputElement>("input[data-property]");
+    if (!hit) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    hit.focus({ preventScroll: true });
+    hit.select();
+  }, { capture: true, signal: options.signal });
+  // A click into a quick field selects its value, as F2 does; a drag still places its own selection.
+  let pressed: HTMLInputElement | null = null;
+  bar.addEventListener("pointerdown", (event) => {
+    const input = (event.target as Element).closest?.("input[data-property]") as HTMLInputElement | null;
+    pressed = input && (options.mount as ShadowRoot).activeElement !== input ? input : null;
+  });
+  bar.addEventListener("pointerup", () => {
+    if (pressed && pressed.selectionStart === pressed.selectionEnd) pressed.select();
+    pressed = null;
+  });
   bar.addEventListener("focusin", () => engage(true));
   bar.addEventListener("focusout", () => { if (!bar.matches(":focus-within")) engage(false); });
 

@@ -397,6 +397,90 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
+  it("holds Design mode through two quick Escapes from a field", async () => {
+    const { page, errors } = await open("dark");
+    expect(await focused(page)).toContain("design-inspector__heading");
+    await pick(page, "#card");
+    const radius = page.locator(field("border-radius"));
+    await radius.focus();
+    await radius.fill("30");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(30);
+    await page.keyboard.press("Escape");
+    await frames(page);
+    expect(await page.locator(".design-inspector").getAttribute("data-state")).not.toBe("closing");
+    expect(await page.locator(bar).isVisible()).toBe(true);
+    expect(await focused(page)).toMatch(/design-quickbar|design-inspector__(heading|target)/);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("takes an aimed press right after a fast entry, and any click selects the field's value", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const radius = page.locator(field("border-radius")), box = (await radius.boundingBox())!;
+    const selected = () => radius.evaluate(node => { const input = node as HTMLInputElement; return input.selectionStart === 0 && input.selectionEnd === input.value.length; });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(25);
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect.poll(() => focused(page)).toContain("|border-radius");
+    expect(await selected()).toBe(true);
+    await page.locator(field("font-size")).click();
+    await radius.click();
+    expect(await selected()).toBe(true);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("reverts an invalid fill on Enter and shows a clear fill as a checkerboard", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const fill = page.locator(field("background-color"));
+    const swatch = page.locator(`${bar} [data-field-property="background-color"] input[type="color"]`);
+    const before = await fill.inputValue();
+    await fill.fill("not a colour");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => fill.inputValue()).toBe(before);
+    expect(await swatch.getAttribute("data-clear")).toBeNull();
+    await fill.fill("transparent");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => swatch.getAttribute("data-clear")).toBe("");
+    if (shots) await page.locator(bar).screenshot({ path: join(shots, "quick-bar-clear-fill.png") });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("paints above comment pins", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    await rest(page, page.locator(field("border-radius")));
+    const hit = await page.locator(field("border-radius")).evaluate(node => {
+      const root = node.getRootNode() as ShadowRoot, box = node.getBoundingClientRect();
+      const pin = document.createElement("button");
+      pin.className = "pin";
+      Object.assign(pin.style, { left: `${box.left}px`, top: `${box.top}px` });
+      root.querySelector(".pins")!.append(pin);
+      const top = root.elementFromPoint(box.left + 4, box.top + 4);
+      pin.remove();
+      return !!top?.closest(".design-quickbar");
+    });
+    expect(hit).toBe(true);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("gives the element's own name the phone heading", async () => {
+    const { page, errors } = await open("light", { width: 390, height: 844 }, "reduce", true);
+    await pick(page, "#row > span:first-child");
+    expect(await page.locator(".design-inspector__parent").evaluate(node => getComputedStyle(node).display)).toBe("none");
+    const title = page.locator(".design-inspector__target");
+    expect(await title.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+    if (shots) await page.screenshot({ path: join(shots, "quick-bar-phone-heading.png") });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
   it("leaves F2 to an input in the app", async () => {
     const { page, errors } = await open("dark");
     await page.evaluate(() => { const input = Object.assign(document.createElement("input"), { id: "app-input" }); document.querySelector("main")!.append(input); });
@@ -531,11 +615,12 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     // Folded, it follows the finger up 1:1 and only gives a little when pulled down.
     await drag(20, async () => { const y = await moved(); expect(y).toBeGreaterThan(0); expect(y).toBeLessThan(20); });
     expect(await sheet.getAttribute("data-folded")).toBe("");
-    await drag(-60, async () => expect(await moved()).toBeCloseTo(-45, 0));
+    // Past the 6px dead zone it follows from the zone's edge, however big the first move.
+    await drag(-60, async () => expect(await moved()).toBeCloseTo(-54, 0));
     await page.locator(".design-inspector:not([data-folded]) .design-inspector__controls").waitFor();
     expect(await grab.getAttribute("aria-expanded")).toBe("true");
     expect(await moved()).toBe(0);
-    await drag(60, async () => expect(await moved()).toBeCloseTo(45, 0));
+    await drag(60, async () => expect(await moved()).toBeCloseTo(54, 0));
     await expect.poll(() => sheet.getAttribute("data-folded")).toBe("");
     expect(await grab.getAttribute("aria-expanded")).toBe("false");
     await grab.click();

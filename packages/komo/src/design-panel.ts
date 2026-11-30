@@ -119,6 +119,13 @@ export function valueFor(field: Field, element: DesignTarget, resolved?: string)
   return value;
 }
 
+/** A colour picker shows its fill; a clear one shows a checkerboard rather than black. */
+const paint = (swatch: HTMLInputElement | null, value: string) => {
+  if (!swatch) return;
+  swatch.value = toHex(value);
+  swatch.toggleAttribute("data-clear", /^transparent$|^#(...0|.{6}00)$|(^rgba?\((.+,){3}|\/)\s*0?\.?0*%?\s*\)$/i.test(value.trim()));
+};
+
 /** Shared by every section, including the shared theme tokens. */
 export function fieldControl(field: Field, context: Pick<PanelContext, "element" | "begin" | "apply" | "commit" | "cancel">) {
   const { element } = context;
@@ -157,8 +164,7 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     const value = valueFor(field, element);
     if (control instanceof HTMLSelectElement && ![...control.options].some((option) => option.value === value)) control.prepend(new Option(value, value));
     control.value = value;
-    const swatch = box.querySelector<HTMLInputElement>('input[type="color"]');
-    if (swatch) swatch.value = toHex(value);
+    paint(box.querySelector<HTMLInputElement>('input[type="color"]'), value);
   };
   show();
   const begin = () => context.begin(control, field.property);
@@ -169,6 +175,8 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
   const commit = () => own(() => context.commit(control, field.property));
   /** Typed math, "12+4" or "100/3px": the result replaces the expression when the edit is kept. */
   const solve = () => {
+    // Text that is no colour goes back to the element's fill once the edit is kept.
+    if (field.kind === "color" && control.value.trim() && globalThis.CSS?.supports?.("color", control.value) === false) return show();
     if (!numeric || !(control instanceof HTMLInputElement)) return;
     const result = evalMath(control.value);
     if (result === undefined) return;
@@ -185,12 +193,13 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     const swatch = document.createElement("input");
     swatch.type = "color";
     swatch.setAttribute("aria-label", `${field.label} picker`);
-    const sync = () => { swatch.value = toHex(control.value); };
+    const sync = () => paint(swatch, control.value);
     sync();
     swatch.addEventListener("pointerdown", begin);
     swatch.addEventListener("focus", begin);
     swatch.addEventListener("input", () => {
       control.value = swatch.value;
+      swatch.removeAttribute("data-clear");
       apply();
     });
     swatch.addEventListener("change", commit);
