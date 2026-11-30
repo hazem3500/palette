@@ -308,8 +308,8 @@ export function bindSpacing(hooks: Hooks) {
         const mid: [number, number] = side === 'left' ? [L, (T + B) / 2] : side === 'right' ? [R, (T + B) / 2] : side === 'top' ? [(L + R) / 2, T] : [(L + R) / 2, B];
         join(side, 'margin', mid, spot);
       }
-      // A narrow, taller box is a pill: the handle would cover its label, so it gets none.
-      if (!complete && w >= 24 && h >= 24 && !(h >= 32 && w < 60)) {
+      // A narrow, taller box is a pill, and a short one is a line of text: the handle would cover its label, so it gets none (the panel sets the padding).
+      if (!complete && w >= 24 && h >= 24 && !(h >= 32 && (w < 60 || h < 56))) {
         // A box too small for four padding handles gets one that sets all four sides, on the box.
         const all = own('padding', 'top');
         let spot: [number, number] | undefined, least = Infinity;
