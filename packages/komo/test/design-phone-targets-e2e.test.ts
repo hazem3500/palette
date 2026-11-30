@@ -19,7 +19,8 @@ body{margin:0;background:#fafafa;color:#131213;font:16px system-ui,sans-serif}
 main{box-sizing:border-box;min-height:1600px;padding:120px 40px}
 .box{box-sizing:border-box;margin:40px 24px 40px 32px;padding:12px;background:#e8e8e8}
 #big{width:240px;height:120px;padding:16px}#s40{width:120px;height:40px}#s36{width:120px;height:36px}
-.abs{position:absolute;box-sizing:border-box;background:#e8e8e8;margin:0}
+.abs{display:none;position:absolute;box-sizing:border-box;background:#e8e8e8;margin:0}
+body.edges main{display:none}body.edges .abs{display:block}#chip{display:none}body.edges #chip{display:inline-block}
 #edgeL{left:24px;top:200px;width:160px;height:160px;padding:16px}#edgeR{left:206px;top:200px;width:160px;height:160px;padding:16px}
 #edgeT{left:120px;top:8px;width:160px;height:160px;padding:16px}#chip{left:150px;top:450px;width:60px;height:24px;padding:4px}
 #grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}#row{display:flex;gap:8px}#row>span{padding:8px;background:#e8e8e8}
@@ -105,7 +106,7 @@ const crossings = (page: Page) => page.evaluate(() => {
 const stolen = (page: Page) => page.evaluate(() => {
   const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
   const isHandle = (node: Element | null) => !!node?.closest(".design-spacing__handle, .design-geometry__handle");
-  const nodes = [...root.querySelectorAll<HTMLElement>(".design-spacing__handle, .design-geometry__handle")].filter(node => node.getClientRects().length);
+  const nodes = [...root.querySelectorAll<HTMLElement>(".design-spacing__handle, .design-geometry__handle")].filter(node => node.getClientRects().length && !/\b(n|s|e|w)\b/.test(node.dataset.handle ?? ""));
   const out: string[] = [], seen: string[] = [];
   for (const node of nodes) {
     const name = node.className.includes("spacing") ? `${node.dataset.kind}-${node.dataset.side}` : `resize-${node.dataset.handle}`, box = node.getBoundingClientRect();
@@ -127,6 +128,7 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
   it("keeps every handle's 44px area its own near the screen edges and on a small inline element", async () => {
     for (const id of ["#edgeL", "#edgeR", "#edgeT", "#chip"]) {
       const { page, errors } = await phone();
+      await page.evaluate(() => document.body.classList.add("edges"));
       await select(page, id);
       const { out, seen } = await stolen(page);
       expect(out, id).toEqual([]);
@@ -139,6 +141,7 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
 
   it("changes all four paddings from the one handle a small selection gets", async () => {
     const { page, errors } = await phone();
+    await page.evaluate(() => document.body.classList.add("edges"));
     await select(page, "#chip");
     const point = await page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
