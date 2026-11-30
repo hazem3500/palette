@@ -275,7 +275,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,661 -> 9,686: a drag refreshes only the field it is changing, and the full pass waits for release (9,661 -> 9,686 measured, +25).
 // 9,686 -> 9,723: Escape clears the selection and focuses the toolbar, the Margins chip's sheet-header fallback, first-element key (9,686 -> 9,723 measured, +37).
 // 9,723 -> 9,778: a held handle pauses hover, outlines and pin relayout, and writes once a frame (9,723 -> 9,778 measured, +55).
-if (report.optionalDesignMode.gzip > 9_778)
+// 9,778 -> 9,815: one stable slider range per handle, the Padding chip, and a hard exclusion for the combined padding handle (9,778 -> 9,815 measured, +37).
+if (report.optionalDesignMode.gzip > 9_815)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
