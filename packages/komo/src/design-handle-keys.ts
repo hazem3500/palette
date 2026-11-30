@@ -2,6 +2,8 @@ import { onFrame } from './frame-target.js';
 
 /** Moves a handle by this many screen pixels, as a drag of it would. */
 type Adjust = (dx: number, dy: number) => void;
+/** How a handle reads as a slider: the axis its edge moves on, what a cross-direction arrow says, and a redraw for fine mode. */
+type Slider = { axis: 'x' | 'y'; cross(): string; changed(): void };
 type Hooks = { signal: AbortSignal; options: { root: ShadowRoot | HTMLElement } };
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -20,7 +22,7 @@ export function handleKeys(hooks: Hooks) {
 }
 
 function create(hooks: Hooks) {
-  const items = new Map<HTMLElement, { adjust: Adjust; order: number }>();
+  const items = new Map<HTMLElement, { adjust: Adjust; order: number; slider?: Slider }>();
   let current: HTMLElement | undefined, home: HTMLElement | undefined;
   const shown = () => [...items.keys()].filter(node => node.getClientRects().length).sort((a, b) => items.get(a)!.order - items.get(b)!.order);
   const roving = (node?: HTMLElement) => {
@@ -32,10 +34,13 @@ function create(hooks: Hooks) {
     current = current && list.includes(current) ? current : list[0];
     roving(current);
   };
-  /** Fine mode shows as data-fine and is announced as a pressed toggle. */
+  const say = (node: HTMLElement, text: string) => node.dispatchEvent(new CustomEvent('palette-announce', { detail: text, bubbles: true, composed: true }));
+  /** Fine mode shows as data-fine; a button announces it as pressed, a slider says so out loud. */
   const setFine = (node: HTMLElement, on: boolean) => {
+    const was = node.hasAttribute('data-fine'), slider = items.get(node)?.slider;
     node.toggleAttribute('data-fine', on);
-    node.setAttribute('aria-pressed', String(on));
+    if (!slider) { node.setAttribute('aria-pressed', String(on)); return; }
+    if (was !== on) { say(node, on ? 'Fine adjust on, arrows change it by 1' : 'Fine adjust off'); slider.changed(); }
   };
   const keydown = (event: KeyboardEvent) => {
     const node = event.composedPath()[0] as HTMLElement;
@@ -54,7 +59,9 @@ function create(hooks: Hooks) {
     } else if (arrow && (event.shiftKey || fine)) {
       stop();
       const step = event.shiftKey ? 10 : 1;
-      item.adjust(arrow[0] * step, arrow[1] * step);
+      // An arrow across a slider's axis says which way the edge moves instead of staying silent.
+      if (item.slider && (item.slider.axis === 'x') !== (arrow[0] !== 0)) say(node, item.slider.cross());
+      else item.adjust(arrow[0] * step, arrow[1] * step);
     } else if (arrow || event.key === 'Home' || event.key === 'End') {
       stop();
       const list = shown(), at = list.indexOf(node);
@@ -75,12 +82,18 @@ function create(hooks: Hooks) {
   hooks.options.root.addEventListener('focusout', event => { const node = event.target as HTMLElement; if (items.has(node)) setFine(node, false); }, { signal: hooks.signal });
   return {
     /** Registers a handle; `order` places it among the others. */
-    add(node: HTMLElement, order: number, adjust: Adjust) {
+    add(node: HTMLElement, order: number, adjust: Adjust, slider?: Slider) {
       node.tabIndex = -1;
-      node.setAttribute('role', 'button');
-      node.setAttribute('aria-pressed', 'false');
-      node.setAttribute('aria-description', 'Arrow keys move between handles. Shift and an arrow changes the size, or Enter first for steps of 1.');
-      items.set(node, { adjust, order });
+      if (slider) {
+        node.setAttribute('role', 'slider');
+        node.setAttribute('aria-orientation', slider.axis === 'x' ? 'horizontal' : 'vertical');
+        node.setAttribute('aria-description', `Shift and ${slider.axis === 'x' ? 'Left or Right' : 'Up or Down'} changes it by 10, or press Enter first for steps of 1. Arrows alone move between handles.`);
+      } else {
+        node.setAttribute('role', 'button');
+        node.setAttribute('aria-pressed', 'false');
+        node.setAttribute('aria-description', 'Arrow keys move between handles. Shift and an arrow changes the size, or Enter first for steps of 1.');
+      }
+      items.set(node, { adjust, order, slider });
     },
     sync,
     /** Where Escape sends focus once no handle is adjusting. */

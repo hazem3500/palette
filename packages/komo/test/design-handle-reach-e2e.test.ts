@@ -155,7 +155,7 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     await page.close();
   });
 
-  it("puts a full-width card's side margin handles inside it, clear of every resize area", async () => {
+  it("never puts a full-width card's side margin handle inside it, and keeps any it shows clear of every resize area", async () => {
     const { page } = await playgroundSelect("#kpi-customers");
     const result = await page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
@@ -167,8 +167,8 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
         return { side: n.dataset.side, onScreen: b.left >= 0 && b.right <= innerWidth, inside: cx > el.left && cx < el.right, overlap };
       });
     });
-    expect(result.length).toBe(2);
-    expect(result.filter(r => !r.onScreen || !r.inside || r.overlap)).toEqual([]);
+    // A card as wide as the screen has no clear spot beside it, so its side handles are hidden; the sheet's margin field still sets them.
+    expect(result.filter(r => !r.onScreen || r.inside || r.overlap)).toEqual([]);
     await page.close();
   });
 
@@ -209,7 +209,7 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     expect(first.stops).toBe(1);
     expect(first.labels.filter(label => !label)).toEqual([]);
     expect(first.labels.filter(label => label.startsWith("Resize ")).length).toBeGreaterThanOrEqual(4);
-    expect(first.labels.filter(label => /^(Top|Right|Bottom|Left) (margin|padding), [\d.]+ pixels$|^All padding sides, [\d.]+ pixels$/.test(label)).length).toBeGreaterThan(0);
+    expect(first.labels.filter(label => /^(Top|Right|Bottom|Left) (margin|padding)$|^All padding sides$/.test(label)).length).toBeGreaterThan(0);
     // M focuses the selection, Tab enters the handles, and arrows walk them.
     await page.keyboard.press("m");
     await page.keyboard.press("Tab");
@@ -247,7 +247,10 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     const margin = (await read()).marginTop;
     await page.keyboard.press("Shift+ArrowUp");
     await expect.poll(async () => (await read()).marginTop - margin).toBe(10);
-    await expect.poll(async () => (await read()).active).toBe(`Top margin, ${margin + 10} pixels`);
+    await expect.poll(() => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      return (root.activeElement as HTMLElement).getAttribute("aria-valuetext");
+    })).toBe(`Top margin ${margin + 10}px`);
     expect(errors).toEqual([]);
     await page.close();
   });
