@@ -3364,6 +3364,40 @@ export function initComments(options: CommentsOptions): CommentsController {
   let pinTracks: [HTMLElement, Anchor, { x: number; y: number }, string[]][] = [];
   const track = (node: HTMLElement, anchor: Anchor, at: { x: number; y: number }) =>
     pinTracks.push([node, anchor, at, node.style.translate.split(" ").filter(Boolean).map((part) => (part === "0" ? "0px" : part))]);
+  // A pin over a selection's corner handle steps sideways, away from it, so the handle stays reachable
+  // and the pin never rises into the quick bar. Reads rects once per pass; runs only with a selection outlined.
+  let nudgeFrame = 0;
+  const nudgeWatch = new MutationObserver(() => {
+    nudgeFrame ||= requestAnimationFrame(() => { nudgeFrame = 0; nudgePins(); });
+  });
+  let nudgeGeometry: Element | null = null;
+  nudgeWatch.observe(shadow, { childList: true });
+  nudgeWatch.observe(pins, { childList: true });
+  abort.signal.addEventListener("abort", () => nudgeWatch.disconnect());
+  function nudgePins() {
+    const surface = shadow.querySelector(".design-geometry");
+    if (surface && surface !== nudgeGeometry) {
+      nudgeGeometry = surface;
+      nudgeWatch.observe(surface, { attributes: true, subtree: true, attributeFilter: ["style", "hidden", "data-on"] });
+    }
+    const frame = surface?.matches("[data-on]:not([hidden])") ? surface.querySelector<HTMLElement>(".design-geometry__frame") : null;
+    const items = [...pins.children] as HTMLElement[];
+    const box = frame?.getClientRects().length ? frame.getBoundingClientRect() : null;
+    if (!box && !items.some((item) => item.style.getPropertyValue("--nudge"))) return;
+    const corners = box ? [[box.left, box.top, -1], [box.right, box.top, 1], [box.left, box.bottom, -1], [box.right, box.bottom, 1]] : [];
+    const reach = 10;
+    const shifts = items.map((item) => {
+      const rect = item.getBoundingClientRect();
+      const now = parseFloat(item.style.getPropertyValue("--nudge")) || 0;
+      const left = rect.left - now, right = rect.right - now;
+      const corner = corners.find(([x, y]) => left < x + reach && right > x - reach && rect.top < y + reach && rect.bottom > y - reach);
+      return corner ? (corner[2] < 0 ? corner[0] - reach - right : corner[0] + reach - left) : 0;
+    });
+    items.forEach((item, index) => {
+      const value = shifts[index] ? `${Math.round(shifts[index])}px` : "";
+      if (item.style.getPropertyValue("--nudge") !== value) item.style.setProperty("--nudge", value);
+    });
+  }
   function followPins() {
     const pass = anchorPass();
     // Read every position before writing any, so the writes don't force a layout per pin.
@@ -7036,6 +7070,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       frame = 0;
       if (pinsScrolling) followPins();
       else renderPins();
+      nudgePins();
       positionDialog();
       positionNotice();
       updateHover();
@@ -7066,6 +7101,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           pinsScrolling = false;
           cardFollow.hold(false);
           renderPins();
+          nudgePins();
         }, 140);
       }
       geometry();

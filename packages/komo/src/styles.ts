@@ -191,10 +191,8 @@ small {
 .pin.detached {
   opacity: 0.65;
 }
-/* With a selection outlined in Design mode, pins ride above its corner handles. */
-.pins:has(~ .design-geometry[data-on]:not([hidden])) > :is(.pin, .pin-stack) {
-  margin-top: -22px;
-}
+/* A pin over a selection's corner handle steps sideways, away from it (index.ts nudgePins). */
+.pins > :is(.pin, .pin-stack) { margin-left: var(--nudge, 0); }
 .panel {
   position: fixed;
   right: 0;
