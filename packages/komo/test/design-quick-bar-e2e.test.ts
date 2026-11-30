@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e";
+import { expandSheet, openDesign, waitForInspector } from "./design-e2e";
 
 // The quick bar holds the most-used fields beside the selection: never over it or its handles,
 // still while edits resize it, moving with scrolls by translate alone, dark like the inspector on any page, and
@@ -265,6 +265,78 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.keyboard.press("Escape");
     await expect.poll(() => focused(page)).toContain("design-inspector__target");
     expect(await page.locator('.design-inspector[aria-hidden="false"]').count()).toBe(1);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it.each([["phone", { width: 390, height: 844 }, true], ["desktop", { width: 1280, height: 800 }, false]] as const)("keeps focus on the toolbar when Escape is pressed again after Design mode closes (%s)", async (_name, viewport, touch) => {
+    const page = await browser.newPage({ viewport, reducedMotion: "no-preference", ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(`${origin}/?theme=dark`);
+    await page.waitForFunction(() => !!(window as any).palette);
+    if (touch) await page.getByRole("button", { name: "Design mode" }).tap();
+    else await openDesign(page);
+    await waitForInspector(page);
+    await page.locator("#card")[touch ? "tap" : "click"]();
+    await page.locator(`${bar}:not([hidden]) [data-property="border-radius"]`).waitFor();
+    await frames(page);
+    if (touch) await page.locator(".design-inspector__fold").tap();
+    await page.waitForTimeout(400);
+    const toolbar = () => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      const node = root.activeElement;
+      return node?.closest(".toolbar") ? true : `${node?.localName}.${node?.className} ${document.activeElement?.localName} hidden=${root.querySelector(".design-inspector")?.getAttribute("aria-hidden")} btn=${(() => { const b = root.querySelector<HTMLElement>('[aria-label="Design mode"]'); return b ? `${b.getClientRects().length} ${b.closest(".toolbar") ? "in" : "out"} ${b.parentElement?.className}` : "none"; })()}`;
+    });
+    await page.locator('.design-inspector__controls [data-property="width"]').first().focus();
+    await page.keyboard.press("Shift+Tab");
+    // Desktop steps out through the quick bar and the heading first; the last press closes Design mode.
+    for (let press = 0; press < 4 && await page.locator(".design-inspector").getAttribute("aria-hidden") !== "true"; press++) {
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+    // Design mode is closed and the toolbar's Design button holds focus, through each further Escape.
+    expect(await page.locator(".design-inspector").getAttribute("aria-hidden")).toBe("true");
+    for (let press = 0; press < 3; press++) {
+      await expect.poll(toolbar, { message: `after ${press} extra Escapes` }).toBe(true);
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(300);
+    }
+    expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+    expect(errors).toEqual([]);
+    await page.close();
+  }, 40000);
+
+  it("lifts a comment pin clear of the selection's corner handle while Design mode has a selection", async () => {
+    const { page, errors } = await open("dark");
+    const spot = (await rect(page, "#card"));
+    const place = () => page.evaluate(({ x, y }) => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      let pin = root.querySelector<HTMLElement>(".pins .test-pin");
+      if (!pin) {
+        pin = document.createElement("button");
+        pin.className = "pin test-pin";
+        Object.assign(pin.style, { left: `${x}px`, top: `${y}px` });
+        root.querySelector(".pins")!.append(pin);
+      }
+      return pin.getBoundingClientRect().toJSON();
+    }, { x: spot.left, y: spot.top });
+    const resting = await place();
+    await pick(page, "#card");
+    await page.locator(".design-geometry[data-on]").waitFor({ state: "attached" });
+    const handle = await rect(page, '.design-geometry__handle[data-handle="nw"]');
+    const lifted = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      return root.querySelector<HTMLElement>(".test-pin")!.getBoundingClientRect().toJSON();
+    });
+    expect(lifted.top).toBeLessThan(resting.top);
+    expect(overlaps(lifted, handle)).toBe(false);
+    // Back in place once the selection ends.
+    await page.keyboard.press("Escape");
+    await expect.poll(() => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      return root.querySelector<HTMLElement>(".test-pin")!.getBoundingClientRect().top;
+    })).toBe(resting.top);
     expect(errors).toEqual([]);
     await page.close();
   });
