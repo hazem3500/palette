@@ -95,7 +95,8 @@ const properties = (page: Page) => page.locator(`${bar} [data-field-property]`).
 const translate = (page: Page) => page.locator(bar).evaluate(node => (node as HTMLElement).style.translate);
 // A badge on the bar dims it; it never moves the bar, and its fields stay clickable (the click in the test below).
 const dimmed = (page: Page) => page.locator(bar).evaluate(node => {
-  return node.hasAttribute("data-faded") && Number(getComputedStyle(node).opacity) < 1;
+  // Its contents fade over a solid backing, so the page never shows through the bar itself.
+  return node.hasAttribute("data-faded") && getComputedStyle(node).opacity === "1" && Number(getComputedStyle(node.firstElementChild!).opacity) < 1;
 });
 /** WCAG contrast of each quick field's text against what sits behind it (field fill over the bar or sheet). */
 const contrasts = (page: Page) => page.locator(`${bar} input`).evaluateAll(inputs => inputs.filter(input => input.getClientRects().length).map(input => {
@@ -290,6 +291,32 @@ describe.skipIf(!chrome)("Design quick bar", () => {
       const name = (node: Element | null | undefined) => node ? `${node.localName}.${node.className}[${node.getAttribute("aria-label") ?? node.getAttribute("data-property") ?? ""}]` : "none";
       return root.activeElement === stops.at(-1) || `${name(root.activeElement)} vs ${stops.map(name).join(" | ")}`;
     }), { timeout: 2000 }).toBe(true);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("Shift+Tabs from Width, the first inspector field, to the quick bar, or to the selection with the bar hidden", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const width = page.locator('.design-inspector__controls [data-property="width"]');
+    const where = () => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      const node = root.activeElement as HTMLElement | null;
+      if (!node) return document.activeElement === document.body ? "body" : "page";
+      return node.closest(".design-quickbar:not([hidden])") ? "bar" : node.matches(".design-geometry__frame") ? "frame" : node.dataset.property ?? "other";
+    });
+    // Clicked straight into Width, the bar stays up as focus moves back into it.
+    await width.click();
+    expect(await where()).toBe("width");
+    await page.keyboard.press("Shift+Tab");
+    await expect.poll(where).toBe("bar");
+    await page.waitForTimeout(100);
+    expect(await where()).toBe("bar");
+    // With the bar hidden, Shift+Tab goes to the selection's outline, never the page.
+    await width.focus();
+    await page.locator(bar).evaluate(node => { (node as HTMLElement).hidden = true; });
+    await page.keyboard.press("Shift+Tab");
+    expect(await where()).toBe("frame");
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -742,6 +769,40 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(new Set(sizes.map(([selector]) => selector)).size).toBe(4);
     expect(sizes.filter(([, size]) => size < 44)).toEqual([]);
     if (shots) await page.screenshot({ path: join(shots, "r11-phone-targets-390.png"), fullPage: false });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("gives a finger 44px hit areas on the canvas handles and panel buttons while the visuals stay slim", async () => {
+    const { page, errors } = await open("dark", { width: 390, height: 844 }, "reduce", true);
+    // Tall enough for three 44px targets down each side; a shorter box shares them.
+    await page.locator("#card").evaluate(node => { (node as HTMLElement).style.height = "120px"; });
+    await page.locator("#card").tap();
+    await page.locator(`${bar}:not([hidden])`).waitFor();
+    // How far a press at each target's centre still lands on it, probed across and down.
+    const hits = (selectors: string[]) => page.evaluate(selectors => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      return selectors.flatMap(selector => [...root.querySelectorAll<HTMLElement>(selector)].filter(node => node.getClientRects().length).map(node => {
+        node.scrollIntoView({ block: "center" });
+        const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+        const on = (dx: number, dy: number) => { const top = root.elementFromPoint(x + dx, y + dy); return !!top && node.contains(top); };
+        const reach = (dx: number, dy: number) => { let n = 0; while (n < 60 && on(dx * (n + 1), dy * (n + 1))) n++; return n; };
+        const name = `${selector} ${node.dataset.kind ?? ""}${node.dataset.side ?? node.dataset.handle ?? node.ariaLabel ?? ""}`;
+        return on(0, 0) ? [name, reach(-1, 0) + reach(1, 0) + 1, reach(0, -1) + reach(0, 1) + 1] as const : [name, 0, 0] as const;
+      }));
+    }, selectors);
+    const canvas = await hits([".design-spacing__handle[data-kind=padding]", ".design-geometry__handle:is([data-handle=nw],[data-handle=ne],[data-handle=sw],[data-handle=se])"]);
+    expect(canvas.filter(([name]) => name.includes("spacing")).length).toBeGreaterThan(0);
+    expect(canvas.filter(([, width, height]) => Math.min(width, height) < 44)).toEqual([]);
+    await page.locator(".design-inspector__fold").click();
+    await expect.poll(() => page.locator(".design-inspector").getAttribute("data-folded")).toBeNull();
+    const panel = await hits([".design-segments button", ".design-section__tools button", ".design-field input[type=color]", ".design-box__link"]);
+    expect(new Set(panel.map(([name]) => name.split(" ")[0])).size).toBe(4);
+    expect(panel.filter(([, width, height]) => Math.min(width, height) < 44)).toEqual([]);
+    // The link toggle draws a 20px tile, not a grey 44px square over the fields.
+    const tile = await page.locator(".design-box__link").first().evaluate(node => { node.setAttribute("aria-pressed", "true"); const style = getComputedStyle(node); return [style.backgroundClip, node.getBoundingClientRect().width - parseFloat(style.paddingLeft) * 2]; });
+    expect(tile).toEqual(["content-box", 20]);
+    if (shots) await page.screenshot({ path: join(shots, "r13-phone-hits-390.png"), fullPage: false });
     expect(errors).toEqual([]);
     await page.close();
   });

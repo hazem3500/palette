@@ -431,7 +431,7 @@ export function createDesignMode(options: DesignModeOptions) {
     if (!quick) return;
     const mode = quickMode();
     // On the compact sheet the bar is the folded inspector; beside the selection it hides with the handles.
-    const shown = active && selected?.isConnected && (mode === "sheet" ? panel.hasAttribute("data-folded") : (decorating || controls.contains(options.root.activeElement)) && !showingBefore && !textTools?.element);
+    const shown = active && selected?.isConnected && (mode === "sheet" ? panel.hasAttribute("data-folded") : (decorating || controls.contains(options.root.activeElement) || quick.element.contains(options.root.activeElement)) && !showingBefore && !textTools?.element);
     if (!shown) return quick.hide();
     quick.open.hidden = !panel.hasAttribute("data-folded");
     quick.place(screenRect(selected!), retarget || viewportMoved, mode, (node) => pendingSlot.before(node), () => panel.hidden ? null : panel.getBoundingClientRect());

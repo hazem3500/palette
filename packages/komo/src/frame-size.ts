@@ -198,17 +198,18 @@ export function mountFrameSize(
   // 100% larger than the stage pans like a design tool; these are page pixels past the stage's edge.
   let pan: Size = [0, 0];
   let range: Size = [0, 0];
-  let pointer: { x: number; y: number } | null = null;
+  let pointer: { x: number; y: number } | null = null, fromStart = false;
   const change = (next: Choice, zoom: boolean, persist = true, own = separate, allowShell = false) => {
     // Fit to 100% keeps the selection, or the point last under the pointer, where it was.
     // (The page itself only: the viewport iframe's port scrolls itself and starts at the frame's top-left.)
-    if (zoom && !actual && current && lastBox && !state.active) {
+    if (zoom && !actual && current && lastBox && !state.active && !fromStart) {
       const point = hooks.anchor?.() ?? pointer ?? {
         x: current.left + (current.width * current.scale) / 2,
         y: current.top + (current.height * current.scale) / 2,
       };
       pan = anchoredPan(point, current, { left: lastBox.left / lastZoom, top: lastBox.top / lastZoom });
-    } else if (!zoom) pan = [0, 0];
+    } else if (!zoom || fromStart) pan = [0, 0];
+    fromStart = false;
     size = next;
     actual = zoom;
     const toggled = own !== separate || (own && !!state.reason && !state.active);
@@ -457,8 +458,8 @@ export function mountFrameSize(
     change(size, actual, true, !separate, true);
     simulate.setAttribute("aria-checked", String(separate));
   });
-  // The pointer is on the hint, not the page, so 100% keeps the selection or the middle in place instead.
-  hintFull.addEventListener("click", () => { pointer = null; zoomTo(true); });
+  // The pointer is on the hint, not the page, so 100% opens at the page's top-left.
+  hintFull.addEventListener("click", () => { fromStart = true; zoomTo(true); });
   // ⇧1 fits and ⇧0 shows 100% while Frame is on, also with focus in the simulated viewport,
   // except while typing or when one of Palette's own shortcuts uses the key.
   // Bubbling to the window, after Palette's own keys and never while shortcut help holds the keyboard.
