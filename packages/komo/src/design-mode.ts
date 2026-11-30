@@ -204,7 +204,7 @@ export function createDesignMode(options: DesignModeOptions) {
       remember, track, history, update: updateActions, select,
       leave() {
         clearSelection();
-        const target = [views?.empty.querySelector<HTMLElement>("button,a"), fold, close].find((node) => node?.getClientRects().length);
+        const target = [title, views?.empty.querySelector<HTMLElement>("button,a"), fold, close].find((node) => node?.getClientRects().length);
         target?.focus({ preventScroll: true });
       },
       tokens: () => reactPanelModule, panel: () => controls,

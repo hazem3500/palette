@@ -70,7 +70,7 @@ const attr = (page: Page, css: string, name: string) => page.evaluate(`${shadow}
 const size = (page: Page, selector: string, property: "width" | "height") => page.evaluate(([s, p]) => parseFloat(getComputedStyle(document.querySelector(s)!)[p as "width"]), [selector, property]);
 
 describe.skipIf(!chrome)("Design mode review fixes, round 20", () => {
-  it("restarts a selection with Alt+ArrowDown from the toolbar button a second Escape lands on, but not inside a text field", async () => {
+  it("restarts a selection with Alt+ArrowDown from the toolbar button the second Escape lands on (the inspector title), but not inside a text field", async () => {
     const { page, errors } = await open("#hero-title", false);
     await focusNode(page, ".design-spacing__handle");
     await page.keyboard.press("Escape");
@@ -78,7 +78,7 @@ describe.skipIf(!chrome)("Design mode review fixes, round 20", () => {
     await frames(page);
     const on = () => page.evaluate(`!!${shadow}.querySelector(".design-geometry")?.hasAttribute("data-on")`);
     expect(await on()).toBe(false);
-    expect(await page.evaluate(`${shadow}.activeElement?.localName`)).toBe("button");
+    expect(await page.evaluate(`${shadow}.activeElement?.className`)).toBe("design-inspector__target");
     await page.keyboard.press("Alt+ArrowDown");
     await frames(page);
     await expect.poll(on).toBe(true);
