@@ -362,7 +362,8 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 15,304 -> 15,414: the frame follows a held spacing handle without re-reading the page (+110 measured).
 // 15,414 -> 15,433: the M key also focuses the selection from the inspector's title (+19 measured).
 // 15,433 -> 15,452: a held spacing handle reads the page once a frame and keeps its placement until release (+19 measured).
-if (report.optionalGeometry.gzip > 15_452)
+// 15,452 -> 15,462: the handles show as soon as M focuses the selection (+10 measured).
+if (report.optionalGeometry.gzip > 15_462)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.
