@@ -75,7 +75,7 @@ describe.skipIf(!chrome)("Design mode review fixes", () => {
     const edge = '.design-geometry__handle[data-handle="s"]';
     await focusNode(page, edge);
     const start = Number(await attr(page, edge, "aria-valuenow"));
-    expect([await attr(page, edge, "aria-valuemin"), await attr(page, edge, "aria-valuenow"), await attr(page, edge, "aria-valuetext")]).toEqual(["0", String(start), `Height ${start}px`]);
+    expect([await attr(page, edge, "aria-valuemin"), await attr(page, edge, "aria-valuenow"), await attr(page, edge, "aria-valuetext")]).toEqual(["16", String(start), `Height ${start}px`]);
     expect(Number(await attr(page, edge, "aria-valuemax"))).toBeGreaterThan(start);
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ControlOrMeta+z");

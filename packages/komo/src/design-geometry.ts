@@ -5,7 +5,7 @@ import type { DesignTarget } from './design-target.js';
 import { bindMove, moveLines, moveReason, type MoveRecord } from './design-move.js';
 import { isMac, shortcutKeys } from './kbd.js';
 import { handleKeys } from './design-handle-keys.js';
-import { clearOf, readPinned, touchZones, type Zone } from './design-zones.js';
+import { clearOf, clearTouchZones, readPinned, readPins, touchZones, type Zone } from './design-zones.js';
 
 /** One previewed geometry change, as the proposal and DesignEdit record it. */
 export type GeometryChange = {
@@ -204,6 +204,17 @@ function boxInfo(element: DesignTarget) {
   return { css, border, width, height, replaced, aspect, ratio,
     borderWidth: width + (border ? 0 : sum(css, X)), borderHeight: height + (border ? 0 : sum(css, Y)),
     axes: ratio ? [both, both] : [!pinned('width'), !pinned('height')] };
+}
+
+/** The least and most a width or height can be set to: the same floor a resize applies, and a fixed ceiling of the room around it that never moves with the value. */
+const ceilings = new WeakMap<Element, Record<string, number>>();
+function sizeRange(element: Element, info: ReturnType<typeof boxInfo>, horizontal: boolean, now: number): [number, number] {
+  const { css, border } = info, name = horizontal ? 'width' : 'height';
+  const min = Math.max(border ? sum(css, horizontal ? X : Y) : 0, 16, num(css.getPropertyValue(`min-${name}`)));
+  const held = ceilings.get(element) ?? {}, room = held[name] ??= Math.max(horizontal ? element.parentElement?.clientWidth ?? 0 : element.parentElement?.clientHeight ?? 0, horizontal ? innerWidth : innerHeight);
+  ceilings.set(element, held);
+  const own = css.getPropertyValue(`max-${name}`), ceiling = /px$/.test(own) ? num(own) : Infinity;
+  return [Math.round(min), Math.round(Math.max(Math.min(room, ceiling), now, min))];
 }
 
 type Line = { at: number; from: number; to: number };
@@ -652,26 +663,29 @@ export function bindGeometry(hooks: Hooks) {
     // A finger gets 44px handles, reaching at most a quarter of the box inward.
     const tiny = right - left < TINY || bottom - top < TINY, fat = globalThis.matchMedia?.('(pointer:coarse)').matches, thick = OUT + IN;
     const touch = fat ? touchZones(left, top, right, bottom, bounds) : undefined;
+    const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
+    // A finger's areas keep a full 44px: clear of pinned bars and comment pins, moved off them or dropped.
+    const clear = touch && clearTouchZones(touch.zones, Object.fromEntries(handles.map(({ name, ex, ey }) => [name, [line(left, right, ex), line(top, bottom, ey)] as [number, number]])),
+      [...bars.list, ...readPins(hooks.options.root)], bounds);
     const inward = tiny ? 0 : IN, reach = thick - inward;
     const corners = axes[0] && axes[1];
-    const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
     const span = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inward] : side > 0 ? [high - inward, high + reach]
       : high - low - 2 * inward >= thick ? [low + inward, high - inward] : [(low + high - thick) / 2, (low + high + thick) / 2];
     for (const { name, handle, ex, ey } of handles) {
       const x = line(left, right, ex), y = line(top, bottom, ey);
       const edge = !ex || !ey;
       // A finger's 44px areas slide inward rather than run off the screen; a side zone too short between the corner zones is not drawn.
-      const raw: Zone | undefined = touch ? touch.zones[name] : ((([x0, x1], [y0, y1]) => [x0, y0, x1, y1] as Zone)(span(left, right, ex), span(top, bottom, ey)));
+      const raw: Zone | undefined = clear ? clear[name] : ((([x0, x1], [y0, y1]) => [x0, y0, x1, y1] as Zone)(span(left, right, ex), span(top, bottom, ey)));
       // A hit area under a pinned header or bar is trimmed to what shows, or dropped when the bar covers its middle.
-      const zone = raw && clearOf(raw, bars.list);
+      const zone = raw && (clear ? raw : clearOf(raw, bars.list));
       const [x0, y0, x1, y1] = zone ?? [0, 0, 0, 0];
       handle.hidden = !zone || (edge ? !axes[ex ? 0 : 1] || !!info.ratio : !corners) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
       if (edge) {
         const now = Math.round(ex ? info.width : info.height), label = ex ? 'Width' : 'Height';
-        handle.setAttribute('aria-valuemin', '0');
+        const [least, most] = sizeRange(element, info, !!ex, now);
+        handle.setAttribute('aria-valuemin', String(least));
         handle.setAttribute('aria-valuenow', String(now));
-        const room = ex ? element.parentElement?.clientWidth : element.parentElement?.clientHeight;
-        handle.setAttribute('aria-valuemax', String(Math.max(Math.round(room ?? 0), now + 100)));
+        handle.setAttribute('aria-valuemax', String(most));
         handle.setAttribute('aria-valuetext', `${label} ${now}px`);
       }
       handle.toggleAttribute('data-small', tiny || (edge && corners && (ex ? bottom - top : right - left) < SMALL));
@@ -699,7 +713,7 @@ export function bindGeometry(hooks: Hooks) {
       if (!gesture) return;
       apply(dx * gesture.sx, dy * gesture.sy);
       finish();
-    }, kind === 1 || kind === 2 ? { axis: kind === 1 ? 'x' : 'y', sign: (kind === 1 ? ex : ey) as 1 | -1, cross: () => `${NAMES[name]} resizes with ${kind === 1 ? 'Left and Right' : 'Up and Down'}` } : undefined, kind === 2 ? 'height' : 'width');
+    }, kind === 1 || kind === 2 ? { axis: kind === 1 ? 'x' : 'y', sign: (kind === 1 ? ex : ey) as 1 | -1, cross: () => `${NAMES[name]} resizes with ${kind === 1 ? 'Left and Right' : 'Up and Down'}`, live: true } : undefined, kind === 2 ? 'height' : 'width');
     handle.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault(); event.stopPropagation();

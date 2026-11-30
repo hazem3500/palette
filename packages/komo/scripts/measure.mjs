@@ -350,7 +350,8 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 14,698: the byte the shared key code needs to name spacing handles as sliders (14,697 -> 14,698 measured, +1).
 // 14,698 -> 14,752: obstacle cache, readouts and connectors for spacing handles (14,698 -> 14,752 measured, +54).
 // 14,752 -> 14,989: resize sliders' value semantics and Home/End/Page keys, edge zones that stop at the corner boxes, pinned-bar clearance (14,752 -> 14,989 measured, +237).
-if (report.optionalGeometry.gzip > 14_989)
+// 14,989 -> 15,199: a stable resize range for the sliders and touch zones kept 44 by 44 clear of bars and comment pins (14,989 -> 15,199 measured, +210).
+if (report.optionalGeometry.gzip > 15_199)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.

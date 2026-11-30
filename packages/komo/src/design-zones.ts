@@ -73,3 +73,71 @@ export function clearOf(zone: Zone, bars: Zone[]): Zone | undefined {
   }
   return [x0, y0, x1, y1];
 }
+
+const meets = (a: Zone, b: Zone) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+
+/** The visible comment pins in screen pixels, each grown by `gap`, so a handle can keep clear of them. */
+export function readPins(root: ParentNode, gap = 0): Zone[] {
+  return [...root.querySelectorAll<HTMLElement>('.pins > :is(.pin, .pin-stack)')].filter(pin => pin.getClientRects().length).map(pin => {
+    const box = pin.getBoundingClientRect();
+    return [box.left - gap, box.top - gap, box.right + gap, box.bottom + gap] as Zone;
+  });
+}
+
+/**
+ * A finger's hit area moved or cut clear of every obstacle (pinned bars, comment pins) while it stays a full
+ * 44 by 44 and still holds its dot, or undefined when no such place exists; the inspector's size fields stay the alternative.
+ */
+function clearTouch(zone: Zone, obstacles: Zone[], dot: [number, number], bounds: Bounds, depth = 4): Zone | undefined {
+  const hit = obstacles.find(bar => meets(zone, bar));
+  if (!hit) return zone;
+  if (!depth) return;
+  const [x0, y0, x1, y1] = zone, w = x1 - x0, h = y1 - y0;
+  const options: Zone[] = [
+    [x0, y0, hit[0], y1], [hit[2], y0, x1, y1], [x0, y0, x1, hit[1]], [x0, hit[3], x1, y1],
+    [hit[0] - w, y0, hit[0], y1], [hit[2], y0, hit[2] + w, y1], [x0, hit[1] - h, x1, hit[1]], [x0, hit[3], x1, hit[3] + h],
+  ];
+  let best: Zone | undefined, least = Infinity;
+  for (const next of options) {
+    if (next[2] - next[0] < COARSE - 0.01 || next[3] - next[1] < COARSE - 0.01) continue;
+    if (next[0] < bounds.left - 0.01 || next[1] < bounds.top - 0.01 || next[2] > bounds.right + 0.01 || next[3] > bounds.bottom + 0.01) continue;
+    if (dot[0] < next[0] - 0.5 || dot[0] > next[2] + 0.5 || dot[1] < next[1] - 0.5 || dot[1] > next[3] + 0.5) continue;
+    const solved = clearTouch(next, obstacles, dot, bounds, depth - 1);
+    if (!solved) continue;
+    const cost = Math.abs((solved[0] + solved[2] - x0 - x1) / 2) + Math.abs((solved[1] + solved[3] - y0 - y1) / 2) - (solved[2] - solved[0]) * (solved[3] - solved[1]) / 1000;
+    if (cost < least) { least = cost; best = solved; }
+  }
+  return best;
+}
+
+/**
+ * Settles a finger's resize areas against bars and pins: corners first, then each side zone, cut where a moved corner now meets it.
+ * A zone that meets an obstacle is moved or cut clear and stays 44 by 44, or is dropped; `dots` are where each handle's square sits.
+ */
+export function clearTouchZones(zones: Record<string, Zone>, dots: Record<string, [number, number]>, obstacles: Zone[], bounds: Bounds) {
+  const out: Record<string, Zone> = {};
+  // Beside a bar or pin, every area keeps a finger's width or goes; clear of them a short button keeps its short side zones.
+  const crowded = Object.values(zones).some(zone => obstacles.some(bar => meets(zone, bar)));
+  for (const name of ['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w']) {
+    let zone: Zone | undefined = zones[name];
+    if (!zone) continue;
+    const corners = Object.values(out);
+    if (name.length === 1) {
+      // A side zone ends where a corner zone, moved or not, begins.
+      const across = name === 'n' || name === 's';
+      for (const other of corners) {
+        if (!meets(zone, other)) continue;
+        const [low, high] = across ? [0, 2] : [1, 3];
+        if ((other[low] + other[high]) / 2 < (zone[low] + zone[high]) / 2) zone = (across ? [other[2], zone[1], zone[2], zone[3]] : [zone[0], other[3], zone[2], zone[3]]) as Zone;
+        else zone = (across ? [zone[0], zone[1], other[0], zone[3]] : [zone[0], zone[1], zone[2], other[1]]) as Zone;
+      }
+      if ((across ? zone[2] - zone[0] : zone[3] - zone[1]) < EDGE_MIN) continue;
+    }
+    const blocked = obstacles.some(bar => meets(zone!, bar));
+    if (blocked) zone = clearTouch(zone, [...obstacles, ...(name.length === 1 ? corners : [])], dots[name], bounds);
+    // A target under a finger's width is dropped; the inspector size fields stay as the alternative.
+    if (!zone || (crowded && (zone[2] - zone[0] < COARSE - 0.01 || zone[3] - zone[1] < COARSE - 0.01))) continue;
+    out[name] = zone;
+  }
+  return out;
+}

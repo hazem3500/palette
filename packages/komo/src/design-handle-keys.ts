@@ -4,7 +4,7 @@ import { onFrame } from './frame-target.js';
 type Adjust = (dx: number, dy: number) => void;
 /** How a handle reads as a slider: the axis its edge moves on, and what a cross-direction arrow says. */
 /** `sign` is +1 when arrows toward the positive axis raise the value, -1 when they lower it. */
-type Slider = { axis: 'x' | 'y'; cross(): string; sign: 1 | -1 };
+type Slider = { axis: 'x' | 'y'; cross(): string; sign: 1 | -1; /** The handle writes its own value back after each change. */ live?: boolean };
 type Hooks = { signal: AbortSignal; options: { root: ShadowRoot | HTMLElement } };
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -77,12 +77,12 @@ function create(hooks: Hooks) {
       stop();
       const read = (name: string, fallback: number) => parseFloat(node.getAttribute(name) ?? '') || fallback;
       const now = read('aria-valuenow', 0), min = read('aria-valuemin', 0), max = read('aria-valuemax', now);
-      const target = event.key === 'Home' ? min : event.key === 'End' ? max : Math.max(min, now + (event.key === 'PageUp' ? 10 : -10));
+      const target = Math.min(max, Math.max(min, event.key === 'Home' ? min : event.key === 'End' ? max : now + (event.key === 'PageUp' ? 10 : -10)));
       const delta = (target - now) * item.slider.sign;
       if (delta) {
         item.adjust(item.slider.axis === 'x' ? delta : 0, item.slider.axis === 'y' ? delta : 0);
-        // The next key reads this before the redraw lands.
-        node.setAttribute('aria-valuenow', String(target));
+        // The next key reads this before the redraw lands; a handle that redraws at once reports what was applied.
+        if (!item.slider.live) node.setAttribute('aria-valuenow', String(target));
       }
     } else if (arrow) {
       stop();

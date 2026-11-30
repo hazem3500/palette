@@ -2,7 +2,7 @@ import { handleKeys } from './design-handle-keys.js';
 import { clientPoint, isHTMLElement, onFrame, screenRect, toScreen } from './frame-target.js';
 import { changePreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import type { DesignTarget } from './design-target.js';
-import { readPinned, touchZones } from './design-zones.js';
+import { readPinned, readPins, touchZones } from './design-zones.js';
 
 type Hooks = {
   signal: AbortSignal;
@@ -127,6 +127,8 @@ export function bindSpacing(hooks: Hooks) {
   const signal = AbortSignal.any ? AbortSignal.any([controller.signal, hooks.signal]) : controller.signal;
 
   let unplaced = new Set<HTMLElement>();
+  // The combined padding handle found no clear spot this pass.
+  let noRoom = false;
   const place = (node: HTMLElement, x: number, y: number, w = 1, h = 1) => {
     unplaced.delete(node);
     node.hidden = false;
@@ -167,16 +169,13 @@ export function bindSpacing(hooks: Hooks) {
     return { texts, own };
   }
   // Pins keep a 6px gap from a handle.
-  const readPins = () => [...root.querySelectorAll<HTMLElement>('.pins > :is(.pin, .pin-stack)')].filter(pin => pin.getClientRects().length).map(pin => {
-    const box = pin.getBoundingClientRect();
-    return [box.left - 6, box.top - 6, box.right + 6, box.bottom + 6] as [number, number, number, number];
-  });
+  const readSpacingPins = () => readPins(root, 6);
   // What a placement reads off the page is read once per selection and again only after a scroll, a resize or a page change (never mid-drag).
   let obstacles: { el: Element; vw: number; vh: number; texts: Array<[number, number, number, number]>; own: Array<[number, number, number, number]>; pins: Array<[number, number, number, number]>; pinned: Array<[number, number, number, number]> } | undefined;
   const stale = () => { if (!drag) obstacles = undefined; };
   const obstaclesFor = (el: Element, vw: number, vh: number) => {
     if (drag && obstacles?.el === el) return obstacles;
-    if (!obstacles || obstacles.el !== el || obstacles.vw !== vw || obstacles.vh !== vh) obstacles = { el, vw, vh, ...readText(el, vw, vh), pins: readPins(), pinned: readPinned(el, hooks.options.host, vw, vh) };
+    if (!obstacles || obstacles.el !== el || obstacles.vw !== vw || obstacles.vh !== vh) obstacles = { el, vw, vh, ...readText(el, vw, vh), pins: readSpacingPins(), pinned: readPinned(el, hooks.options.host, vw, vh) };
     return obstacles;
   };
 
@@ -227,6 +226,7 @@ export function bindSpacing(hooks: Hooks) {
     frame = 0;
     // A handle stays shown through the pass unless it goes unplaced, so layout never sees a focused one hidden and drops its focus.
     unplaced = new Set(handles.map(h => h.node));
+    noRoom = false;
     reset();
     seen = undefined;
     try { paint(); } finally {
@@ -234,7 +234,7 @@ export function bindSpacing(hooks: Hooks) {
       for (const node of unplaced) node.hidden = true;
       // On a phone, a margin side with no spot to hold its handle gets the chip, mid-box where no handle sits.
       // A drag keeps the chip away: it would jump onto the card under the finger.
-      const missing = touch && !drag && !!box && handles.some(h => h.kind === 'margin' && unplaced.has(h.node));
+      const missing = touch && !drag && !!box && (noRoom || handles.some(h => h.kind === 'margin' && unplaced.has(h.node)));
       if (missing && route.hidden) routeAt = performance.now();
       route.hidden = !missing;
       if (missing && box) {
@@ -452,10 +452,12 @@ export function bindSpacing(hooks: Hooks) {
           }
           if (spot) break;
         }
-        spot ??= [clampX(cx), clampY(cy)];
-        all.toggleAttribute('data-all', true);
-        fresh.all = all;
-        mark(all, ...spot);
+        // With no clear spot the handle is left out, never put on a resize area, pin or other handle; the chip and the sheet's padding fields stand in.
+        if (spot) {
+          all.toggleAttribute('data-all', true);
+          fresh.all = all;
+          mark(all, ...spot);
+        } else noRoom = true;
       }
     } else {
       // Handles sit mid-band, so they stay off the content; a narrow band keeps them half a hit area out.
