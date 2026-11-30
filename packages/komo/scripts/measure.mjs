@@ -271,7 +271,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 8,550 -> 9,300: the floating quick bar's hooks (placement, Open panel, sheet gestures, F2 entry); the bar itself is its own lazy chunk (8,449 -> 9,239).
 // 9,350: 44px margin and padding handles that never meet, and the Comment button's tap area on phones (9,296 -> 9,323).
 // 9,350 -> 9,365: the sheet's scroller pads its bottom by the footer's height (9,323 -> 9,362 measured on main 28de7a9 plus this change).
-if (report.optionalDesignMode.gzip > 9_365)
+// 9,365 -> 9,661: slider handles' announcements for undo and redo, and the host's keys for the handle group (9,362 -> 9,661 measured).
+if (report.optionalDesignMode.gzip > 9_661)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
@@ -345,7 +346,8 @@ if (report.optionalTokenPage.gzip > 5_150)
 // names and descriptions (14,507 -> 14,694 measured, +187).
 // 14,697: zones a full finger tall on short boxes and a pressed state on fine-adjust handles (14,694 -> 14,697 measured, +3).
 // 14,698: the byte the shared key code needs to name spacing handles as sliders (14,697 -> 14,698 measured, +1).
-if (report.optionalGeometry.gzip > 14_698)
+// 14,698 -> 14,752: obstacle cache, readouts and connectors for spacing handles (14,698 -> 14,752 measured, +54).
+if (report.optionalGeometry.gzip > 14_752)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.
