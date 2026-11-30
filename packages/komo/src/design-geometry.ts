@@ -642,10 +642,12 @@ export function bindGeometry(hooks: Hooks) {
     const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
     const span = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inward] : side > 0 ? [high - inward, high + reach]
       : high - low - 2 * inward >= thick ? [low + inward, high - inward] : [(low + high - thick) / 2, (low + high + thick) / 2];
+    const fit = ([low, high]: [number, number], min: number, max: number): [number, number] => !fat || high - low > thick || max - min < high - low ? [low, high] : low < min ? [min, min + high - low] : high > max ? [max - high + low, max] : [low, high];
     for (const { handle, ex, ey } of handles) {
       const x = line(left, right, ex), y = line(top, bottom, ey);
       const edge = !ex || !ey;
-      const [x0, x1] = span(left, right, ex), [y0, y1] = span(top, bottom, ey);
+      // A finger's 44px area slides inward rather than run off the screen.
+      const [x0, x1] = fit(span(left, right, ex), bounds.left, bounds.right), [y0, y1] = fit(span(top, bottom, ey), bounds.top, bounds.bottom);
       handle.hidden = (edge ? !axes[ex ? 0 : 1] || !!info.ratio : !corners) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
       handle.toggleAttribute('data-small', tiny || (edge && corners && (ex ? bottom - top : right - left) < SMALL));
       Object.assign(handle.style, { left: px(x0), top: px(y0), width: px(x1 - x0), height: px(y1 - y0) });
