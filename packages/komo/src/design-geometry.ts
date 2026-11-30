@@ -637,8 +637,8 @@ export function bindGeometry(hooks: Hooks) {
     });
     // Hit areas reach outward so the body stays draggable; boxes under 24px draw no squares at all.
     // A finger gets 44px handles, reaching at most a quarter of the box inward.
-    const tiny = right - left < TINY || bottom - top < TINY, thick = coarse.matches ? 44 : OUT + IN;
-    const inward = tiny ? 0 : thick > OUT + IN ? Math.min(14, Math.floor(Math.min(right - left, bottom - top) / 4)) : IN, reach = thick - inward;
+    const tiny = right - left < TINY || bottom - top < TINY, fat = coarse.matches, thick = fat ? 44 : OUT + IN;
+    const inward = tiny ? 0 : fat ? Math.min(14, Math.min(right - left, bottom - top) >> 2) : IN, reach = thick - inward;
     const corners = axes[0] && axes[1];
     const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
     const span = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inward] : side > 0 ? [high - inward, high + reach]
