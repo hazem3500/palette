@@ -343,7 +343,9 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 14,507: the phone spacing handles stay beside their own side and edge zones too short for 44px are not drawn (14,480 -> 14,507 measured, +27).
 // 14,694: the canvas handles are one keyboard tab stop (arrows walk them, Shift adjusts by 10, Enter for steps of 1) with
 // names and descriptions (14,507 -> 14,694 measured, +187).
-if (report.optionalGeometry.gzip > 14_694)
+// 14,697: zones a full finger tall on short boxes and a pressed state on fine-adjust handles (14,694 -> 14,697 measured, +3).
+// 14,698: the byte the shared key code needs to name spacing handles as sliders (14,697 -> 14,698 measured, +1).
+if (report.optionalGeometry.gzip > 14_698)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.

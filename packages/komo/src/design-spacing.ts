@@ -1,5 +1,5 @@
 import { handleKeys } from './design-handle-keys.js';
-import { clientPoint, isHTMLElement, onFrame, screenRect } from './frame-target.js';
+import { clientPoint, isHTMLElement, onFrame, screenRect, toScreen } from './frame-target.js';
 import { changePreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import type { DesignTarget } from './design-target.js';
 import { touchZones } from './design-zones.js';
@@ -89,6 +89,8 @@ export function bindSpacing(hooks: Hooks) {
   const links = Object.fromEntries((['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => [`${kind}-${side}`, make('link', { kind })]))) as Record<string, HTMLElement>;
   const values = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('label', { kind, side }) })));
   const handles = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('handle', { kind, side }) })));
+  // A small note by the readout while a handle is in fine mode.
+  const fineNote = make('label', { kind: 'note' });
   root.append(style, surface);
   const rove = handleKeys(hooks);
 
@@ -117,8 +119,35 @@ export function bindSpacing(hooks: Hooks) {
   function reset() {
     for (const { node } of [...bands, ...values]) node.hidden = true;
     for (const node of Object.values(links)) node.hidden = true;
-    for (const node of [...lines, ...tags]) node.hidden = true;
+    for (const node of [...lines, ...tags, fineNote]) node.hidden = true;
   }
+
+  /** Every line of text on the page in screen pixels (and whether it is the selection's own), read in one pass; the comment pins as boxes. */
+  function readText(el: Element, vw: number, vh: number) {
+    const doc = el.ownerDocument, view = doc.defaultView, texts: Array<[number, number, number, number]> = [], own: Array<[number, number, number, number]> = [];
+    if (!doc.body || !doc.createRange().getClientRects) return { texts, own };
+    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT), range = doc.createRange();
+    let node = walker.nextNode();
+    for (let seen = 0; node && seen < 4000; node = walker.nextNode(), seen++) {
+      const parent = node.parentElement;
+      if (!node.nodeValue?.trim() || !parent || hooks.options.host.contains(node) || parent.closest('script,style,noscript,textarea,[hidden]')) continue;
+      range.selectNodeContents(node);
+      const mine = el.contains(node);
+      for (const part of range.getClientRects()) {
+        if (part.width < 1 || part.height < 1) continue;
+        const box = toScreen(part, view);
+        if (box.right < 0 || box.bottom < 0 || box.left > vw || box.top > vh) continue;
+        const item: [number, number, number, number] = [box.left, box.top, box.right, box.bottom];
+        texts.push(item);
+        if (mine) own.push(item);
+      }
+    }
+    return { texts, own };
+  }
+  const readPins = () => [...root.querySelectorAll<HTMLElement>('.pins > :is(.pin, .pin-stack)')].filter(pin => pin.getClientRects().length).map(pin => {
+    const box = pin.getBoundingClientRect();
+    return [box.left, box.top, box.right, box.bottom] as [number, number, number, number];
+  });
 
   /** The box a guide measures against, or null: another hovered element, else the selection's parent while Alt is held. */
   function reference(element: DesignTarget) {
@@ -229,6 +258,10 @@ export function bindSpacing(hooks: Hooks) {
       // and over a small box's zones (never another handle's centre) when there is not.
       type Box = [number, number, number, number];
       const w = R - L, h = B - T, small = Math.min(w, h) < 60;
+      // The page's text and the comment pins, read once: a margin handle keeps off both, and so does its line.
+      const { texts, own: inner } = readText(el, vw, vh), pins = readPins();
+      const textHeight = inner.length ? Math.max(...inner.map(t => t[3])) - Math.min(...inner.map(t => t[1])) : 0;
+      let strict = true;
       // Where the geometry layer draws its resize areas and their dots, as it does.
       const { zones: drawn } = touchZones(L, T, R, B, { left: 0, top: 0, right: vw, bottom: vh });
       const zones: Box[] = Object.values(drawn), placed: Box[] = [];
@@ -265,22 +298,35 @@ export function bindSpacing(hooks: Hooks) {
         const edge = side === 'left' ? f.L : side === 'right' ? f.R : side === 'top' ? f.T : f.B;
         const mid = across ? (f.L + f.R) / 2 : (f.T + f.B) / 2;
         let best: [number, number] | undefined, least = Infinity;
-        // A margin handle may sit inside the box when its own side has no free outside spot, as on a card as wide as the screen.
-        for (const within of kind === 'margin' && !centred ? [false, true] : [false]) {
-          const sign = (side === 'left' || side === 'top' ? -1 : 1) * (kind === 'padding' || within ? -1 : 1);
-          const natural = within ? half : Math.max(value / 2, half);
-          for (let along = centred ? 0 : -176; along <= (centred ? 0 : 176); along += 11) {
-            // A small box keeps each margin handle level with its side, however clear a spot further along may be.
-            if (small && kind === 'margin' && Math.abs(along) > 24) continue;
-            for (let depth = natural; depth <= natural + 110; depth += 4) {
-              const x = clampX(across ? mid + along : edge + sign * depth), y = clampY(across ? edge + sign * depth : mid + along);
-              if ((kind === 'padding' || within) && (x < L || x > R || y < T || y > B)) continue;
-              const extra = price(x, y, loose, bleed);
-              if (extra === undefined) continue;
-              // A small box keeps its margin handles within a finger's width of its side.
-              const cost = extra + (within ? 60 : 0) + Math.abs(along) * (small ? 3 : 1) + (depth - natural) + (small && kind === 'margin' && depth > Math.max(40, natural) ? 100 : 0);
-              if (cost < least) { least = cost; best = [x, y]; }
+        // A margin handle sits outside its box and level with its side, so its line is straight and never crosses the box.
+        const sign = (side === 'left' || side === 'top' ? -1 : 1) * (kind === 'padding' ? -1 : 1);
+        const natural = Math.max(value / 2, half);
+        for (let along = centred ? 0 : -176; along <= (centred ? 0 : 176); along += 11) {
+          // A small box keeps each margin handle level with its side, however clear a spot further along may be.
+          if (small && kind === 'margin' && Math.abs(along) > 24) continue;
+          for (let depth = natural; depth <= natural + 110; depth += 4) {
+            const x = clampX(across ? mid + along : edge + sign * depth), y = clampY(across ? edge + sign * depth : mid + along);
+            if (kind === 'padding' && (x < L || x > R || y < T || y > B)) continue;
+            let extra = price(x, y, loose, bleed);
+            if (extra === undefined) continue;
+            if (kind === 'margin') {
+              if (x >= L - 0.5 && x <= R + 0.5 && y >= T - 0.5 && y <= B + 0.5) continue;
+              if (across ? x < L || x > R : y < T || y > B) continue;
+              const area: Box = [x - half, y - half, x + half, y + half];
+              if (pins.some(pin => meets(area, pin)) || texts.some(text => meets([x - 11, y - 11, x + 11, y + 11], text))) continue;
+              const crowded = texts.some(text => meets(area, text));
+              if (crowded && strict) continue;
+              // The line back to the box, when there is one, crosses no text.
+              const from = side === 'left' ? [L, y] : side === 'right' ? [R, y] : side === 'top' ? [x, T] : [x, B];
+              if (Math.hypot(x - from[0], y - from[1]) > hit) {
+                const wire: Box = [Math.min(x, from[0]) - 1.5, Math.min(y, from[1]) - 1.5, Math.max(x, from[0]) + 1.5, Math.max(y, from[1]) + 1.5];
+                if (texts.some(text => meets(wire, text))) continue;
+              }
+              if (crowded) extra += 40;
             }
+            // A small box keeps its margin handles within a finger's width of its side.
+            const cost = extra + Math.abs(along) * (small ? 3 : 1) + (depth - natural) + (small && kind === 'margin' && depth > Math.max(40, natural) ? 100 : 0);
+            if (cost < least) { least = cost; best = [x, y]; }
           }
         }
         return best;
@@ -300,16 +346,21 @@ export function bindSpacing(hooks: Hooks) {
       else placed.length = 0;
       for (const side of SIDES) {
         const value = at('margin', side) * scale(side);
-        // A margin handle is never dropped: it takes the nearest spot, then the nearest over other areas, then its natural one.
-        const spot = find('margin', side, value, false) ?? find('margin', side, value, true) ?? find('margin', side, 0, true, true) ?? find('margin', side, value, true, false, true) ?? [
-          clampX(side === 'left' ? L - half : side === 'right' ? R + half : (L + R) / 2), clampY(side === 'top' ? T - half : side === 'bottom' ? B + half : (T + B) / 2)];
+        // A margin handle takes the nearest clear spot, first off all text, then only off the text under its middle; with none it is hidden (the panel still sets it).
+        let spot: [number, number] | undefined;
+        for (strict of [true, false]) {
+          spot = find('margin', side, value, false) ?? find('margin', side, value, true) ?? find('margin', side, 0, true, true) ?? find('margin', side, value, true, false, true);
+          if (spot) break;
+        }
+        if (!spot) continue;
         hold(spot);
         mark(own('margin', side), ...spot);
-        const mid: [number, number] = side === 'left' ? [L, (T + B) / 2] : side === 'right' ? [R, (T + B) / 2] : side === 'top' ? [(L + R) / 2, T] : [(L + R) / 2, B];
-        join(side, 'margin', mid, spot);
+        // The line runs straight from the edge to the handle.
+        const start: [number, number] = side === 'left' ? [L, spot[1]] : side === 'right' ? [R, spot[1]] : side === 'top' ? [spot[0], T] : [spot[0], B];
+        join(side, 'margin', start, spot);
       }
-      // A narrow, taller box is a pill: the handle would cover its label, so it gets none.
-      if (!complete && w >= 24 && h >= 24 && !(h >= 32 && w < 60)) {
+      // A narrow, taller box is a pill, and a short one or one filled by its text is a line of text: the handle would cover its label, so it gets none (the panel sets the padding).
+      if (!complete && w >= 24 && h >= 24 && !(h >= 32 && (w < 60 || h < 56)) && textHeight < h * 0.7) {
         // A box too small for four padding handles gets one that sets all four sides, on the box.
         const all = own('padding', 'top');
         let spot: [number, number] | undefined, least = Infinity;
@@ -346,7 +397,12 @@ export function bindSpacing(hooks: Hooks) {
     }
     for (const { kind, side, node } of handles) {
       const name = node.hasAttribute('data-all') ? `All ${kind} sides` : `${side[0].toUpperCase()}${side.slice(1)} ${kind}`;
-      node.setAttribute('aria-label', `${name}, ${round(at(kind, side))} pixels`);
+      const now = round(at(kind, side));
+      node.setAttribute('aria-label', name);
+      node.setAttribute('aria-valuemin', '0');
+      node.setAttribute('aria-valuemax', String(Math.max(1000, now)));
+      node.setAttribute('aria-valuenow', String(now));
+      node.setAttribute('aria-valuetext', `${name} ${now}px`);
     }
     // One value at a time, the hovered or dragged handle's, beside it and outside the outline: never on the card's text.
     for (const { kind, side, node } of values) {
@@ -366,7 +422,13 @@ export function bindSpacing(hooks: Hooks) {
       }
       node.hidden = false;
       node.style.setProperty('--w', `${w}px`);
-      node.style.transform = `translate(${whole(Math.min(Math.max(x, 4), vw - 4 - w))}px,${whole(Math.min(Math.max(y, 4), vh - 20))}px)`;
+      const lx = whole(Math.min(Math.max(x, 4), vw - 4 - w)), ly = whole(Math.min(Math.max(y, 4), vh - 20));
+      node.style.transform = `translate(${lx}px,${ly}px)`;
+      if (handle.hasAttribute('data-fine')) {
+        fineNote.textContent = 'Fine: 1px';
+        fineNote.hidden = false;
+        fineNote.style.transform = `translate(${lx}px,${ly + 18 + 14 > vh ? ly - 18 : ly + 18}px)`;
+      }
     }
     const other = !drag && reference(el);
     if (other) {
@@ -382,6 +444,12 @@ export function bindSpacing(hooks: Hooks) {
     if (drag) hooks.update();
   }
   const request = () => { if (!frame) frame = requestAnimationFrame(draw); };
+  // A key press changes the page at once; everything that reads it back (fields, quick bar, readout) follows in the next frame.
+  let later = 0;
+  const updateLater = () => { if (!later) later = requestAnimationFrame(() => { later = 0; hooks.update(); }); };
+  // Presses on one handle in quick succession are one undo step, until a pause of half a second or the handle loses focus.
+  let group: { node: HTMLElement; entry: { undo(): void; redo(): void }; timer: number } | undefined;
+  const closeGroup = () => { if (group) clearTimeout(group.timer); group = undefined; };
 
   function apply(event: PointerEvent) {
     const current = drag;
@@ -422,6 +490,7 @@ export function bindSpacing(hooks: Hooks) {
     drag = undefined;
     surface.removeAttribute('data-dragging');
     const { element, before, values: written } = current;
+    const keyboard = current.pointer === -1;
     const final = new Map<string, [string, string]>();
     for (const [name, snapshot] of before) {
       const value = written.get(name);
@@ -446,8 +515,8 @@ export function bindSpacing(hooks: Hooks) {
         element.style.setProperty(name, value, binding?.priority ?? priority);
         hooks.track(element, name);
       }
-      // One drag is one undo step, however many sides it set.
-      hooks.history.push({
+      // One drag is one undo step, however many sides it set; so is a run of key presses on one handle.
+      const entry = {
         element,
         undo() {
           restore();
@@ -455,12 +524,23 @@ export function bindSpacing(hooks: Hooks) {
           for (const name of before.keys()) { hooks.tokens()?.syncDesignTokenBinding(element, name); hooks.track(element, name); }
         },
         redo,
-      });
-      surface.dispatchEvent(new CustomEvent('palette-announce', { detail: `${current.kind} ${current.side} ${[...final.values()][0][0]}`, bubbles: true, composed: true }));
+      };
+      const history = hooks.history as Array<unknown>;
+      if (keyboard && group && group.node === current.source && history[history.length - 1] === group.entry) {
+        const first = group.entry, undoFirst = first.undo.bind(first);
+        first.undo = () => { entry.undo(); undoFirst(); };
+        first.redo = redo;
+      } else {
+        history.push(entry);
+        closeGroup();
+        if (keyboard) group = { node: current.source as HTMLElement, entry, timer: 0 };
+      }
+      if (keyboard && group) { clearTimeout(group.timer); group.timer = window.setTimeout(closeGroup, 500); }
+      surface.dispatchEvent(new CustomEvent('palette-announce', { detail: `${current.source.getAttribute('aria-label') ?? `${current.side} ${current.kind}`} ${[...final.values()][0][0]}`, bubbles: true, composed: true }));
     }
     try { if (current.source.hasPointerCapture(current.pointer)) current.source.releasePointerCapture(current.pointer); } catch { /* Already released. */ }
     current.source.removeAttribute('data-active');
-    hooks.update();
+    if (keyboard) updateLater(); else hooks.update();
     request();
   }
 
@@ -489,12 +569,15 @@ export function bindSpacing(hooks: Hooks) {
   }
 
   for (const { kind, side, node } of handles) {
+    const horizontal = side === 'left' || side === 'right';
     rove.add(node, 10 + handles.findIndex(h => h.node === node), (dx, dy) => {
       const current = begin(kind, side, node, -1, { x: 0, y: 0 });
       if (!current) return;
-      const horizontal = side === 'left' || side === 'right';
       setValue(current, horizontal ? dx : dy, false, false);
       finish();
+    }, {
+      axis: horizontal ? 'x' : 'y', changed: request,
+      cross: () => `${node.getAttribute('aria-label')} moves with ${horizontal ? 'Left and Right' : 'Up and Down'}`,
     });
     node.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !hooks.enabled() || !hooks.selected()) return;
@@ -502,7 +585,7 @@ export function bindSpacing(hooks: Hooks) {
       if (begin(kind, side, node, event.pointerId, clientPoint(event))) node.setPointerCapture(event.pointerId);
     });
     node.addEventListener('focus', () => { hot = node; request(); });
-    node.addEventListener('blur', () => { if (hot === node) { hot = undefined; request(); } });
+    node.addEventListener('blur', () => { closeGroup(); if (hot === node) { hot = undefined; request(); } });
     node.addEventListener('pointerenter', () => { hot = node; request(); });
     node.addEventListener('pointerleave', () => { if (hot === node) { hot = undefined; request(); } });
     node.addEventListener('pointermove', event => { if (drag?.source === node && event.pointerId === drag.pointer) apply(event); });
@@ -532,7 +615,7 @@ export function bindSpacing(hooks: Hooks) {
   listen('keyup', keys);
   window.addEventListener('blur', () => { alt = false; request(); }, { signal });
   touch = coarse();
-  hooks.signal.addEventListener('abort', () => { cancelAnimationFrame(frame); controller.abort(); surface.remove(); style.remove(); }, { once: true });
+  hooks.signal.addEventListener('abort', () => { cancelAnimationFrame(frame); cancelAnimationFrame(later); closeGroup(); controller.abort(); surface.remove(); style.remove(); }, { once: true });
   request();
   return { render: request, cancel: () => finish(true) };
 }

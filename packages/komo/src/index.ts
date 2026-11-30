@@ -3384,8 +3384,8 @@ export function initComments(options: CommentsOptions): CommentsController {
       nudgeSpacing = spacing;
       nudgeWatch.observe(spacing, { attributes: true, subtree: true, attributeFilter: ["style", "hidden"] });
     }
-    // A pin wholly under the phone's open inspector sheet can't be seen or tapped, so it is taken out instead of lingering.
-    const sheet = shadow.querySelector<HTMLElement>(".design-quickbar[data-mode=sheet]") && shadow.querySelector<HTMLElement>(".design-inspector[data-state=active]:not([hidden], [data-folded])");
+    // A pin even partly under the phone's inspector sheet, folded or open, can't be tapped cleanly, so it is taken out instead of lingering.
+    const sheet = shadow.querySelector<HTMLElement>(".design-quickbar[data-mode=sheet]") && shadow.querySelector<HTMLElement>(".design-inspector[data-state=active]:not([hidden])");
     if (sheet && sheet !== nudgeSheet) {
       nudgeSheet = sheet;
       nudgeWatch.observe(sheet, { attributes: true, attributeFilter: ["style", "hidden", "data-state", "data-folded"] });
@@ -3393,7 +3393,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     const under = sheet?.getClientRects().length ? sheet.getBoundingClientRect() : null;
     for (const item of pins.children as Iterable<HTMLElement>) {
       const rect = under && item.getBoundingClientRect();
-      item.toggleAttribute("data-covered", !!rect && rect.left >= under!.left && rect.right <= under!.right && rect.top >= under!.top && rect.bottom <= under!.bottom);
+      item.toggleAttribute("data-covered", !!rect && rect.left < under!.right && rect.right > under!.left && rect.top < under!.bottom && rect.bottom > under!.top);
     }
     const frame = surface?.matches("[data-on]:not([hidden])") ? surface.querySelector<HTMLElement>(".design-geometry__frame") : null;
     const items = [...pins.children] as HTMLElement[];
