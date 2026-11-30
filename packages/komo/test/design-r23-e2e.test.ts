@@ -143,4 +143,30 @@ describe.skipIf(!chrome)("Design mode visual fixes", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("keeps a phone comment pin outside the selection without covering a resize handle", async () => {
+    const { page, errors } = await open("#hero-title", true);
+    try {
+      await inRoot<void>(page, `root => {
+        const box = root.querySelector(".design-geometry__frame").getBoundingClientRect();
+        const pin = document.createElement("button");
+        pin.className = "pin test-pin";
+        Object.assign(pin.style, { left: "0px", top: "0px", width: "34px", height: "34px" });
+        root.querySelector(".pins").append(pin);
+        const at = pin.getBoundingClientRect();
+        pin.style.left = box.right - 38 - at.left + "px";
+        pin.style.top = box.top + 10 - at.top + "px";
+      }`);
+      await expect.poll(() => inRoot<boolean>(page, `root => {
+        const pin = root.querySelector(".test-pin"), r = pin.getBoundingClientRect();
+        const box = root.querySelector(".design-geometry__frame").getBoundingClientRect();
+        const handle = root.querySelector(".design-geometry__handle[data-handle=ne]");
+        const h = handle.getBoundingClientRect();
+        return (r.bottom <= box.top || r.top >= box.bottom || r.left >= box.right || r.right <= box.left)
+          && root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === pin
+          && root.elementFromPoint(Math.min(innerWidth - 1, h.left + h.width / 2), h.top + h.height / 2) === handle;
+      }`)).toBe(true);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  });
 });

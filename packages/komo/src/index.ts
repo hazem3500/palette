@@ -3435,26 +3435,37 @@ export function initComments(options: CommentsOptions): CommentsController {
       .concat([[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]].map(([x, y]) => new DOMRect(x - reach, y - reach, 2 * reach, 2 * reach)))
       .concat(under ? [under] : []);
     const across = box ? (box.left + box.right) / 2 : 0;
+    const phoneBox = box && matchMedia("(pointer:coarse)").matches ? box : null;
     const shifts = items.map((item): [number, number] => {
       // A pin already out under the sheet stays where it is.
       if (item.hasAttribute("data-covered")) return [0, 0];
       const rect = item.getBoundingClientRect();
       const nowX = parseFloat(item.style.getPropertyValue("--nudge")) || 0, nowY = parseFloat(item.style.getPropertyValue("--nudge-y")) || 0;
       const base: Area = { left: rect.left - nowX, right: rect.right - nowX, top: rect.top - nowY, bottom: rect.bottom - nowY };
-      const overlap = (dx: number, dy: number) => areas.reduce((sum, o) => {
-        if (o.band && base.top < 0) return sum;
+      const intersection = (o: Area, dx: number, dy: number) => {
         const w = Math.min(base.right + dx, o.right) - Math.max(base.left + dx, o.left), h = Math.min(base.bottom + dy, o.bottom) - Math.max(base.top + dy, o.top);
-        return w > 0.5 && h > 0.5 ? sum + w * h : sum;
-      }, 0);
-      if (!overlap(0, 0)) return [0, 0];
+        return w > 0.5 && h > 0.5 ? w * h : 0;
+      };
+      const overlap = (dx: number, dy: number) => areas.reduce((sum, o) =>
+        o.band && base.top < 0 ? sum : sum + intersection(o, dx, dy), 0);
+      const onSelection = (dx: number, dy: number) => phoneBox ? intersection(phoneBox, dx, dy) : 0;
+      if (!overlap(0, 0) && !onSelection(0, 0)) return [0, 0];
       const xs = new Set([0]), ys = new Set([0]);
       for (const o of areas) { xs.add(o.left - base.right); xs.add(o.right - base.left); ys.add(o.bottom - base.top); }
+      if (phoneBox) {
+        xs.add(phoneBox.left - base.right);
+        xs.add(phoneBox.right - base.left);
+        ys.add(phoneBox.top - base.bottom);
+        ys.add(phoneBox.bottom - base.top);
+        for (const o of areas) ys.add(o.top - base.bottom);
+      }
       let best: [number, number] = [0, 0], cost = Infinity;
       for (const dx of xs) for (const dy of ys) {
         if (base.left + dx < 0 || base.right + dx > innerWidth || base.top + dy < 0 || base.bottom + dy > innerHeight) continue;
         // Fewest overlapped pixels first, then the shortest step, outward from the selection before inward.
         const inward = (base.left + base.right) / 2 < across ? dx > 0 : dx < 0;
-        const total = overlap(dx, dy) * 1000 + Math.abs(dx) + Math.abs(dy) * 1.5 + (inward ? 0.5 : 0);
+        const total = overlap(dx, dy) * 1000 + (onSelection(dx, dy) ? innerWidth + innerHeight * 1.5 : 0)
+          + Math.abs(dx) + Math.abs(dy) * 1.5 + (inward ? 0.5 : 0);
         if (total < cost) { cost = total; best = [dx, dy]; }
       }
       return best;

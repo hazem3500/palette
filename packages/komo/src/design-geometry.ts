@@ -33,7 +33,7 @@ type Hooks = {
   before(): boolean;
   enabled(): boolean;
   remember(element: DesignTarget, property: string): void;
-  track(element: DesignTarget, property: string): void;
+  track(element: DesignTarget, property: string, redraw?: boolean): void;
   tokens(): typeof import('./react-props-panel.js') | null;
   /** The inspector's controls, where the Layout section carries geometry notes. */
   panel(): HTMLElement;
@@ -405,7 +405,7 @@ export function bindGeometry(hooks: Hooks) {
           const binding = hooks.tokens()?.noteDesignTokenOverride(element, property, value);
           bindings.push(binding?.undo);
           element.style.setProperty(property, value, binding?.priority ?? before.get(property)!.priority);
-          hooks.track(element, property);
+          hooks.track(element, property, current.pointer === undefined);
         }
       });
       hooks.history.push({ element, geometry: current.changes, spoken: [...values.keys()][0], undo() {
@@ -426,7 +426,7 @@ export function bindGeometry(hooks: Hooks) {
     current.source.removeAttribute('data-active');
     readout.hidden = guides[0].hidden = guides[1].hidden = true;
     hooks.update();
-    render();
+    if (current.pointer === undefined) render();
   }
 
   function start(kind: number, ex: number, ey: number, source: Element, pointer?: PointerEvent) {
