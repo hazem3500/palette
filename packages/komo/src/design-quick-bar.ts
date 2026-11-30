@@ -15,6 +15,7 @@ const sides: Side[] = ["above", "below", "right", "left"];
 /** The boxes of the page's visible text, so the floating bar can keep off them. */
 function textBoxes(vw: number, vh: number) {
   const boxes: DOMRect[] = [], walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+  if (!range.getClientRects) return boxes;
   for (let node = walker.nextNode(), seen = 0; node && seen < 4000; node = walker.nextNode(), seen++) {
     if (!node.nodeValue?.trim()) continue;
     const parent = node.parentElement;
