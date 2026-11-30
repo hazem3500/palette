@@ -613,6 +613,7 @@ export function bindGeometry(hooks: Hooks) {
     surface.hidden = !visible;
     surface.removeAttribute('data-on');
     outline = null;
+    last = undefined;
     // The panel note stays while the canvas is undecorated, so its own buttons stay clickable.
     note.hidden = !element?.isConnected;
     wait.hidden = true;
@@ -652,17 +653,26 @@ export function bindGeometry(hooks: Hooks) {
     if (heading && eye.parentElement !== heading) heading.querySelector('.design-inspector__fold')?.before(eye);
     text.hidden = !text.textContent;
     note.hidden = text.hidden && parent.hidden && snap.hidden;
-    const rect = screenRect(box);
+    const here: Seen = last = { element, box, reason, moved, waiting, still, visible };
+    lay(screenRect(box), here, true);
+  }
+
+  type Seen = { element: DesignTarget; box: Element; reason: string | null; moved: boolean; waiting: boolean; still: string | null | undefined; visible: boolean; info?: ReturnType<typeof boxInfo>; pins?: Zone[] };
+  let last: Seen | undefined;
+  /** Places the frame, squares and size chip on `rect`; `full` also refreshes what only an edit changes (labels, ranges, colour, state). */
+  function lay(rect: ReturnType<typeof screenRect>, seen: Seen, full: boolean) {
+    const { element, box, reason, moved, waiting, still, visible } = seen;
     const bounds = hooks.options.bounds?.(box) ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
     // Fixed and sticky bars the page draws over the selection's edges: read per selection and again after a scroll or resize, as spacing does.
-    if (!gesture && (bars?.el !== element || bars.w !== innerWidth || bars.h !== innerHeight)) bars = undefined;
+    if (full && !gesture && (bars?.el !== element || bars.w !== innerWidth || bars.h !== innerHeight)) bars = undefined;
     bars ??= { el: element, w: innerWidth, h: innerHeight, list: readPinned(element, hooks.options.host, innerWidth, innerHeight) };
     if (((reason || waiting) && still) || !visible || rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= bounds.top || rect.top >= bounds.bottom) return;
     surface.setAttribute('data-on', '');
-    const info = boxInfo(element);
+    const info = full ? (seen.info = boxInfo(element)) : seen.info;
+    if (!info) return;
     axes = reason || moved || waiting ? [false, false] : info.axes;
     const label = `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ''}`;
-    frame.setAttribute('aria-label', `${still ? 'Resize' : 'Move or resize'} ${label}: ${still ? '' : `${chord(['Alt'], '↑/↓')} move, ${chord(['Alt', 'Shift'], '↑/↓')} move out or into, `}${chord([command], 'arrows')} resize, ${chord(['Shift', command], 'arrows')} by 10px`);
+    if (full) frame.setAttribute('aria-label', `${still ? 'Resize' : 'Move or resize'} ${label}: ${still ? '' : `${chord(['Alt'], '↑/↓')} move, ${chord(['Alt', 'Shift'], '↑/↓')} move out or into, `}${chord([command], 'arrows')} resize, ${chord(['Shift', command], 'arrows')} by 10px`);
     // The outline sits on the border box in whole device pixels; each square centres on its 1px line.
     const dpr = devicePixelRatio || 1, whole = (value: number) => Math.round(value * dpr) / dpr;
     const left = whole(rect.left), top = whole(rect.top), right = whole(rect.right), bottom = whole(rect.bottom);
@@ -670,7 +680,7 @@ export function bindGeometry(hooks: Hooks) {
     // On a background close to the selection color, the selection turns magenta so it stays visible.
     const rgb = (node: Element, property: 'backgroundColor') => getComputedStyle(node)[property].match(/[\d.]+/g)?.map(Number) ?? [];
     const [own, mark] = [rgb(box, 'backgroundColor'), rgb(guides[0], 'backgroundColor')];
-    surface.style.setProperty('--palette-sel', own.length > 2 && (own[3] ?? 1) > 0.5 && Math.hypot(own[0] - mark[0], own[1] - mark[1], own[2] - mark[2]) < 90 ? '#e5359b' : '');
+    if (full) surface.style.setProperty('--palette-sel', own.length > 2 && (own[3] ?? 1) > 0.5 && Math.hypot(own[0] - mark[0], own[1] - mark[1], own[2] - mark[2]) < 90 ? '#e5359b' : '');
     Object.assign(frame.style, {
       left: px(left), top: px(top), width: px(right - left), height: px(bottom - top),
       clipPath: `inset(${[bounds.top - top, right - bounds.right, bottom - bounds.bottom, bounds.left - left].map(value => px(Math.max(0, value))).join(' ')})`,
@@ -682,7 +692,7 @@ export function bindGeometry(hooks: Hooks) {
     const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
     // A finger's areas keep a full 44px: clear of pinned bars and comment pins, moved off them or dropped.
     const clear = touch && clearTouchZones(touch.zones, Object.fromEntries(handles.map(({ name, ex, ey }) => [name, [line(left, right, ex), line(top, bottom, ey)] as [number, number]])),
-      [...bars.list, ...readPins(hooks.options.root)], bounds);
+      [...bars.list, ...(seen.pins = full ? readPins(hooks.options.root) : seen.pins ?? [])], bounds);
     const inward = tiny ? 0 : IN, reach = thick - inward;
     const corners = axes[0] && axes[1];
     const span = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inward] : side > 0 ? [high - inward, high + reach]
@@ -696,7 +706,7 @@ export function bindGeometry(hooks: Hooks) {
       const zone = raw && (clear ? raw : clearOf(raw, bars.list));
       const [x0, y0, x1, y1] = zone ?? [0, 0, 0, 0];
       handle.hidden = !zone || (edge ? !axes[ex ? 0 : 1] || !!info.ratio : !corners) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
-      if (edge) {
+      if (full && edge) {
         const now = Math.round(ex ? info.width : info.height), label = ex ? 'Width' : 'Height';
         const [least, most] = sizeRange(element, info, !!ex, now);
         handle.setAttribute('aria-valuemin', String(least));
@@ -712,8 +722,11 @@ export function bindGeometry(hooks: Hooks) {
     // The size chip sits below the box, clear of the squares, or above it at the bottom edge.
     const below = bottom + SQUARE + 30 < bounds.bottom;
     Object.assign(readout.style, { left: px(Math.max(bounds.left + 40, Math.min(bounds.right - 40, (left + right) / 2))), top: px(below ? bottom + SQUARE + 4 : top - SQUARE - 24) });
-    state();
-    rove.sync();
+    if (full) { state(); rove.sync(); }
+  }
+  /** A held spacing handle moved the element: the frame and squares follow it this frame, from the rect already read. */
+  function follow(rect: ReturnType<typeof screenRect>) {
+    if (last && !gesture && surface.hasAttribute('data-on')) lay(rect, last, false);
   }
 
   parent.addEventListener('click', () => {
@@ -829,7 +842,7 @@ export function bindGeometry(hooks: Hooks) {
   render();
   hooks.signal.addEventListener('abort', () => { finish(true); controller.abort(); clearTimeout(waitTimer); cancelAnimationFrame(pending); peek(false); surface.remove(); style.remove(); note.remove(); eye.remove(); wait.remove(); }, { once: true });
   return {
-    render, cancel: () => finish(true),
+    render, follow, cancel: () => finish(true),
     /** The geometry section for this element's proposal, from the gestures still in history. */
     proposal: (element: DesignTarget) => { move.detach(); return geometryProposal(recorded(element)); },
     /** True while a structural move hides the element; its `display` row is not a style proposal. */

@@ -19,6 +19,8 @@ type Hooks = {
   update(): void;
   /** Refreshes only the fields for these properties. */
   refresh(properties: ReadonlySet<string>): void;
+  /** A held handle resized the element: redraw its outline and frame from `rect`, in this frame. */
+  follow(rect: DOMRect): void;
 };
 
 type Side = 'top' | 'right' | 'bottom' | 'left';
@@ -113,7 +115,7 @@ export function bindSpacing(hooks: Hooks) {
   // The chip appears under the tap that selected the box; that tap's own click must not press it.
   let routeAt = 0;
   route.addEventListener('click', () => performance.now() - routeAt > 400 && route.dispatchEvent(new CustomEvent('palette-margin-sides', { bubbles: true, composed: true })));
-  let seen: Rect | undefined;
+  let seen: Rect | undefined, read: DOMRect | undefined;
   // The resize areas, comment pins and fixed bars of the last touch pass: the chip keeps clear of them.
   let avoid: Array<[number, number, number, number]> = [];
   root.append(style, surface);
@@ -233,8 +235,8 @@ export function bindSpacing(hooks: Hooks) {
     unplaced = new Set(handles.map(h => h.node));
     noRoom = false;
     reset();
-    seen = undefined;
-    try { paint(); } finally {
+    seen = read = undefined;
+    try { paint(); if (drag && read) hooks.follow(read); } finally {
       const box = seen as Rect | undefined;
       for (const node of unplaced) node.hidden = true;
       // On a phone, a margin side with no spot to hold its handle gets the chip, mid-box where no handle sits.
@@ -272,7 +274,8 @@ export function bindSpacing(hooks: Hooks) {
           else route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
         }
       }
-      rove.sync();
+      // Mid-hold the handles stay put, so their tab stops need no re-read.
+      if (!drag) rove.sync();
     }
   }
 
@@ -291,6 +294,7 @@ export function bindSpacing(hooks: Hooks) {
     const dpr = devicePixelRatio || 1, whole = (value: number) => Math.round(value * dpr) / dpr;
     const L = whole(rect.left), T = whole(rect.top), R = whole(rect.right), B = whole(rect.bottom);
     seen = clip(rect);
+    read = rect;
     const iL = L + border[3] * sx, iT = T + border[0] * sy, iR = R - border[1] * sx, iB = B - border[2] * sy;
     const scale = (side: Side) => side === 'top' || side === 'bottom' ? sy : sx;
     const index = (side: Side) => SIDES.indexOf(side);

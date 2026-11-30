@@ -133,6 +133,47 @@ async function dragBottom(page: Page, phone: boolean, moves: number, watch: (dur
 }
 
 describe.skipIf(!chrome)("Design mode drag placement", () => {
+  // A held padding handle resizes the element; the selection outline and the resize frame follow it in each frame, not on the release.
+  for (const phone of [false, true]) {
+    it(`keeps the selection outline and resize frame on the element while a padding handle is held on ${phone ? "a phone" : "desktop"}`, async () => {
+      const { page, errors } = await open("#kpi-revenue", phone);
+      const handles = page.locator(".design-spacing__handle[data-kind=padding]:not([hidden])");
+      // A phone shows one all-sides handle; the desktop's bottom one grows the box too.
+      const handle = phone ? handles.last() : page.locator(".design-spacing__handle[data-kind=padding][data-side=bottom]");
+      const label = (await handle.getAttribute("aria-label"))!;
+      const sign = /^(All|Top|Left)/.test(label) ? 1 : -1;
+      const box = (await handle.boundingBox())!;
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      const cdp = phone ? await page.context().newCDPSession(page) : undefined;
+      const across = /^(Left|Right)/.test(label);
+      const to = (shift: number): [number, number] => across ? [x + shift, y] : [x, y + shift];
+      const touch = (type: string, shift: number) => cdp!.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: to(shift)[0], y: to(shift)[1] }] });
+      if (phone) await touch("touchStart", 0); else { await page.mouse.move(x, y); await page.mouse.down(); }
+      await frames(page);
+      const measure = () => page.evaluate(() => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const rect = (node: Element | null) => { const r = node!.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+        return { element: rect(document.querySelector("#kpi-revenue")), frame: rect(root.querySelector(".design-geometry__frame")), outline: rect(root.querySelector(".design-outline")) };
+      });
+      const start = await measure();
+      for (const dy of [30, 60, 90]) {
+        if (phone) await touch("touchMove", sign * dy); else await page.mouse.move(...to(sign * dy));
+        await frames(page);
+        const now = await measure();
+        // The padding changed the box, and both the frame and the outline sit on its new edges.
+        const size = (rect: number[]) => rect[2] - rect[0] + rect[3] - rect[1];
+        expect(Math.abs(size(now.element) - size(start.element))).toBeGreaterThan(dy / 2);
+        for (const edge of [0, 1, 2, 3]) {
+          expect(Math.abs(now.frame[edge] - now.element[edge])).toBeLessThan(1.5);
+          expect(Math.abs(now.outline[edge] - now.element[edge])).toBeLessThan(1.5);
+        }
+      }
+      if (phone) await touch("touchEnd", 0); else await page.mouse.up();
+      await frames(page);
+      expect(errors).toEqual([]);
+      await page.close();
+    });
+  }
   for (const phone of [false, true]) {
     it(`places handles once per drag, not per move, on ${phone ? "a phone" : "desktop"}`, async () => {
       const { page, errors } = await open("#hero-title", phone);

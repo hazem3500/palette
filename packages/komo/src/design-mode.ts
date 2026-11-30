@@ -224,6 +224,12 @@ export function createDesignMode(options: DesignModeOptions) {
       options, signal: listeners.signal, selected: () => selected, hovered: () => hovered,
       enabled: () => active && decorating && !showingBefore && !textTools?.element,
       before: () => showingBefore, remember, track, history, update: updateActions, refresh: refreshFields,
+      // A held spacing handle resizes the element: its outline and the geometry frame follow in the same frame, from the rect spacing read.
+      follow(rect) {
+        followed = true;
+        if (selected) outlineFor(selected, "selected", false, outline, rect);
+        geometry?.follow(rect);
+      },
       tokens: () => reactPanelModule,
     });
     // A selection made while the module was still loading gets its handles now.
@@ -484,12 +490,12 @@ export function createDesignMode(options: DesignModeOptions) {
     updateActions();
   }
   /** Draw the outline; only a newly picked or hovered target (`retarget`) may move the panel. */
-  function outlineFor(element: DesignTarget | null, kind: "hover" | "selected", retarget = false, marker = outline) {
+  function outlineFor(element: DesignTarget | null, kind: "hover" | "selected", retarget = false, marker = outline, known?: ReturnType<typeof screenRect>) {
     if (!active || !(decorating || kind === "selected" && typing()) || !element?.isConnected) {
       marker.hidden = true;
       return;
     }
-    const rect = screenRect(element);
+    const rect = known ?? screenRect(element);
     if (!rect.width || !rect.height) {
       marker.hidden = true;
       return;
@@ -506,13 +512,15 @@ export function createDesignMode(options: DesignModeOptions) {
       if (options.flip && box.width && covers(box.left) && !covers(document.documentElement.clientWidth - box.right))
         flipTimer = window.setTimeout(options.flip, kind === "hover" ? 350 : 0);
     }
-    marker.hidden = !drawHighlight(marker, rect, element, options.bounds?.(element));
+    marker.hidden = !drawHighlight(marker, rect, element, options.bounds?.(element), !!known && !marker.hidden);
   }
   // The pending card's hovered row outlines its element like a selection.
   let peek: DesignTarget | null = null;
+  // The held spacing handle redraws the selected outline itself each frame, so the observer's late pass has nothing to add.
+  let followed = false;
   function renderOutlines(retarget = false) {
     // While a handle is held only the selected box follows; the handles redraw themselves, and the rest waits for the release.
-    if (handleHeld()) return outlineFor(selected, "selected");
+    if (handleHeld()) return followed ? undefined : outlineFor(selected, "selected");
     geometry?.render();
     spacing?.render();
     outlineFor(selected ?? hovered ?? peek, selected || !hovered ? "selected" : "hover", retarget);
@@ -965,7 +973,7 @@ export function createDesignMode(options: DesignModeOptions) {
     if (live) live.textContent = (event as CustomEvent<string>).detail;
   }, { signal: listeners.signal });
   document.addEventListener("pointermove", onMove, { capture: true, signal: listeners.signal });
-  onHandleRelease(() => { if (active) renderOutlines(); }, listeners.signal);
+  onHandleRelease(() => { followed = false; if (active) renderOutlines(); }, listeners.signal);
   document.addEventListener("pointerdown", onDown, { capture: true, signal: listeners.signal });
   document.addEventListener("click", onClick, { capture: true, signal: listeners.signal });
   document.addEventListener("keydown", onKey, { capture: true, signal: listeners.signal });

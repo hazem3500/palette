@@ -275,7 +275,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,661 -> 9,686: a drag refreshes only the field it is changing, and the full pass waits for release (9,661 -> 9,686 measured, +25).
 // 9,686 -> 9,723: Escape clears the selection and focuses the toolbar, the Margins chip's sheet-header fallback, first-element key (9,686 -> 9,723 measured, +37).
 // 9,723 -> 9,778: a held handle pauses hover, outlines and pin relayout, and writes once a frame (9,723 -> 9,778 measured, +55).
-if (report.optionalDesignMode.gzip > 9_778)
+// +49 gzip (9,778 -> 9,827): a held spacing handle redraws the selection frame in the same frame.
+if (report.optionalDesignMode.gzip > 9_827)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
@@ -353,7 +354,8 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 14,752 -> 14,989: resize sliders' value semantics and Home/End/Page keys, edge zones that stop at the corner boxes, pinned-bar clearance (14,752 -> 14,989 measured, +237).
 // 14,989 -> 15,199: a stable resize range for the sliders and touch zones kept 44 by 44 clear of bars and comment pins (14,989 -> 15,199 measured, +210).
 // 15,199 -> 15,304: a held spacing or resize handle writes once a frame and switches the transition once (+105 measured).
-if (report.optionalGeometry.gzip > 15_304)
+// 15,304 -> 15,414: the frame follows a held spacing handle without re-reading the page (+110 measured).
+if (report.optionalGeometry.gzip > 15_414)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.
@@ -385,7 +387,8 @@ if (report.optionalFrameViewport.gzip > 2_300)
 // 3,100: icon segments for flex direction, wrap, justify and align, and spinbutton values (2,351 -> 3,006 measured), plus ~3%.
 if (report.optionalFieldControls.gzip > 3_100)
   throw new Error("Palette's field controls chunk exceeds its gzip budget.");
-if (report.optionalLiveColors.gzip > 725)
+// 725 -> 735: live colours pause while a handle is held and refresh once on release (+10 measured).
+if (report.optionalLiveColors.gzip > 735)
   throw new Error("Palette's live color field chunk exceeds its gzip budget.");
 // The Custom color picker (area, sliders, eyedropper, value row with five formats, document and
 // recent swatches, token match) loads the first time a color field's Custom tab opens, instead of
