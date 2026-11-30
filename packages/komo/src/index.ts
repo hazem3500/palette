@@ -3383,19 +3383,33 @@ export function initComments(options: CommentsOptions): CommentsController {
     const frame = surface?.matches("[data-on]:not([hidden])") ? surface.querySelector<HTMLElement>(".design-geometry__frame") : null;
     const items = [...pins.children] as HTMLElement[];
     const box = frame?.getClientRects().length ? frame.getBoundingClientRect() : null;
-    if (!box && !items.some((item) => item.style.getPropertyValue("--nudge"))) return;
-    const corners = box ? [[box.left, box.top, -1], [box.right, box.top, 1], [box.left, box.bottom, -1], [box.right, box.bottom, 1]] : [];
+    const resting = (item: HTMLElement) => item.style.getPropertyValue("--nudge") || item.style.getPropertyValue("--nudge-y");
+    if (!box && !items.some(resting)) return;
+    // Each corner's real resize hit area (a finger's is far larger than the 7px square), else the square plus a margin.
     const reach = 10;
-    const shifts = items.map((item) => {
+    const corners = !box ? [] : [["nw", box.left, box.top, -1], ["ne", box.right, box.top, 1], ["sw", box.left, box.bottom, -1], ["se", box.right, box.bottom, 1]].map(([name, x, y, side]) => {
+      const hit = surface!.querySelector<HTMLElement>(`.design-geometry__handle[data-handle="${name}"]`);
+      const area = hit?.getClientRects().length ? hit.getBoundingClientRect() : null;
+      return { side: side as number, left: area ? area.left : (x as number) - reach, right: area ? area.right : (x as number) + reach, top: area ? area.top : (y as number) - reach, bottom: area ? area.bottom : (y as number) + reach };
+    });
+    const shifts = items.map((item): [number, number] => {
       const rect = item.getBoundingClientRect();
-      const now = parseFloat(item.style.getPropertyValue("--nudge")) || 0;
-      const left = rect.left - now, right = rect.right - now;
-      const corner = corners.find(([x, y]) => left < x + reach && right > x - reach && rect.top < y + reach && rect.bottom > y - reach);
-      return corner ? (corner[2] < 0 ? corner[0] - reach - right : corner[0] + reach - left) : 0;
+      const nowX = parseFloat(item.style.getPropertyValue("--nudge")) || 0, nowY = parseFloat(item.style.getPropertyValue("--nudge-y")) || 0;
+      const left = rect.left - nowX, right = rect.right - nowX, top = rect.top - nowY, bottom = rect.bottom - nowY;
+      const area = corners.find((c) => left < c.right && right > c.left && top < c.bottom && bottom > c.top);
+      if (!area) return [0, 0];
+      const outward = area.side < 0 ? area.left - right : area.right - left, inward = area.side < 0 ? area.right - left : area.left - right;
+      const fits = (dx: number) => left + dx >= 0 && right + dx <= innerWidth;
+      if (fits(outward)) return [outward, 0];
+      if (fits(inward)) return [inward, 0];
+      return [0, area.bottom - top];
     });
     items.forEach((item, index) => {
-      const value = shifts[index] ? `${Math.round(shifts[index])}px` : "";
-      if (item.style.getPropertyValue("--nudge") !== value) item.style.setProperty("--nudge", value);
+      const [dx, dy] = shifts[index];
+      for (const [name, amount] of [["--nudge", dx], ["--nudge-y", dy]] as const) {
+        const value = amount ? `${Math.round(amount)}px` : "";
+        if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);
+      }
     });
   }
   function followPins() {

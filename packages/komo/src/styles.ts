@@ -192,7 +192,7 @@ small {
   opacity: 0.65;
 }
 /* A pin over a selection's corner handle steps sideways, away from it (index.ts nudgePins). */
-.pins > :is(.pin, .pin-stack) { margin-left: var(--nudge, 0); }
+.pins > :is(.pin, .pin-stack) { margin-left: var(--nudge, 0); margin-top: var(--nudge-y, 0); }
 .panel {
   position: fixed;
   right: 0;

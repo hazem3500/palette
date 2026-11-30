@@ -12,7 +12,7 @@ import { expandSheet, openDesign } from "./design-e2e";
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
 let directory: string, origin: string;
-let server: Server, browser: Browser;
+let server: Server, browser: Browser, playground = "";
 
 const html = `<html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 body{margin:0;background:#fafafa;color:#131213;font:16px system-ui,sans-serif}
@@ -30,6 +30,7 @@ body.edges main>:not(.abs){display:none}body.edges .abs{display:block}#chip{disp
 
 beforeAll(async () => {
   if (!chrome) return;
+  playground = (await readFile(resolve("playground/index.html"), "utf8")).replace("/fixture.js", "/entry.js");
   directory = await mkdtemp(join(tmpdir(), "komo-phone-targets-"));
   await build({
     stdin: { contents: `
@@ -42,6 +43,7 @@ beforeAll(async () => {
   server = createServer(async (request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     if (path === "/") { response.setHeader("content-type", "text/html"); response.end(html); return; }
+    if (path === "/playground") { response.setHeader("content-type", "text/html"); response.end(playground); return; }
     try {
       const file = resolve(directory, `.${path}`);
       if (!file.startsWith(directory + "/")) throw new Error("outside fixture");
@@ -232,5 +234,76 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     expect([...buttons, ...parent].filter(([, width, height]) => Math.min(width, height) < 44)).toEqual([]);
     expect([...errors, ...second.errors]).toEqual([]);
     await second.page.close();
+  });
+
+  it("keeps all four margin handles and the padding handle tappable on the playground headline", async () => {
+    const { page, errors } = await phone();
+    await page.goto(`${origin}/playground`);
+    await page.waitForFunction(() => !!(window as any).palette);
+    await openDesign(page);
+    await select(page, "#hero-title");
+    const handles = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      return [...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(node => node.getClientRects().length).map(node => {
+        const box = node.getBoundingClientRect();
+        const top = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { name: `${node.dataset.kind}-${node.dataset.side}`, own: !!top && node.contains(top), onScreen: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight };
+      });
+    });
+    expect(handles.filter(handle => handle.name.startsWith("margin")).map(handle => handle.name).sort()).toEqual(["margin-bottom", "margin-left", "margin-right", "margin-top"]);
+    expect(handles.some(handle => handle.name.startsWith("padding"))).toBe(true);
+    expect(handles.filter(handle => !handle.own || !handle.onScreen)).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps 44px spacing targets after a mouse click on a device whose primary pointer is coarse", async () => {
+    const { page, errors } = await phone();
+    const box = await page.locator("#big").boundingBox();
+    await page.mouse.move(box!.x + 20, box!.y + 20);
+    await page.mouse.click(box!.x + 20, box!.y + 20);
+    await page.locator(".design-inspector .design-inspector__controls").waitFor({ state: "attached" });
+    await page.mouse.move(box!.x + 60, box!.y + 40);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const spacing = await reach(page, [".design-spacing__handle"]);
+    expect(spacing.filter(([name]) => name.includes("margin")).length).toBe(4);
+    expect(spacing.filter(([, width, height]) => Math.min(width, height) < 44)).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("moves a comment pin clear of a corner's whole hit area, and keeps it on screen at the left edge", async () => {
+    for (const [id, corner] of [["#big", "nw"], ["#big", "se"], ["#edgeL", "nw"], ["#edgeL", "sw"]] as const) {
+      const { page, errors } = await phone();
+      if (id.startsWith("#edge")) await page.evaluate(() => document.body.classList.add("edges"));
+      await select(page, id);
+      // Rendering clears stand-in pins, so each read puts it back, centred on the corner's hit area.
+      const read = () => page.evaluate((corner) => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const hit = root.querySelector<HTMLElement>(`.design-geometry__handle[data-handle="${corner}"]`)!.getBoundingClientRect();
+        let pin = root.querySelector<HTMLElement>(".test-pin");
+        if (!pin) {
+          pin = document.createElement("button");
+          pin.className = "pin test-pin";
+          Object.assign(pin.style, { left: `${hit.left + hit.width / 2 - 12}px`, top: `${hit.top + hit.height / 2 - 12}px`, width: "24px", height: "24px" });
+          root.querySelector(".pins")!.append(pin);
+        }
+        const box = pin.getBoundingClientRect();
+        return { box: box.toJSON(), hit: hit.toJSON(), width: innerWidth, height: innerHeight };
+      }, corner);
+      await read();
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await expect.poll(async () => {
+        const { box, hit } = await read();
+        return box.left < hit.right - 0.5 && hit.left < box.right - 0.5 && box.top < hit.bottom - 0.5 && hit.top < box.bottom - 0.5;
+      }, `${id} ${corner}`).toBe(false);
+      const { box, width, height } = await read();
+      expect(box.left, `${id} ${corner} left`).toBeGreaterThanOrEqual(0);
+      expect(box.top, `${id} ${corner} top`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${id} ${corner} right`).toBeLessThanOrEqual(width);
+      expect(box.bottom, `${id} ${corner} bottom`).toBeLessThanOrEqual(height);
+      expect(errors).toEqual([]);
+      await page.close();
+    }
   });
 });
