@@ -65,8 +65,9 @@ export const designModeStyles = `
 .design-inspector__actions { display:flex; align-items:center; gap:2px; margin-left:auto; }
 .design-inspector__actions button:disabled { cursor:default; opacity:.35; }
 /* Comment is Palette's primary action, as on the Comments panel. */
-.design-inspector__actions button:last-child { flex:none; white-space:nowrap; min-height:34px; margin-left:6px; padding:0 14px; border-radius:8px; background:var(--accent,#bda6ef); color:#211b2d; font-size:12px; font-weight:500; }
+.design-inspector__actions button:last-child { position:relative; flex:none; white-space:nowrap; min-height:34px; margin-left:6px; padding:0 14px; border-radius:8px; background:var(--accent,#bda6ef); color:#211b2d; font-size:12px; font-weight:500; }
 .design-inspector__actions button:last-child:hover:not(:disabled) { background:var(--accent,#bda6ef); color:#211b2d; filter:brightness(1.08); }
+@media (pointer:coarse) { .design-inspector__actions button:last-child::before { content:''; position:absolute; inset:-5px 0; } }
 @container (max-width:419px) { .design-inspector__actions { flex-basis:calc(100% + 6px); margin-left:-6px; } .design-inspector__actions button:last-child { margin-left:auto; } }
 .design-inspector :focus-visible { outline:2px solid var(--accent,#bda6ef); outline-offset:2px; }
 @media (max-width:520px) {

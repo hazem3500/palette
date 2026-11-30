@@ -269,7 +269,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 8,300 -> 8,400: Design mode also opens the props panel for build-time instrumented components (@hazem3500/palette/vite), found on the element's own window (8,255 -> 8,324).
 // Net style and token tracking brings Design mode to 8,449 bytes in CI.
 // 8,550 -> 9,300: the floating quick bar's hooks (placement, Open panel, sheet gestures, F2 entry); the bar itself is its own lazy chunk (8,449 -> 9,239).
-if (report.optionalDesignMode.gzip > 9_300)
+// 9,350: 44px margin and padding handles that never meet, and the Comment button's tap area on phones (9,296 -> 9,323).
+if (report.optionalDesignMode.gzip > 9_350)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
@@ -337,7 +338,8 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 14,200: Palette previews hold host motion and a lasting animation shows as a dot by the Layout title (+302: 13,736 -> 14,038 measured).
 // 14,400: geometry also runs inside Frame's viewport iframe: page rects map through the frame, its keys,
 // scrolling and pointer reach the overlay, and moves adopt a sheet from the frame's realm (~+130 on top).
-if (report.optionalGeometry.gzip > 14_400)
+// 14,450: the phone tap areas of Select parent and Snap to grid tracks (14,389 -> 14,410).
+if (report.optionalGeometry.gzip > 14_450)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.
