@@ -231,6 +231,10 @@ export function createDesignMode(options: DesignModeOptions) {
         geometry?.follow(rect);
       },
       tokens: () => reactPanelModule,
+      pick(x, y) {
+        const element = pickDesignTarget(options.targetAt(x, y));
+        if (element && !options.host.contains(element)) { decorating = true; choose(element); }
+      },
     });
     // A selection made while the module was still loading gets its handles now.
     if (selected) spacing.render();

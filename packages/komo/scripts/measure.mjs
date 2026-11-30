@@ -277,7 +277,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,723 -> 9,778: a held handle pauses hover, outlines and pin relayout, and writes once a frame (9,723 -> 9,778 measured, +55).
 // 9,778 -> 9,815: one stable slider range per handle, the Padding chip, and a hard exclusion for the combined padding handle (9,778 -> 9,815 measured, +37).
 // 9,815 -> 9,862: a held spacing handle redraws the selection frame in the same frame (9,815 -> 9,862 measured, +47).
-if (report.optionalDesignMode.gzip > 9_862)
+// 9,862 -> 9,865: a tap outside a handle's box selects what is under it, and fewer reads per held move (9,862 -> 9,865 measured, +3).
+if (report.optionalDesignMode.gzip > 9_865)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
