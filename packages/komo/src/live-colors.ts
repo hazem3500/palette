@@ -1,6 +1,7 @@
 import type { Field } from "./design-panel.js";
 import type { DesignTarget } from "./design-target.js";
 import { toHex } from "./design-preview.js";
+import { handleHeld, onHandleRelease } from "./design-hold.js";
 
 type ColorValue = (field: Field, element: DesignTarget, resolved?: string) => string;
 
@@ -24,6 +25,8 @@ export function liveColors(boxes: HTMLElement[], element: DesignTarget, valueFor
   const sync = () => {
     queued = false;
     if (!boxes[0].isConnected) return live.abort();
+    // A held handle restyles the page every frame; the colours read once on the release.
+    if (handleHeld()) return;
     for (const box of boxes) {
       const control = box.querySelector<HTMLInputElement>("[data-property]")!;
       const swatch = box.querySelector<HTMLInputElement>('input[type="color"]');
@@ -45,6 +48,7 @@ export function liveColors(boxes: HTMLElement[], element: DesignTarget, valueFor
   };
   for (const type of ["pointerover", "pointerout", "pointerup", "focusin", "focusout", "transitionend", "transitioncancel"])
     addEventListener(type, schedule, { capture: true, signal: live.signal });
+  onHandleRelease(schedule, live.signal);
   observer.observe(element.ownerDocument, { attributes: true, subtree: true });
   live.signal.addEventListener("abort", () => observer.disconnect());
   schedule();
