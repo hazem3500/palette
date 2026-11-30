@@ -1,5 +1,5 @@
 import { clientPoint, isElement, isHTMLElement, isSVGElement, onFrame, screenRect } from './frame-target.js';
-import { previewMessage, changePreviewStyles, inlineStyleSnapshot } from './design-preview.js';
+import { previewMessage, changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import { STILL } from './host-motion.js';
 import type { DesignTarget } from './design-target.js';
 import { bindMove, moveLines, moveReason, type MoveRecord } from './design-move.js';
@@ -248,7 +248,7 @@ type Gesture = {
   kind: number;
   /** Which way each axis grows: +1 right or down, -1 left or up, from the handle. */
   ex: number; ey: number;
-  source: Element; pointer?: number; keyboard?: boolean;
+  source: Element; pointer?: number; keyboard?: boolean; release?: () => void;
   x: number; y: number; dx: number; dy: number; sx: number; sy: number;
   width: number; height: number; minWidth: number; minHeight: number;
   start: Box; rect: DOMRect; layout: Layout;
@@ -384,6 +384,10 @@ export function bindGeometry(hooks: Hooks) {
   function finish(cancel = false) {
     const current = gesture;
     if (!current) return;
+    cancelAnimationFrame(queuedFrame);
+    queuedFrame = 0;
+    queued = undefined;
+    current.release?.();
     gesture = undefined;
     const { element, before } = current;
     const values = new Map([...before.keys()].map(property => [property, [element.style.getPropertyValue(property), element.style.getPropertyPriority(property)]]));
@@ -465,6 +469,7 @@ export function bindGeometry(hooks: Hooks) {
       ratioText: aspect || `${round(width)} / ${round(height)}`,
       minWidth: border ? Math.max(16, sum(css, X)) : 16, minHeight: border ? Math.max(16, sum(css, Y)) : 16,
       changes: [], before: new Map(properties.map(property => [property, inlineStyleSnapshot(element, property)])) };
+    if (pointer) gesture.release = holdPreviewStyles(element);
   }
 
   function span(current: Gesture, dx: number, dy: number, set: (property: string, value: string) => void) {
@@ -526,6 +531,17 @@ export function bindGeometry(hooks: Hooks) {
       from: px(property === 'width' ? current.width : current.height), to: px(value), effects: effects.get(property)!,
     }));
     return true;
+  }
+
+  let queued: { dx: number; dy: number; free: boolean; lock: boolean } | undefined, queuedFrame = 0;
+  function flush() {
+    cancelAnimationFrame(queuedFrame);
+    queuedFrame = 0;
+    const next = queued;
+    queued = undefined;
+    if (!gesture || !next) return;
+    gesture.lock = next.lock;
+    apply(next.dx, next.dy, next.free);
   }
 
   /** Preview a pointer or keyboard delta in screen pixels; `free` skips snapping (Alt, keys). */
@@ -724,10 +740,11 @@ export function bindGeometry(hooks: Hooks) {
     });
     handle.addEventListener('pointermove', event => {
       if (gesture?.pointer !== event.pointerId) return;
-      gesture.lock = event.shiftKey && kind === 3;
-      apply(event.clientX - gesture.x, event.clientY - gesture.y, event.altKey);
+      // Only the latest pointer position is applied, once a frame.
+      queued = { dx: event.clientX - gesture.x, dy: event.clientY - gesture.y, free: event.altKey, lock: event.shiftKey && kind === 3 };
+      queuedFrame ||= requestAnimationFrame(flush);
     });
-    handle.addEventListener('pointerup', () => finish());
+    handle.addEventListener('pointerup', () => { flush(); finish(); });
     handle.addEventListener('pointercancel', () => finish(true));
     handle.addEventListener('lostpointercapture', () => finish(true));
     handle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
