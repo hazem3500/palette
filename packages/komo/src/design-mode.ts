@@ -701,6 +701,9 @@ export function createDesignMode(options: DesignModeOptions) {
     const focused = options.root.activeElement ?? document.activeElement;
     if (isHTMLElement(focused)) focused.blur();
     refocus?.(false);
+    // A picked element has no focus of its own, so Tab would start from the page's top: park it on the
+    // inspector's title once the press has settled (so it shows no ring) and Tab reaches the editing controls next.
+    setTimeout(() => { if (active && selected && !options.root.activeElement && title.getClientRects().length) title.focus({ preventScroll: true, focusVisible: false } as FocusOptions); }, 0);
   }
   function onClick(event: MouseEvent) {
     if (!active || event.composedPath().includes(options.host)) return;

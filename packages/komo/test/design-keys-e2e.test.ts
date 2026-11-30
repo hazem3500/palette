@@ -158,6 +158,8 @@ describe.skipIf(!chrome)("Design mode keys", () => {
   it("walks the selection with Tab, Shift+Tab, Alt+arrows and Shift+Enter only from the page", async () => {
     const page = await design("#title");
     expect(await target(page)).toContain("span#title");
+    // A pick parks focus on the inspector title (so Tab enters the controls); the walk works from the page itself.
+    await blur(page);
     await page.keyboard.press("Tab");
     expect(await target(page)).toContain("span#meta");
     await page.keyboard.press("Shift+Tab");

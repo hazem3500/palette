@@ -7255,7 +7255,15 @@ export function initComments(options: CommentsOptions): CommentsController {
           dismiss();
         } else if (expanded) {
           event.preventDefault();
+          const inside = sidebar.contains(shadow.activeElement);
           toggleExpanded(false);
+          // Closing the list must not drop focus to the page: land on a toolbar control that shows.
+          if (inside)
+            requestAnimationFrame(() => {
+              const now = shadow.activeElement;
+              if (!now || !now.getClientRects().length || sidebar.contains(now))
+                [...toolbar.querySelectorAll<HTMLElement>("button, [tabindex]")].find((node) => node.getClientRects().length)?.focus({ preventScroll: true });
+            });
         }
         return;
       }

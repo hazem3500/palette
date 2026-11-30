@@ -43,7 +43,7 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__route[hidden]{display:none}
 .design-inspector__heading:has(>.design-spacing__route:not([hidden])){flex-wrap:wrap;padding-bottom:8px}
 .design-inspector__heading:has(>.design-spacing__route:not([hidden]))::after{content:'';flex-basis:100%;order:1}
-.design-inspector__heading>.design-spacing__route{order:2;margin-left:auto}
+.design-inspector__heading>.design-spacing__route{order:2;margin-left:auto;position:relative}
 .design-inspector__heading>.design-spacing__route~.design-spacing__route{margin-left:8px}
 :host(.design-active[data-palette-overlays-hidden]) .design-spacing{visibility:hidden}
 .design-spacing>*{position:fixed;left:0;top:0;box-sizing:border-box;transform-origin:0 0;will-change:transform}
@@ -61,6 +61,8 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 :host(.light) .design-spacing__route[data-kind=padding]{color:#1f6a29}
 .design-spacing__route{pointer-events:auto;min-width:44px;min-height:44px;padding:0 14px;border:1.5px solid var(--sp-mar);border-radius:22px;background:#1c1c1ce6;color:#ffd0a0;font:600 12px system-ui,sans-serif;white-space:nowrap}
 :host(.light) .design-spacing__route{background:#fffffff2;color:#8f4a06}
+/* The pill's rounded corners press the chip too, so every point of its 44px box is its own. */
+.design-spacing__route::after{content:'';position:absolute;inset:-1.5px}
 .design-spacing__handle{pointer-events:auto;touch-action:none;width:var(--hit);height:var(--hit)}
 .design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:var(--hue);box-shadow:0 0 0 1.5px #fff,0 1px 3px #0004}
 .design-spacing__handle[data-side=top]::after,.design-spacing__handle[data-side=bottom]::after{width:18px;height:5px}
@@ -284,7 +286,17 @@ export function bindSpacing(hooks: Hooks) {
           && [[x + 4, top + 4], [x + w - 4, top + 4], [x + w / 2, top + 24], [x + 4, top + 44], [x + w - 4, top + 44]].every(([px, py]) => own(px, py));
         const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom - 56, box.bottom + 8, box.top - 56]
           .map(top => Math.min(Math.max(top, 8), vh - 52));
-        const y = spots.find(free);
+        // A spot also has to be the chip's own on every point of it: the sheet, a pin or a handle drawn above it rules it out.
+        if (route.parentElement !== surface) surface.append(route);
+        const reachable = (top: number) => {
+          route.style.transform = `translate(${Math.round(x)}px,${Math.round(top)}px)`;
+          const scope = hooks.options.root;
+          if (!('elementFromPoint' in scope)) return true;
+          const at = route.getBoundingClientRect();
+          return [[.08, .12], [.92, .12], [.5, .12], [.08, .5], [.5, .5], [.92, .5], [.08, .88], [.5, .88], [.92, .88]]
+            .every(([fx, fy]) => scope.elementFromPoint(at.left + at.width * fx, at.top + at.height * fy) === route);
+        };
+        const y = spots.find(top => free(top) && reachable(top));
         // With no clear spot on the page a chip rides on its own row in the sheet's header, where it covers nothing and leaves the name whole.
         const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
         if (y === undefined && header) { header.append(route); route.style.transform = 'none'; }

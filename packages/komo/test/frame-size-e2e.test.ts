@@ -378,6 +378,29 @@ describe.skipIf(!chrome)("Frame size controls", () => {
     await page.close();
   });
 
+  it("answers Home, End, PageUp and PageDown on the width slider within its declared bounds", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    await open(page);
+    await choose(page, "Available space");
+    const edge = page.getByRole("slider", { name: "Frame width" });
+    const min = Number(await edge.getAttribute("aria-valuemin")), max = Number(await edge.getAttribute("aria-valuemax"));
+    await edge.focus();
+    const now = async () => Number(await edge.getAttribute("aria-valuenow"));
+    await page.keyboard.press("Home");
+    expect(await now()).toBe(min);
+    expect(await edge.getAttribute("aria-valuetext")).toContain(`${min} ×`);
+    await page.keyboard.press("PageUp");
+    expect(await now()).toBe(min + 100);
+    await page.keyboard.press("PageDown");
+    expect(await now()).toBe(min);
+    await page.keyboard.press("End");
+    expect(await now()).toBe(max);
+    expect(await edge.getAttribute("aria-valuetext")).toContain(`${max} ×`);
+    await page.keyboard.press("PageDown");
+    expect(await now()).toBe(max - 100);
+    await page.close();
+  });
+
   it("maps selection, pins, picking and portals through a fitted scale and follows window resizes", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await open(page, "?pins");
