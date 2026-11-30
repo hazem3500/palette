@@ -1,0 +1,153 @@
+import { build } from "esbuild";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { openDesign } from "./design-e2e";
+
+// While a spacing handle is dragged, the handles stay in the slots they had at pointer-down; they are placed again once, on release.
+const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
+  .find((path): path is string => !!path && existsSync(path));
+let directory: string, origin: string;
+let server: Server, browser: Browser, playground = "";
+
+beforeAll(async () => {
+  if (!chrome) return;
+  playground = (await readFile(resolve("playground/index.html"), "utf8")).replace("/fixture.js", "/entry.js");
+  directory = await mkdtemp(join(tmpdir(), "komo-drag-freeze-"));
+  await build({
+    stdin: { contents: `
+      import { initPalette } from ${JSON.stringify(resolve("src/index.ts"))};
+      window.fetch=async()=>Response.json({threads:[],guests:true});
+      window.palette=initPalette({endpoint:location.origin,project:'drag-freeze',repo:'example/review',branch:'fixture',restoreOpen:false,pollInterval:60000,design:{}});
+    `, resolveDir: process.cwd(), loader: "ts" },
+    outdir: directory, entryNames: "entry", bundle: true, splitting: true, format: "esm", platform: "browser", target: "es2022",
+  });
+  server = createServer(async (request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    if (path === "/playground") { response.setHeader("content-type", "text/html"); response.end(playground); return; }
+    try {
+      const file = resolve(directory, `.${path}`);
+      if (!file.startsWith(directory + "/")) throw new Error("outside fixture");
+      response.setHeader("content-type", "text/javascript");
+      response.end(await readFile(file));
+    } catch { response.statusCode = 404; response.end(); }
+  }).listen(0);
+  origin = `http://localhost:${(server.address() as { port: number }).port}`;
+  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox", "--disable-blink-features=EyeDropperAPI"] });
+});
+
+afterAll(async () => {
+  await browser?.close();
+  server?.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+const frames = (page: Page) => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+/** Opens the playground in Design mode and selects `selector`, on a phone at 100% or a desktop window. */
+async function open(selector: string, phone: boolean, prepare?: () => void) {
+  const page = await browser.newPage(phone
+    ? { viewport: { width: 390, height: 844 }, reducedMotion: "reduce", hasTouch: true, isMobile: true }
+    : { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+  page.setDefaultTimeout(5000);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(`${error.message}\n${error.stack}`));
+  await page.goto(`${origin}/playground`);
+  await page.waitForFunction(() => !!(window as any).palette);
+  await openDesign(page);
+  if (phone) {
+    await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      [...root.querySelectorAll<HTMLElement>("button")].find(button => button.textContent === "Use 100%")?.click();
+    });
+    await frames(page);
+  }
+  if (prepare) await page.evaluate(prepare);
+  await page.evaluate(() => scrollTo(0, 0));
+  if (phone) await page.locator(selector).tap(); else await page.locator(selector).click();
+  await page.locator(".design-inspector .design-inspector__controls").waitFor({ state: "attached" });
+  await frames(page);
+  return { page, errors };
+}
+
+
+/** Every handle's transform, in a fixed order. */
+const slots = (page: Page) => page.evaluate(() => {
+  const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+  return [...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].map(n => `${n.getAttribute("aria-label")}@${n.style.transform}`).join("|");
+});
+const dragged = (page: Page) => page.evaluate(() => {
+  const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+  return root.querySelector(".design-spacing__handle[data-active]")?.getAttribute("aria-valuenow") ?? null;
+});
+const grown = (page: Page) => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("#hero-title")!).marginBottom));
+
+/** Adds up the animation-frame work of each frame from now on (Design mode's paint is the heavy part of a move's frame). */
+const timeFrames = (page: Page) => page.evaluate(() => {
+  const totals = new Map<number, number>();
+  (window as any).__frameTimes = totals;
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback: FrameRequestCallback) => raf(stamp => {
+    const t = performance.now();
+    callback(stamp);
+    if ((window as any).__timing) totals.set(stamp, (totals.get(stamp) ?? 0) + performance.now() - t);
+  });
+});
+const stats = async (page: Page) => {
+  const times = (await page.evaluate(() => [...((window as any).__frameTimes as Map<number, number>).values()])).sort((a, b) => a - b);
+  return { median: times[Math.floor(times.length / 2)], p95: times[Math.floor(times.length * 0.95)], n: times.length };
+};
+
+async function dragBottom(page: Page, phone: boolean, moves: number, watch: (during: string[]) => Promise<void> | void) {
+  const handle = page.locator('.design-spacing__handle[data-kind=margin][data-side=bottom]');
+  await handle.waitFor({ state: "attached" });
+  const box = (await handle.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const cdp = phone ? await page.context().newCDPSession(page) : undefined;
+  const touch = (type: string, dy: number) => cdp!.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + dy }] });
+  if (phone) await touch("touchStart", 0); else { await page.mouse.move(x, y); await page.mouse.down(); }
+  await frames(page);
+  const during: string[] = [];
+  await page.evaluate(() => { (window as any).__timing = true; });
+  for (let i = 1; i <= moves; i++) {
+    const dy = (i * 120) / moves;
+    if (phone) await touch("touchMove", dy); else await page.mouse.move(x, y + dy);
+    await frames(page);
+    during.push(await slots(page));
+  }
+  await page.evaluate(() => { (window as any).__timing = false; });
+  await watch(during);
+  if (phone) await touch("touchEnd", 0); else await page.mouse.up();
+  await frames(page);
+}
+
+describe.skipIf(!chrome)("Design mode drag placement", () => {
+  for (const phone of [false, true]) {
+    it(`places handles once per drag, not per move, on ${phone ? "a phone" : "desktop"}`, async () => {
+      const { page, errors } = await open("#hero-title", phone);
+      await timeFrames(page);
+      const before = await slots(page);
+      const start = await grown(page);
+      let held: string[] = [];
+      await dragBottom(page, phone, 40, async during => {
+        held = during;
+        expect(await dragged(page)).not.toBeNull();
+      });
+      const { median, p95, n } = await stats(page);
+      console.log(`drag-freeze ${phone ? "phone" : "desktop"} per-frame paint ms: median ${median.toFixed(2)} p95 ${p95.toFixed(2)} (${n} frames)`);
+      // The margin really grew with the drag.
+      expect(await grown(page)).toBeGreaterThan(start + 60);
+      // From the first move to the last, every handle kept the slot it was given when the drag began.
+      expect(new Set(held).size).toBe(1);
+      expect(held[0]).toBe(before);
+      // Releasing places them again, for the new sizes.
+      await expect.poll(() => slots(page)).not.toBe(before);
+      expect(errors).toEqual([]);
+      await page.close();
+    });
+  }
+});

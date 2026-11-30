@@ -64,6 +64,14 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing[data-dragging] .design-spacing__line,.design-spacing[data-dragging] .design-spacing__label[data-kind=measure]{display:none}
 .design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}`;
 
+/** Where one paint put each handle, its line and the all-sides handle; a drag replays it instead of searching again. */
+type Layout = {
+  element: Element;
+  slots: Array<[HTMLElement, number, number, number, number]>;
+  joins: Array<[Side, [number, number]]>;
+  all?: HTMLElement;
+};
+
 type Drag = {
   element: DesignTarget; kind: Kind; side: Side; pointer: number; source: Element; all: boolean;
   x: number; y: number; start: Record<Side, number>; scale: number;
@@ -109,6 +117,8 @@ export function bindSpacing(hooks: Hooks) {
   // The handle under the pointer; only its value, or the dragged one's, shows.
   let hot: HTMLElement | undefined;
   let frame = 0;
+  // Handle placement is worked out once when a drag starts, kept while it lasts and redone on release.
+  let frozen: Layout | undefined;
   const controller = new AbortController();
   const signal = AbortSignal.any ? AbortSignal.any([controller.signal, hooks.signal]) : controller.signal;
 
@@ -239,7 +249,7 @@ export function bindSpacing(hooks: Hooks) {
       const missing = touch && !!box && handles.some(h => h.kind === 'margin' && unplaced.has(h.node));
       if (missing && route.hidden) routeAt = performance.now();
       route.hidden = !missing;
-      if (missing && box) {
+      if (missing && box && !(drag && frozen)) {
         const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
         const x = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
         // Mid-box on a card with room between its padding handles, else under or above it: the first spot clear of every handle shown.
@@ -296,17 +306,31 @@ export function bindSpacing(hooks: Hooks) {
     }
     const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight;
     const spots = new Map<HTMLElement, [number, number]>();
+    const replay = drag && frozen?.element === el ? frozen : undefined;
+    const fresh: Layout = { element: el, slots: [], joins: [] };
+    const put = (node: HTMLElement, px: number, py: number, sx: number, sy: number) => {
+      place(node, px, py);
+      spots.set(node, [sx, sy]);
+      fresh.slots.push([node, px, py, sx, sy]);
+    };
     // A handle pushed off its edge keeps a short line back to it.
     const join = (side: Side, kind: Kind, from: [number, number], to: [number, number]) => {
       const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
       if (length <= half + 1) return;
       const link = links[`${kind}-${side}`];
       link.hidden = false;
+      fresh.joins.push([side, to]);
       link.style.transform = `translate(${from[0]}px,${from[1]}px) rotate(${Math.atan2(to[1] - from[1], to[0] - from[0])}rad) scale(${length},1)`;
     };
-    const mark = (node: HTMLElement, x: number, y: number) => { place(node, whole(x - half), whole(y - half)); spots.set(node, [x, y]); };
+    const mark = (node: HTMLElement, x: number, y: number) => put(node, whole(x - half), whole(y - half), x, y);
+    const lineStart = (side: Side, spot: [number, number]): [number, number] => side === 'left' ? [L, spot[1]] : side === 'right' ? [R, spot[1]] : side === 'top' ? [spot[0], T] : [spot[0], B];
     for (const { node } of handles) { node.style.setProperty('--hit', `${hit}px`); node.toggleAttribute('data-all', false); }
-    if (touch) {
+    if (replay) {
+      // Mid-drag the handles stay in their slots; only the dragged value, the outline and the readout follow.
+      for (const [node, px, py, sx, sy] of replay.slots) put(node, px, py, sx, sy);
+      for (const [side, spot] of replay.joins) join(side, 'margin', lineStart(side, spot), spot);
+      if (replay.all) { replay.all.toggleAttribute('data-all', true); fresh.all = replay.all; }
+    } else if (touch) {
       // A finger's 44px areas sit as near their own side as they can: clear of each other and of the resize zones when there is room,
       // and over a small box's zones (never another handle's centre) when there is not.
       type Box = [number, number, number, number];
@@ -409,8 +433,7 @@ export function bindSpacing(hooks: Hooks) {
         hold(spot);
         mark(own('margin', side), ...spot);
         // The line runs straight from the edge to the handle.
-        const start: [number, number] = side === 'left' ? [L, spot[1]] : side === 'right' ? [R, spot[1]] : side === 'top' ? [spot[0], T] : [spot[0], B];
-        join(side, 'margin', start, spot);
+        join(side, 'margin', lineStart(side, spot), spot);
       }
       // A narrow, taller box is a pill, and a short one or one filled by its text is a line of text: the handle would cover its label, so it gets none (the panel sets the padding).
       if (!complete && w >= 24 && h >= 24 && !(h >= 32 && (w < 60 || h < 56)) && textHeight < h * 0.7) {
@@ -430,6 +453,7 @@ export function bindSpacing(hooks: Hooks) {
         }
         spot ??= [clampX(cx), clampY(cy)];
         all.toggleAttribute('data-all', true);
+        fresh.all = all;
         mark(all, ...spot);
       }
     } else {
@@ -444,10 +468,10 @@ export function bindSpacing(hooks: Hooks) {
         const y = side === 'top' ? f.T + sign * offset : side === 'bottom' ? f.B - sign * offset : (f.T + f.B) / 2;
         // On a phone the side margin handles stay on screen, 8px in from its edges.
         const left = kind === 'margin' && side !== 'top' && side !== 'bottom' && innerWidth <= 520 ? Math.min(Math.max(x - half, 8), vw - 8 - hit) : x - half;
-        place(node, whole(left), whole(y - half));
-        spots.set(node, [left + half, y]);
+        put(node, whole(left), whole(y - half), left + half, y);
       }
     }
+    if (drag && !replay) frozen = fresh;
     for (const { kind, side, node } of handles) {
       const name = node.hasAttribute('data-all') ? `All ${kind} sides` : `${side[0].toUpperCase()}${side.slice(1)} ${kind}`;
       const now = round(at(kind, side));
@@ -536,6 +560,7 @@ export function bindSpacing(hooks: Hooks) {
     const current = drag;
     if (!current) return;
     drag = undefined;
+    frozen = undefined;
     obstacles = undefined;
     surface.removeAttribute('data-dragging');
     const { element, before, values: written } = current;
@@ -614,6 +639,7 @@ export function bindSpacing(hooks: Hooks) {
         before: new Map(names.map(name => [name, inlineStyleSnapshot(element, name)])), values: new Map(),
       };
       node.setAttribute('data-active', '');
+      frozen = undefined;
       request();
     }
     return drag;
