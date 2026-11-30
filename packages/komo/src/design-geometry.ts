@@ -388,6 +388,7 @@ export function bindGeometry(hooks: Hooks) {
     cancelAnimationFrame(queuedFrame);
     queuedFrame = 0;
     queued = undefined;
+    noted = undefined;
     current.release?.();
     gesture = undefined;
     const { element, before } = current;
@@ -490,6 +491,7 @@ export function bindGeometry(hooks: Hooks) {
 
   function size(current: Gesture, dx: number, dy: number, set: (property: string, value: string) => void) {
     const { element, kind, layout, css } = current;
+    const live = getComputedStyle(element);
     // Shift on a corner keeps the box's own proportions; only a real aspect ratio is a side effect.
     const ratio = current.ratio || (current.lock ? current.width / current.height : 0);
     let width = current.width + dx / current.sx, height = current.height + dy / current.sy;
@@ -510,13 +512,13 @@ export function bindGeometry(hooks: Hooks) {
       if (basis || grow) notes.push(`${main} overrides flex: ${css.flex || `${css['flex-grow']} ${css['flex-shrink']} ${css['flex-basis']}`}`);
       if (basis) { set('flex-basis', px(wanted.get(main)!)); notes.push(`sets flex-basis: ${px(wanted.get(main)!)}`); }
       if (grow) { set('flex-grow', '0'); notes.push('sets flex-grow: 0'); }
-      if (num(getComputedStyle(element).getPropertyValue(main)) < wanted.get(main)! - 0.5 && css['flex-shrink'] !== '0') {
+      if (num(live.getPropertyValue(main)) < wanted.get(main)! - 0.5 && css['flex-shrink'] !== '0') {
         set('flex-shrink', '0'); notes.push('sets flex-shrink: 0');
       }
     }
     for (const [property, value] of wanted) {
       const notes = effects.get(property)!;
-      const used = num(getComputedStyle(element).getPropertyValue(property));
+      const used = num(live.getPropertyValue(property));
       if (current.stretch[property as 'width']) notes.push(`${property} overrides ${current.stretch[property as 'width']}: stretch`);
       if (current.ratio && notes.length < 9 && property === (kind === 2 ? 'height' : 'width')) notes.push(`keeps aspect ratio ${current.ratioText}`);
       if (Math.abs(used - value) > 0.5) {
@@ -535,21 +537,22 @@ export function bindGeometry(hooks: Hooks) {
   }
 
   let queued: { dx: number; dy: number; free: boolean; lock: boolean } | undefined, queuedFrame = 0;
-  function flush() {
+  function flush(quiet = false) {
     cancelAnimationFrame(queuedFrame);
     queuedFrame = 0;
     const next = queued;
     queued = undefined;
     if (!gesture || !next) return;
     gesture.lock = next.lock;
-    apply(next.dx, next.dy, next.free);
+    apply(next.dx, next.dy, next.free, quiet);
   }
 
   /** Preview a pointer or keyboard delta in screen pixels; `free` skips snapping (Alt, keys). */
-  function apply(dx: number, dy: number, free = true) {
+  function apply(dx: number, dy: number, free = true, quiet = false) {
     const current = gesture;
     if (!current) return;
-    if (!hooks.enabled() || hooks.selected() !== current.element || geometryReason(current.element)) { finish(true); return; }
+    // A pointer drag was checked once at its start: the ancestor walk would force a style pass on every move.
+    if (!hooks.enabled() || hooks.selected() !== current.element || (current.pointer === undefined && geometryReason(current.element))) { finish(true); return; }
     const { element, before, start, kind } = current;
     const run = (x: number, y: number) => {
       current.dx = x; current.dy = y;
@@ -588,6 +591,8 @@ export function bindGeometry(hooks: Hooks) {
       run(dx + cx * current.ex, dy + cy * current.ey);
       rect = screenRect(element);
     }
+    // A release redraws everything itself, so its last move only settles the values.
+    if (quiet) { current.rect = rect; return; }
     guides.forEach((guide, index) => {
       const horizontal = !index;
       guide.hidden = true;
@@ -602,7 +607,30 @@ export function bindGeometry(hooks: Hooks) {
     current.rect = rect;
     readout.textContent = `${Math.round(rect.width / current.sx)} × ${Math.round(rect.height / current.sy)}`;
     readout.hidden = false;
+    // A held pointer drag only moves the frame and note; the full pass (reasons, ranges, labels) follows on release.
+    if (current.pointer !== undefined && last?.element === element && last.visible && last.info && !last.reason && !last.moved && !last.waiting) { lay(rect, last, false); describe(last, element); return; }
     render();
+  }
+
+  // What the note says besides the live gesture: read once per drag, since only the gesture changes while it is held.
+  type Note = { element: DesignTarget; done: string[]; moves: GeometryChange[]; sizes: GeometryChange[]; seen: boolean };
+  let noted: Note | undefined;
+  function noteBase(element: DesignTarget): Note {
+    const { moves, sizes } = net(recorded(element));
+    const done = moves.flatMap(change => change.move ? [moveLines(change.move)[0].slice(2)] : []);
+    let seen = true;
+    try { seen = !!localStorage.getItem('palette:geometry-moved'); } catch { /* No hint without storage. */ }
+    return { element, done, moves, sizes, seen };
+  }
+  const wording = (base: Note, reason: string | null, still: string | null | undefined, moved: boolean) => [reason, still].filter(Boolean).join(' · ') || [...new Set([...base.done, ...[...gesture?.changes ?? [], ...base.moves, ...base.sizes].flatMap(change => change.effects)])].join(' · ')
+    || (base.seen || moved || (coarse ??= matchMedia('(pointer:coarse)')).matches ? '' : 'Drag to reorder · M, then ⌥↑/⌥↓');
+  /** The note under a held drag: only its effects change, so it rewrites only when they do. */
+  function describe(seen: Seen, element: DesignTarget) {
+    const next = wording(noted ??= noteBase(element), null, seen.still, false);
+    if (text.textContent === next) return;
+    text.textContent = next;
+    text.hidden = !next;
+    note.hidden = text.hidden && parent.hidden && snap.hidden;
   }
 
   let bars: { el: Element; w: number; h: number; list: Zone[] } | undefined;
@@ -644,12 +672,7 @@ export function bindGeometry(hooks: Hooks) {
     if (ancestor) parent.setAttribute('aria-label', `Select movable parent ${ancestor.tagName.toLowerCase()}`);
     snap.hidden = !!reason || moved || layoutOf(element).kind !== 'grid';
     snap.setAttribute('aria-pressed', String(snapping));
-    const { moves, sizes } = net(recorded(element));
-    const done = moves.flatMap(change => change.move ? [moveLines(change.move)[0].slice(2)] : []);
-    let seen = true;
-    try { seen = !!localStorage.getItem('palette:geometry-moved'); } catch { /* No hint without storage. */ }
-    text.textContent = [reason, still].filter(Boolean).join(' · ') || [...new Set([...done, ...[...gesture?.changes ?? [], ...moves, ...sizes].flatMap(change => change.effects)])].join(' · ')
-      || (seen || moved || matchMedia('(pointer:coarse)').matches ? '' : 'Drag to reorder · M, then ⌥↑/⌥↓');
+    text.textContent = wording(noteBase(element), reason, still, moved);
     const heading = panel.closest('.design-inspector')?.querySelector('.design-inspector__heading');
     if (heading && eye.parentElement !== heading) heading.querySelector('.design-inspector__fold')?.before(eye);
     text.hidden = !text.textContent;
@@ -761,9 +784,9 @@ export function bindGeometry(hooks: Hooks) {
       if (gesture?.pointer !== event.pointerId) return;
       // Only the latest pointer position is applied, once a frame.
       queued = { dx: event.clientX - gesture.x, dy: event.clientY - gesture.y, free: event.altKey, lock: event.shiftKey && kind === 3 };
-      queuedFrame ||= requestAnimationFrame(flush);
+      queuedFrame ||= requestAnimationFrame(() => flush());
     });
-    handle.addEventListener('pointerup', () => { flush(); finish(); });
+    handle.addEventListener('pointerup', () => { flush(true); finish(); });
     handle.addEventListener('pointercancel', () => finish(true));
     handle.addEventListener('lostpointercapture', () => finish(true));
     handle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
