@@ -112,12 +112,10 @@ function clearTouch(zone: Zone, obstacles: Zone[], dot: [number, number], bounds
 
 /**
  * Settles a finger's resize areas against bars and pins: corners first, then each side zone, cut where a moved corner now meets it.
- * A zone that meets an obstacle is moved or cut clear and stays 44 by 44, or is dropped; `dots` are where each handle's square sits.
+ * A zone that meets an obstacle is moved or cut clear; every zone ends at least 44 by 44 after trimming, or is dropped; `dots` are where each handle's square sits.
  */
 export function clearTouchZones(zones: Record<string, Zone>, dots: Record<string, [number, number]>, obstacles: Zone[], bounds: Bounds) {
   const out: Record<string, Zone> = {};
-  // Beside a bar or pin, every area keeps a finger's width or goes; clear of them a short button keeps its short side zones.
-  const crowded = Object.values(zones).some(zone => obstacles.some(bar => meets(zone, bar)));
   for (const name of ['nw', 'ne', 'sw', 'se', 'n', 's', 'e', 'w']) {
     let zone: Zone | undefined = zones[name];
     if (!zone) continue;
@@ -136,7 +134,7 @@ export function clearTouchZones(zones: Record<string, Zone>, dots: Record<string
     const blocked = obstacles.some(bar => meets(zone!, bar));
     if (blocked) zone = clearTouch(zone, [...obstacles, ...(name.length === 1 ? corners : [])], dots[name], bounds);
     // A target under a finger's width is dropped; the inspector size fields stay as the alternative.
-    if (!zone || (crowded && (zone[2] - zone[0] < COARSE - 0.01 || zone[3] - zone[1] < COARSE - 0.01))) continue;
+    if (!zone || zone[2] - zone[0] < COARSE - 0.01 || zone[3] - zone[1] < COARSE - 0.01) continue;
     out[name] = zone;
   }
   return out;
