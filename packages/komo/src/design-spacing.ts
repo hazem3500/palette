@@ -17,6 +17,8 @@ type Hooks = {
   tokens(): typeof import('./react-props-panel.js') | null;
   history: unknown[];
   update(): void;
+  /** Refreshes only the fields for these properties. */
+  refresh(properties: ReadonlySet<string>): void;
 };
 
 type Side = 'top' | 'right' | 'bottom' | 'left';
@@ -246,10 +248,11 @@ export function bindSpacing(hooks: Hooks) {
       const box = seen as Rect | undefined;
       for (const node of unplaced) node.hidden = true;
       // On a phone, a margin side with no spot to hold its handle gets the chip, mid-box where no handle sits.
-      const missing = touch && !!box && handles.some(h => h.kind === 'margin' && unplaced.has(h.node));
+      // A drag keeps the chip away: it would jump onto the card under the finger.
+      const missing = touch && !drag && !!box && handles.some(h => h.kind === 'margin' && unplaced.has(h.node));
       if (missing && route.hidden) routeAt = performance.now();
       route.hidden = !missing;
-      if (missing && box && !(drag && frozen)) {
+      if (missing && box) {
         const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
         const x = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
         // Mid-box on a card with room between its padding handles, else under or above it: the first spot clear of every handle shown.
@@ -513,7 +516,6 @@ export function bindSpacing(hooks: Hooks) {
         centre(tags[i], (segment.x1 + segment.x2) / 2, (segment.y1 + segment.y2) / 2);
       });
     }
-    if (drag) hooks.update();
   }
   const request = () => { if (!frame) frame = requestAnimationFrame(draw); };
   // A key press changes the page at once; everything that reads it back (fields, quick bar, readout) follows in the next frame.
@@ -553,6 +555,8 @@ export function bindSpacing(hooks: Hooks) {
     current.values = write;
     hooks.track(element, prop(kind, side));
     surface.dataset.dragging = '';
+    // Only the fields being written follow the finger; the full inspector refresh waits for the release.
+    hooks.refresh(new Set([...write.keys(), kind]));
     request();
   }
 

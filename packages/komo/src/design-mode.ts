@@ -217,7 +217,7 @@ export function createDesignMode(options: DesignModeOptions) {
     spacing = module.bindSpacing({
       options, signal: listeners.signal, selected: () => selected, hovered: () => hovered,
       enabled: () => active && decorating && !showingBefore && !textTools?.element,
-      before: () => showingBefore, remember, track, history, update: updateActions,
+      before: () => showingBefore, remember, track, history, update: updateActions, refresh: refreshFields,
       tokens: () => reactPanelModule,
     });
     // A selection made while the module was still loading gets its handles now.
@@ -610,6 +610,12 @@ export function createDesignMode(options: DesignModeOptions) {
       quick?.sync(styleEdits.isDirty);
     }
     syncEmpty();
+  }
+  /** A drag's per-move refresh: only the fields of the properties it is writing; the full pass follows on release. */
+  function refreshFields(properties: ReadonlySet<string>) {
+    if (!selected || fieldsSettling) return;
+    panelModule?.syncFields(controls, styleEdits.isDirty, properties);
+    quick?.sync(styleEdits.isDirty, properties);
   }
   function finishTextEdit(cancel = false) {
     textTools?.finish(cancel);

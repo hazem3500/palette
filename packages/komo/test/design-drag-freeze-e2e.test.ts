@@ -88,8 +88,13 @@ const grown = (page: Page) => page.evaluate(() => parseFloat(getComputedStyle(do
 
 /** Adds up the animation-frame work of each frame from now on (Design mode's paint is the heavy part of a move's frame). */
 const timeFrames = (page: Page) => page.evaluate(() => {
-  const totals = new Map<number, number>();
+  const totals = new Map<number, number>(), handlers: number[] = [];
   (window as any).__frameTimes = totals;
+  (window as any).__handlers = handlers;
+  // The capture listener runs before the handle's own; the bubble one after it: the gap is the move handler.
+  let began = 0;
+  window.addEventListener("pointermove", () => { began = performance.now(); }, { capture: true });
+  window.addEventListener("pointermove", () => { if ((window as any).__timing) handlers.push(performance.now() - began); });
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (callback: FrameRequestCallback) => raf(stamp => {
     const t = performance.now();
@@ -99,7 +104,9 @@ const timeFrames = (page: Page) => page.evaluate(() => {
 });
 const stats = async (page: Page) => {
   const times = (await page.evaluate(() => [...((window as any).__frameTimes as Map<number, number>).values()])).sort((a, b) => a - b);
-  return { median: times[Math.floor(times.length / 2)], p95: times[Math.floor(times.length * 0.95)], n: times.length };
+  const handlers = (await page.evaluate(() => (window as any).__handlers as number[])).sort((a, b) => a - b);
+  const pick = (list: number[], at: number) => list[Math.min(list.length - 1, Math.floor(list.length * at))];
+  return { median: pick(times, 0.5), p95: pick(times, 0.95), n: times.length, handlerMedian: pick(handlers, 0.5), handlerP95: pick(handlers, 0.95) };
 };
 
 async function dragBottom(page: Page, phone: boolean, moves: number, watch: (during: string[]) => Promise<void> | void) {
@@ -136,9 +143,13 @@ describe.skipIf(!chrome)("Design mode drag placement", () => {
       await dragBottom(page, phone, 40, async during => {
         held = during;
         expect(await dragged(page)).not.toBeNull();
+        // The dragged property's field follows the finger, and the phone's Margins chip stays away until release.
+        const field = page.locator('.design-inspector [data-property="margin-bottom"]').first();
+        expect(parseFloat(await field.inputValue())).toBeGreaterThan(60);
+        expect(await page.locator(".design-spacing__route").isVisible()).toBe(false);
       });
-      const { median, p95, n } = await stats(page);
-      console.log(`drag-freeze ${phone ? "phone" : "desktop"} per-frame paint ms: median ${median.toFixed(2)} p95 ${p95.toFixed(2)} (${n} frames)`);
+      const { median, p95, n, handlerMedian, handlerP95 } = await stats(page);
+      console.log(`drag-freeze ${phone ? "phone" : "desktop"} per move: handler median ${handlerMedian.toFixed(2)} p95 ${handlerP95.toFixed(2)} ms; frame work median ${median.toFixed(2)} p95 ${p95.toFixed(2)} ms (${n} frames)`);
       // The margin really grew with the drag.
       expect(await grown(page)).toBeGreaterThan(start + 60);
       // From the first move to the last, every handle kept the slot it was given when the drag began.
