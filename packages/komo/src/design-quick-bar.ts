@@ -134,7 +134,7 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   const covers = (x: number, y: number) => {
     if (bar.hidden || bar.dataset.mode !== "float") return false;
     const box = bar.getBoundingClientRect();
-    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    return box.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
   };
   addEventListener("pointermove", (event) => {
     if (bar.hidden || bar.dataset.mode !== "float" || coarse?.matches) return;

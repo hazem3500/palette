@@ -615,13 +615,13 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     expect(await focused(page)).toContain("|border-radius");
     await page.locator('.design-inspector__actions [aria-label="Undo"]').click();
     await expect.poll(() => page.locator("#card").evaluate(node => (node as HTMLElement).style.borderRadius)).toBe("20px");
-    // The docked inspector's fields keep focus the same way.
+    // The docked inspector's fields let go on Enter, so the next Enter or Escape reaches the canvas.
     const docked = page.locator('.design-inspector__controls [data-property="border-radius"]');
     await docked.focus();
     await page.keyboard.press("Control+A");
     await page.keyboard.type("8");
     await page.keyboard.press("Enter");
-    expect(await docked.evaluate(node => node === (node.getRootNode() as ShadowRoot).activeElement)).toBe(true);
+    expect(await docked.evaluate(node => node === (node.getRootNode() as ShadowRoot).activeElement)).toBe(false);
     expect(await page.locator("#card").evaluate(node => (node as HTMLElement).style.borderRadius)).toBe("8px");
     expect(errors).toEqual([]);
     await page.close();

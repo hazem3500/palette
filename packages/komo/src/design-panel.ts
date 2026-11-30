@@ -260,9 +260,16 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     });
     box.append(glyph);
   }
-  // Enter keeps the edit and the field, its value selected for the next one.
+  // Enter keeps the edit. In the quick bar it also keeps the field, its value selected for the next one; in the
+  // panel it lets go, so Escape and Enter go back to the canvas.
   if (control instanceof HTMLInputElement)
-    control.addEventListener("keydown", (event) => { if (event.key === "Enter") { solve(); commit(); control.select(); } });
+    control.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      solve();
+      if (!control.closest(".design-quickbar")) return control.blur();
+      commit();
+      control.select();
+    });
   box.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     // Escape cancels the edit, then lets go of the text field, so the next one leaves Design mode.
