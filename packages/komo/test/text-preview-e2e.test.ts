@@ -259,6 +259,9 @@ describe.skipIf(!chrome).each([18, 19])("text DOM previews in React %s", version
     });
     await openDesign(page);
     await page.locator('#target').click({ position: { x: 5, y: 5 } });
+    // A pick parks focus on the inspector title so Tab enters the controls; the sibling walk runs from the page.
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await page.evaluate(() => (document.querySelector('[data-branch-comments]')?.shadowRoot?.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press('Tab');
     expect(await page.locator('.design-inspector__target').textContent()).toBe('p#sibling');
     const rect = await page.locator('#sibling').boundingBox();
