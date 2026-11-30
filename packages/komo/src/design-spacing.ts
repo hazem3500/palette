@@ -36,6 +36,7 @@ const HALO = 12;
 const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f24822;--sp-ink:#fff;position:fixed;inset:0;pointer-events:none;z-index:2;contain:layout style}
 :host(.light) .design-spacing{--sp-pad:#2e8b3a;--sp-mar:#c2650d}
 .design-spacing[hidden],.design-spacing [hidden]{display:none}
+.design-spacing__route[hidden]{display:none}
 :host(.design-active[data-palette-overlays-hidden]) .design-spacing{visibility:hidden}
 .design-spacing>*{position:fixed;left:0;top:0;box-sizing:border-box;transform-origin:0 0;will-change:transform}
 .design-spacing__band{width:1px;height:1px}

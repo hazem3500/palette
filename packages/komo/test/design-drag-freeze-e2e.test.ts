@@ -161,15 +161,18 @@ describe.skipIf(!chrome)("Design mode drag placement", () => {
       await page.close();
     });
   }
-  // Hit-testing the page for hover outlines, laying the comment pins out again and toggling the element's transition are per-press and per-release work, never per-move.
+  // Redrawing hover outlines, laying the comment pins out again and toggling the element's transition are per-press and per-release work, never per-move.
   for (const phone of [false, true]) {
     it(`does hover hit-testing, pin relayout and transition switching once, not per move, while a handle is held on ${phone ? "a phone" : "desktop"}`, async () => {
       const { page, errors } = await open("#hero-title", phone);
       await page.evaluate(() => {
         const calls = { hover: 0, relayout: 0, transition: 0 };
         (window as any).__calls = calls;
-        const hit = document.elementsFromPoint.bind(document);
-        document.elementsFromPoint = (x, y) => { calls.hover++; return hit(x, y); };
+        // Count from the press on: moving the mouse to the handle first is ordinary hovering.
+        window.addEventListener("pointerdown", () => Object.assign(calls, { hover: 0, relayout: 0, transition: 0 }), { capture: true });
+        // Hover outlines are drawn from the pointer-move handler, which reads each outlined element's style.
+        const computed = window.getComputedStyle.bind(window);
+        window.getComputedStyle = (element, pseudo) => { if (/\bonMove\b/.test(new Error().stack ?? "")) calls.hover++; return computed(element, pseudo); };
         const query = ShadowRoot.prototype.querySelector;
         // The comment-pin layer's relayout pass looks its overlays up by name.
         ShadowRoot.prototype.querySelector = function (this: ShadowRoot, selector: string) {
@@ -188,7 +191,7 @@ describe.skipIf(!chrome)("Design mode drag placement", () => {
       const released = await counts();
       console.log(`drag-hold ${phone ? "phone" : "desktop"} over 20 moves: ${JSON.stringify(held)}; after release: ${JSON.stringify(released)}`);
       // 20 moves, yet at most the press itself did any of it.
-      expect(held.hover).toBeLessThan(5);
+      expect(held.hover).toBe(0);
       expect(held.relayout).toBeLessThan(10);
       expect(held.transition).toBeLessThan(6);
       // The pins catch up once the handle is let go.
