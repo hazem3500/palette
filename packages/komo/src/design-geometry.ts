@@ -4,6 +4,7 @@ import { STILL } from './host-motion.js';
 import type { DesignTarget } from './design-target.js';
 import { bindMove, moveLines, moveReason, type MoveRecord } from './design-move.js';
 import { isMac, shortcutKeys } from './kbd.js';
+import { handleKeys } from './design-handle-keys.js';
 import { touchZones, type Zone } from './design-zones.js';
 
 /** One previewed geometry change, as the proposal and DesignEdit record it. */
@@ -249,6 +250,9 @@ type Gesture = {
 };
 
 const HANDLES = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'];
+const NAMES: Record<string, string> = { n: 'top edge', s: 'bottom edge', e: 'right edge', w: 'left edge', nw: 'top-left corner', ne: 'top-right corner', sw: 'bottom-left corner', se: 'bottom-right corner' };
+// Clockwise from the top-left, the order arrows walk the handles in.
+const WALK = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 // Handles: 7px squares in 12px hit areas reaching 8px outside the box and 4px in; boxes under 24px
 // draw none (their edges still drag) and under 40px drop the midpoints. Snap within 4px; show within 12px.
 const SQUARE = 7, OUT = 8, IN = 4, TINY = 24, SMALL = 40, SNAP = 4, NEAR = 12;
@@ -259,17 +263,18 @@ export function bindGeometry(hooks: Hooks) {
   const surface = document.createElement('div');
   surface.className = 'design-geometry';
   const style = document.createElement('style');
-  style.textContent = `.design-geometry{--palette-sel:var(--palette-selection,var(--komo-selection,#0c93f5));position:fixed;inset:0;pointer-events:none;z-index:2}.design-geometry[hidden],.design-geometry [hidden],.design-geometry-note[hidden],.design-geometry-note [hidden]{display:none}.design-geometry:not([data-on])>*{display:none}.design-outline[data-kind=selected]:has(~.design-geometry[data-on]:not([hidden])){outline:0}:host(.design-active[data-palette-overlays-hidden]) :is(.design-geometry,.design-outline,.pins){visibility:hidden}.design-geometry>*{position:fixed;box-sizing:border-box}.design-geometry__frame{border:1px solid var(--palette-sel);outline:0}.design-geometry__frame:focus-visible{box-shadow:0 0 0 2px color-mix(in oklab,var(--palette-sel) 35%,transparent)}.design-geometry__frame,.design-geometry__handle{transition:opacity .12s ease}.design-geometry__handle{opacity:0;pointer-events:auto;touch-action:none}.design-geometry:is([data-near],[data-active],[data-focus]) .design-geometry__handle{opacity:1}.design-geometry[data-quiet] .design-geometry__handle{opacity:0;pointer-events:none}.design-geometry[data-quiet] .design-geometry__frame{opacity:.4}.design-geometry[data-preview] .design-geometry__frame{opacity:0}.design-geometry__handle::before{content:'';position:absolute;left:var(--x);top:var(--y);width:${SQUARE}px;height:${SQUARE}px;box-sizing:border-box;border-radius:1px;background:#fff;border:1px solid var(--palette-sel);box-shadow:0 1px 2px #0000001f}.design-geometry__handle:hover::before,.design-geometry__handle[data-active]::before{background:var(--palette-sel)}.design-geometry__handle[data-small]::before{display:none}[data-handle=n],[data-handle=s]{cursor:ns-resize}[data-handle=e],[data-handle=w]{cursor:ew-resize}[data-handle=nw],[data-handle=se]{cursor:nwse-resize}[data-handle=ne],[data-handle=sw]{cursor:nesw-resize}.design-geometry__guide{background:var(--palette-selection,var(--komo-selection,#0c93f5))}.design-geometry__readout{translate:-50% 0;padding:2px 6px;border-radius:4px;background:var(--palette-sel);color:#fff;font:500 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 3px #0003}.design-geometry[data-dragging] :is(.design-geometry__handle,.design-geometry__guide){display:none}.design-geometry__line{background:var(--palette-sel);border-radius:1px}.design-geometry__drop{border:2px dashed var(--palette-sel);border-radius:4px}.design-geometry__chip{translate:none}@media (prefers-reduced-motion:reduce){.design-geometry__frame,.design-geometry__handle{transition:none}}@media (pointer:coarse){.design-geometry{z-index:1}.design-geometry[data-on]:not([data-quiet],[data-dragging]) .design-geometry__handle{opacity:1}.design-geometry-note button::before{content:'';position:absolute;inset:-10px 0}}.design-geometry-note{display:grid;gap:8px;padding:0 12px 12px;color:#a19d97;font-size:11px;line-height:1.45}.design-geometry-note p{margin:0}.design-geometry-note div{display:flex;flex-wrap:wrap;gap:6px}.design-geometry-note button{position:relative;height:24px;padding:0 8px;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font-size:11px}.design-geometry-note button:hover{background:#ffffff1a}.design-geometry-note button[aria-pressed=true]{background:color-mix(in oklab,var(--accent,#bda6ef) 32%,transparent)}.design-inspector__eye{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:7px;color:#909090}.design-inspector__eye:hover{background:#161616;color:#eee}.design-inspector__eye svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}.design-geometry-wait{order:1;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#e7c27d;opacity:.7}`;
+  style.textContent = `.design-geometry{--palette-sel:var(--palette-selection,var(--komo-selection,#0c93f5));position:fixed;inset:0;pointer-events:none;z-index:2}.design-geometry[hidden],.design-geometry [hidden],.design-geometry-note[hidden],.design-geometry-note [hidden]{display:none}.design-geometry:not([data-on])>*{display:none}.design-outline[data-kind=selected]:has(~.design-geometry[data-on]:not([hidden])){outline:0}:host(.design-active[data-palette-overlays-hidden]) :is(.design-geometry,.design-outline,.pins){visibility:hidden}.design-geometry>*{position:fixed;box-sizing:border-box}.design-geometry__frame{border:1px solid var(--palette-sel);outline:0}.design-geometry__frame:focus-visible{box-shadow:0 0 0 2px color-mix(in oklab,var(--palette-sel) 35%,transparent)}.design-geometry__frame,.design-geometry__handle{transition:opacity .12s ease}.design-geometry__handle{opacity:0;pointer-events:auto;touch-action:none}.design-geometry:is([data-near],[data-active],[data-focus]) .design-geometry__handle{opacity:1}.design-geometry[data-quiet] .design-geometry__handle{opacity:0;pointer-events:none}.design-geometry[data-quiet] .design-geometry__frame{opacity:.4}.design-geometry[data-preview] .design-geometry__frame{opacity:0}.design-geometry__handle::before{content:'';position:absolute;left:var(--x);top:var(--y);width:${SQUARE}px;height:${SQUARE}px;box-sizing:border-box;border-radius:1px;background:#fff;border:1px solid var(--palette-sel);box-shadow:0 1px 2px #0000001f}.design-geometry__handle:hover::before,.design-geometry__handle[data-active]::before{background:var(--palette-sel)}.design-geometry__handle:focus-visible{outline:none}.design-geometry__handle:focus-visible::before{background:var(--palette-sel);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--palette-sel)}.design-geometry__handle[data-fine]::before{border-radius:50%}.design-geometry__handle[data-small]:focus-visible::before{display:block}.design-geometry__handle[data-small]::before{display:none}[data-handle=n],[data-handle=s]{cursor:ns-resize}[data-handle=e],[data-handle=w]{cursor:ew-resize}[data-handle=nw],[data-handle=se]{cursor:nwse-resize}[data-handle=ne],[data-handle=sw]{cursor:nesw-resize}.design-geometry__guide{background:var(--palette-selection,var(--komo-selection,#0c93f5))}.design-geometry__readout{translate:-50% 0;padding:2px 6px;border-radius:4px;background:var(--palette-sel);color:#fff;font:500 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 3px #0003}.design-geometry[data-dragging] :is(.design-geometry__handle,.design-geometry__guide){display:none}.design-geometry__line{background:var(--palette-sel);border-radius:1px}.design-geometry__drop{border:2px dashed var(--palette-sel);border-radius:4px}.design-geometry__chip{translate:none}@media (prefers-reduced-motion:reduce){.design-geometry__frame,.design-geometry__handle{transition:none}}@media (pointer:coarse){.design-geometry{z-index:1}.design-geometry[data-on]:not([data-quiet],[data-dragging]) .design-geometry__handle{opacity:1}.design-geometry-note button::before{content:'';position:absolute;inset:-10px 0}}.design-geometry-note{display:grid;gap:8px;padding:0 12px 12px;color:#a19d97;font-size:11px;line-height:1.45}.design-geometry-note p{margin:0}.design-geometry-note div{display:flex;flex-wrap:wrap;gap:6px}.design-geometry-note button{position:relative;height:24px;padding:0 8px;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font-size:11px}.design-geometry-note button:hover{background:#ffffff1a}.design-geometry-note button[aria-pressed=true]{background:color-mix(in oklab,var(--accent,#bda6ef) 32%,transparent)}.design-inspector__eye{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:7px;color:#909090}.design-inspector__eye:hover{background:#161616;color:#eee}.design-inspector__eye svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}.design-geometry-wait{order:1;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#e7c27d;opacity:.7}`;
   const frame = node('div', 'design-geometry__frame', surface);
   frame.setAttribute('aria-keyshortcuts', 'F2');
   frame.setAttribute('aria-description', 'F2 edits fill, radius, font size and gap');
   frame.tabIndex = 0;
   frame.setAttribute('role', 'group');
   frame.setAttribute('aria-roledescription', 'selection');
+  const rove = handleKeys(hooks);
   const handles = HANDLES.map(name => {
     const handle = node('div', 'design-geometry__handle', surface);
     handle.dataset.handle = name;
-    handle.setAttribute('aria-hidden', 'true');
+    handle.setAttribute('aria-label', `Resize ${NAMES[name]}`);
     return { name, handle, ex: name.includes('e') ? 1 : name.includes('w') ? -1 : 0, ey: name.includes('s') ? 1 : name.includes('n') ? -1 : 0 };
   });
   const guides = [node('div', 'design-geometry__guide', surface), node('div', 'design-geometry__guide', surface)];
@@ -334,13 +339,14 @@ export function bindGeometry(hooks: Hooks) {
    */
   function state() {
     const root = hooks.options.root, inspector = hooks.panel().closest('.design-inspector'), focused = root.activeElement;
+    const here = focused === frame || !!focused?.classList.contains('design-geometry__handle');
     const popup = root.querySelector('.palette-select:popover-open,.palette-tokens:popover-open');
     const typing = !!focused && !!inspector?.contains(focused) && focused.matches('input,textarea,select,[contenteditable]');
-    surface.toggleAttribute('data-quiet', !gesture && focused !== frame && (!!popup || typing || !!root.querySelector('.palette-color') || (!!inspector && over.includes(inspector))));
+    surface.toggleAttribute('data-quiet', !gesture && !here && (!!popup || typing || !!root.querySelector('.palette-color') || (!!inspector && over.includes(inspector))));
     surface.toggleAttribute('data-preview', !!popup && over.includes(popup));
     surface.toggleAttribute('data-near', !!outline && point.x > outline.left - NEAR && point.x < outline.right + NEAR && point.y > outline.top - NEAR && point.y < outline.bottom + NEAR);
     surface.toggleAttribute('data-active', !!gesture || surface.hasAttribute('data-dragging'));
-    surface.toggleAttribute('data-focus', focused === frame);
+    surface.toggleAttribute('data-focus', here);
   }
   const later = () => { if (!pending) pending = requestAnimationFrame(() => { pending = 0; state(); }); };
   const controller = new AbortController();
@@ -660,6 +666,7 @@ export function bindGeometry(hooks: Hooks) {
     const below = bottom + SQUARE + 30 < bounds.bottom;
     Object.assign(readout.style, { left: px(Math.max(bounds.left + 40, Math.min(bounds.right - 40, (left + right) / 2))), top: px(below ? bottom + SQUARE + 4 : top - SQUARE - 24) });
     state();
+    rove.sync();
   }
 
   parent.addEventListener('click', () => {
@@ -668,8 +675,14 @@ export function bindGeometry(hooks: Hooks) {
     if (ancestor) hooks.select(ancestor);
   });
   snap.addEventListener('click', () => { finish(true); snapping = !snapping; render(); });
-  for (const { handle, ex, ey } of handles) {
+  for (const { name, handle, ex, ey } of handles) {
     const kind = (ex ? 1 : 0) + (ey ? 2 : 0);
+    rove.add(handle, WALK.indexOf(name), (dx, dy) => {
+      start(kind, ex, ey, handle);
+      if (!gesture) return;
+      apply(dx * gesture.sx, dy * gesture.sy);
+      finish();
+    });
     handle.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault(); event.stopPropagation();
@@ -687,8 +700,11 @@ export function bindGeometry(hooks: Hooks) {
     handle.addEventListener('pointercancel', () => finish(true));
     handle.addEventListener('lostpointercapture', () => finish(true));
     handle.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); });
+    handle.addEventListener('focus', later);
+    handle.addEventListener('blur', later);
   }
   frame.addEventListener('blur', () => { if (gesture?.keyboard) finish(); });
+  rove.home(frame);
   // Capture before Design mode's document handler. On the canvas, M focuses the selection; there,
   // Alt + arrows move it between elements and Ctrl or ⌘ + arrows resize it from the bottom-right
   // (Shift for 10px), and Escape returns to the canvas. On the canvas, arrows keep selecting.
