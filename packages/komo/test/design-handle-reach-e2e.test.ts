@@ -172,21 +172,23 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     await page.close();
   });
 
-  it("leaves a small status pill's label uncovered by the padding handle", async () => {
-    const { page } = await playgroundSelect(".pill.warn");
-    const covered = await page.evaluate(() => {
-      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
-      const el = document.querySelector(".pill.warn")!, range = document.createRange();
-      range.selectNodeContents(el);
-      const text = range.getBoundingClientRect(), hit: string[] = [];
-      for (let i = 0; i <= 8; i++) for (const j of [0.3, 0.5, 0.7]) {
-        const top = root.elementFromPoint(text.left + (text.width * i) / 8, text.top + text.height * j);
-        if (top?.closest(".design-spacing__handle[data-kind=padding]")) hit.push(`${i}`);
-      }
-      return hit;
-    });
-    expect(covered).toEqual([]);
-    await page.close();
+  it("leaves a small label uncovered by the padding handle: both status pills", async () => {
+    for (const selector of [".pill.warn", "#row-1 .pill"]) {
+      const { page } = await playgroundSelect(selector);
+      const covered = await page.evaluate((selector) => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const el = document.querySelector(selector)!, range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect(), hit: string[] = [];
+        for (let i = 0; i <= 8; i++) for (const j of [0.3, 0.5, 0.7]) {
+          const top = root.elementFromPoint(text.left + (text.width * i) / 8, text.top + text.height * j);
+          if (top?.closest(".design-spacing__handle[data-kind=padding]")) hit.push(`${i}`);
+        }
+        return hit;
+      }, selector);
+      expect(covered, selector).toEqual([]);
+      await page.close();
+    }
   });
 
   it("makes the canvas handles one named tab stop that arrows walk and Shift and an arrow adjust", async () => {
