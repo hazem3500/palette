@@ -2117,6 +2117,20 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     render();
   }
+  /** Focus must not drop to the page when Palette's chrome re-renders: stay on the toolbar button it started on, else land on one that shows. */
+  function keepFocus(origin: HTMLElement | null, leaveList?: boolean) {
+    let tries = 0;
+    const settle = () => {
+      const now = shadow.activeElement;
+      if (now && now.getClientRects().length && !(leaveList && sidebar.contains(now))) return;
+      // A re-render replaces the button, so its stand-in is found by name.
+      const shown = [...toolbar.querySelectorAll<HTMLElement>("button, [tabindex]")].filter((node) => node.getClientRects().length);
+      const back = shown.find((node) => node === origin) ?? shown.find((node) => origin?.ariaLabel && node.ariaLabel === origin.ariaLabel);
+      if (!back && ++tries < 30) return void requestAnimationFrame(settle);
+      (back ?? shown[0])?.focus({ preventScroll: true });
+    };
+    requestAnimationFrame(settle);
+  }
   function restoreCommentsAfterDesign() {
     if (!designReturnToComments) return;
     designReturnToComments = false;
@@ -6673,11 +6687,13 @@ export function initComments(options: CommentsOptions): CommentsController {
               composeAt(element, center, center, true);
             },
             onExit() {
+              const origin = shadow.activeElement as HTMLElement | null;
               designActive = false;
               designController?.setReturnAction(null);
               syncDesignFrame();
               renderToolbar();
               restoreCommentsAfterDesign();
+              if (origin) keepFocus(origin);
             },
           });
           // The inspector opens once its controls and selection keys have loaded, so an
@@ -7263,20 +7279,7 @@ export function initComments(options: CommentsOptions): CommentsController {
           const inside = sidebar.contains(origin) || toolbar.contains(origin);
           toggleExpanded(false);
           // Closing the list must not drop focus to the page: stay on the toolbar button it started on, else land on one that shows.
-          if (inside)
-            {
-              let tries = 0;
-              const settle = () => {
-              const now = shadow.activeElement;
-              if (now && now.getClientRects().length && !sidebar.contains(now)) return;
-              const back = origin && toolbar.contains(origin) && origin.getClientRects().length;
-              if (!back && ++tries < 30) return void requestAnimationFrame(settle);
-              if (back) origin.focus({ preventScroll: true });
-              else
-                [...toolbar.querySelectorAll<HTMLElement>("button, [tabindex]")].find((node) => node.getClientRects().length)?.focus({ preventScroll: true });
-              };
-              requestAnimationFrame(settle);
-            }
+          if (inside) keepFocus(origin, true);
         }
         return;
       }

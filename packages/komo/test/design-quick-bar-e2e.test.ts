@@ -28,6 +28,9 @@ main{box-sizing:border-box;min-height:2400px;padding:160px 40px}
 </style><main><article id="card" class="card">Example card</article>
 <div id="row"><span>One</span><span>Two</span></div><div id="swatch"></div></main><script type="module" src="/entry.js"></script></html>`;
 
+// A heading right above a paragraph, as on a real page: the bar's usual slot above the paragraph is over the heading.
+const crowded = html.replace(/<main>.*<\/main>/s, `<main><h2 id="head" style="margin:0 0 8px;font-size:24px">Revenue insights for every team</h2><p id="para" style="margin:0;width:300px">Track recurring revenue across every workspace.</p></main>`);
+
 beforeAll(async () => {
   if (!chrome) return;
   if (shots) await mkdir(shots, { recursive: true });
@@ -48,6 +51,11 @@ beforeAll(async () => {
     if (path === "/") {
       response.setHeader("content-type", "text/html");
       response.end(html);
+      return;
+    }
+    if (path === "/crowded") {
+      response.setHeader("content-type", "text/html");
+      response.end(crowded);
       return;
     }
     try {
@@ -128,6 +136,41 @@ async function pick(page: Page, selector: string) {
 }
 
 describe.skipIf(!chrome)("Design quick bar", () => {
+  it("keeps off the neighbouring heading and comment pins, taking another slot when its usual one is covered", async () => {
+    const { page, errors } = await open("light");
+    await page.goto(`${origin}/crowded?theme=light`);
+    await page.waitForFunction(() => !!(window as any).palette);
+    await openDesign(page);
+    await page.locator("#para").click();
+    await page.locator(`${bar}:not([hidden]) [data-property="border-radius"]`).waitFor();
+    await frames(page);
+    const para = await rect(page, "#para"), head = await rect(page, "#head");
+    let placed = await rect(page, bar);
+    expect(overlaps(placed, head)).toBe(false);
+    // A pin on the bar's usual slot above the paragraph (and the heading's own line) moves it the same way.
+    await page.reload();
+    await page.waitForFunction(() => !!(window as any).palette);
+    await openDesign(page);
+    await page.evaluate(({ left, top }) => {
+      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
+      const pin = Object.assign(document.createElement("div"), { className: "pin" });
+      pin.style.cssText = `position:fixed;width:34px;height:34px;left:${left}px;top:${top}px`;
+      host.shadowRoot!.append(pin);
+    }, { left: para.left + 10, top: para.top - 66 });
+    await page.locator("#para").click();
+    await page.locator(`${bar}:not([hidden]) [data-property="border-radius"]`).waitFor();
+    await frames(page);
+    placed = await rect(page, bar);
+    const pin = await page.evaluate(() => {
+      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
+      return host.shadowRoot!.querySelector(".pin")!.getBoundingClientRect().toJSON();
+    });
+    expect(overlaps(placed, pin)).toBe(false);
+    expect(overlaps(placed, head)).toBe(false);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
   it("sits clear of the selection, its handles and the docked inspector, and holds still while edits resize it", async () => {
     const { page, errors } = await open("dark");
     await pick(page, "#card");
