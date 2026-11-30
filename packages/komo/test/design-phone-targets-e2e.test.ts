@@ -20,7 +20,7 @@ main{box-sizing:border-box;min-height:1600px;padding:120px 40px}
 .box{box-sizing:border-box;margin:40px 24px 40px 32px;padding:12px;background:#e8e8e8}
 #big{width:240px;height:120px;padding:16px}#s40{width:120px;height:40px}#s36{width:120px;height:36px}
 .abs{display:none;position:absolute;box-sizing:border-box;background:#e8e8e8;margin:0}
-body.edges main{display:none}body.edges .abs{display:block}#chip{display:none}body.edges #chip{display:inline-block}
+body.edges main>:not(.abs){display:none}body.edges .abs{display:block}#chip{display:none}body.edges #chip{display:inline-block}
 #edgeL{left:24px;top:200px;width:160px;height:160px;padding:16px}#edgeR{left:206px;top:200px;width:160px;height:160px;padding:16px}
 #edgeT{left:120px;top:8px;width:160px;height:160px;padding:16px}#chip{left:150px;top:450px;width:60px;height:24px;padding:4px}
 #grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}#row{display:flex;gap:8px}#row>span{padding:8px;background:#e8e8e8}
@@ -145,7 +145,9 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     await select(page, "#chip");
     const point = await page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
-      const box = root.querySelector<HTMLElement>(".design-spacing__handle[data-all]")!.getBoundingClientRect();
+      const node = root.querySelector<HTMLElement>(".design-spacing__handle[data-all]");
+      if (!node) throw new Error([...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(n => !n.hidden).map(n => n.dataset.kind + n.dataset.side).join());
+      const box = node.getBoundingClientRect();
       return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
     });
     const client = await page.context().newCDPSession(page);

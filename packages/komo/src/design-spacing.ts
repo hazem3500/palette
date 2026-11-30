@@ -214,6 +214,7 @@ export function bindSpacing(hooks: Hooks) {
           for (const depth of depths) {
             const x = Math.min(Math.max(across ? mid + along : edge + sign * depth, 4 + half), vw - 4 - half);
             const y = Math.min(Math.max(across ? edge + sign * depth : mid + along, 4 + half), vh - 4 - half);
+            if (kind === 'padding' && (x < f.L || x > f.R || y < f.T || y > f.B)) continue;
             if (taken.some(t => x - half < t[2] - 0.5 && t[0] < x + half - 0.5 && y - half < t[3] - 0.5 && t[1] < y + half - 0.5)) continue;
             if (take) taken.push([x - half, y - half, x + half, y + half]);
             return [x, y];
