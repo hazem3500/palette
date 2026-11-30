@@ -3411,13 +3411,13 @@ export function initComments(options: CommentsOptions): CommentsController {
     const box = frame?.getClientRects().length ? frame.getBoundingClientRect() : null;
     const resting = (item: HTMLElement) => item.style.getPropertyValue("--nudge") || item.style.getPropertyValue("--nudge-y");
     if (!box && !items.some(resting)) return;
-    // Every resize and spacing handle's real hit area (a finger's is far larger than its drawn square) is kept clear,
+    // Every resize and spacing handle's real hit area (a finger's is far larger than its drawn square) is kept clear, and so is the padding band for a pin that sits on screen,
     // and a corner without one keeps a small square around it.
     const reach = 10;
-    type Area = { left: number; right: number; top: number; bottom: number };
-    const areas: Area[] = !box ? [] : [...shadow.querySelectorAll<HTMLElement>(".design-geometry__handle, .design-spacing__handle")]
+    type Area = { left: number; right: number; top: number; bottom: number; band?: boolean };
+    const areas: Area[] = !box ? [] : [...shadow.querySelectorAll<HTMLElement>(".design-geometry__handle, .design-spacing__handle, .design-spacing__band[data-kind=padding]")]
       .filter((node) => node.getClientRects().length)
-      .map((node) => node.getBoundingClientRect())
+      .map((node) => Object.assign(node.getBoundingClientRect().toJSON(), { band: node.matches(".design-spacing__band") }))
       .concat([[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]].map(([x, y]) => new DOMRect(x - reach, y - reach, 2 * reach, 2 * reach)))
       .concat(under ? [under] : []);
     const across = box ? (box.left + box.right) / 2 : 0;
@@ -3428,6 +3428,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       const nowX = parseFloat(item.style.getPropertyValue("--nudge")) || 0, nowY = parseFloat(item.style.getPropertyValue("--nudge-y")) || 0;
       const base: Area = { left: rect.left - nowX, right: rect.right - nowX, top: rect.top - nowY, bottom: rect.bottom - nowY };
       const overlap = (dx: number, dy: number) => areas.reduce((sum, o) => {
+        if (o.band && base.top < 0) return sum;
         const w = Math.min(base.right + dx, o.right) - Math.max(base.left + dx, o.left), h = Math.min(base.bottom + dy, o.bottom) - Math.max(base.top + dy, o.top);
         return w > 0.5 && h > 0.5 ? sum + w * h : sum;
       }, 0);

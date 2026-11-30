@@ -281,7 +281,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,865 -> 9,892: focus lands on the inspector title after a pick, Home/End/Page keys on the frame width, a corner-proof Margins chip and a 44px Keyboard shortcuts tap area (9,865 -> 9,892 measured, +27).
 // 9,892 -> 9,893: the sheet's Margins and Padding chip as a header icon (+1 measured).
 // 9,893 -> 9,894: the quick bar skips its pointer read while a handle is held (+1 measured).
-if (report.optionalDesignMode.gzip > 9_894)
+// 9,894 -> 9,895: the quick bar skips text it cannot measure (+1 measured).
+if (report.optionalDesignMode.gzip > 9_895)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
