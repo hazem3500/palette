@@ -613,12 +613,13 @@ export function createDesignMode(options: DesignModeOptions) {
   });
   function onMove(event: PointerEvent) {
     if (!active) return;
-    if (event.composedPath().includes(options.host)) {
+    const point = clientPoint(event);
+    // The quick bar, even while it still lets presses through, outlines nothing beneath it.
+    if (event.composedPath().includes(options.host) || quick?.covers(point.x, point.y)) {
       hovered = null;
       renderOutlines();
       return;
     }
-    const point = clientPoint(event);
     const element = pickDesignTarget(options.targetAt(point.x, point.y), event.metaKey || event.ctrlKey);
     hovered = element && !options.host.contains(element) ? element : null;
     if (hovered) decorating = true;

@@ -260,8 +260,9 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     });
     box.append(glyph);
   }
+  // Enter keeps the edit and the field, its value selected for the next one.
   if (control instanceof HTMLInputElement)
-    control.addEventListener("keydown", (event) => { if (event.key === "Enter") { solve(); control.blur(); } });
+    control.addEventListener("keydown", (event) => { if (event.key === "Enter") { solve(); commit(); control.select(); } });
   box.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     // Escape cancels the edit, then lets go of the text field, so the next one leaves Design mode.
