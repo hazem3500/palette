@@ -223,7 +223,7 @@ export function bindSpacing(hooks: Hooks) {
         const sign = (side === 'left' || side === 'top' ? -1 : 1) * (kind === 'padding' ? -1 : 1);
         const base = Math.max(value / 2, half), clear = (kind === 'padding' ? inw : reach) + half;
         const depths = kind === 'padding' ? [base, clear, clear + COARSE] : [base, clear, clear + COARSE, clear + 2 * COARSE];
-        for (const along of Array.from({ length: 5 }, (_, i) => (i + 1 >> 1) * (i % 2 ? 1 : -1) * COARSE).sort((p, q) => Math.abs(p) - Math.abs(q) || q - p)) {
+        for (const along of Array.from({ length: 12 }, (_, i) => (i + 1 >> 1) * (i % 2 ? 1 : -1) * COARSE / 2).sort((p, q) => Math.abs(p) - Math.abs(q) || q - p)) {
           for (const depth of depths) {
             const x = Math.min(Math.max(across ? mid + along : edge + sign * depth, 4 + half), vw - 4 - half);
             const y = Math.min(Math.max(across ? edge + sign * depth : mid + along, 4 + half), vh - 4 - half);
