@@ -7259,13 +7259,16 @@ export function initComments(options: CommentsOptions): CommentsController {
           dismiss();
         } else if (expanded) {
           event.preventDefault();
-          const inside = sidebar.contains(shadow.activeElement);
+          const origin = shadow.activeElement as HTMLElement | null;
+          const inside = sidebar.contains(origin) || toolbar.contains(origin);
           toggleExpanded(false);
-          // Closing the list must not drop focus to the page: land on a toolbar control that shows.
+          // Closing the list must not drop focus to the page: stay on the toolbar button it started on, else land on one that shows.
           if (inside)
             requestAnimationFrame(() => {
               const now = shadow.activeElement;
-              if (!now || !now.getClientRects().length || sidebar.contains(now))
+              if (now && now.getClientRects().length && !sidebar.contains(now)) return;
+              if (origin && toolbar.contains(origin) && origin.getClientRects().length) origin.focus({ preventScroll: true });
+              else
                 [...toolbar.querySelectorAll<HTMLElement>("button, [tabindex]")].find((node) => node.getClientRects().length)?.focus({ preventScroll: true });
             });
         }
