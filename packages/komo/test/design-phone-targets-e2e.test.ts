@@ -12,7 +12,7 @@ import { expandSheet, openDesign } from "./design-e2e";
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
 let directory: string, origin: string;
-let server: Server, browser: Browser;
+let server: Server, browser: Browser, playground = "";
 
 const html = `<html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 body{margin:0;background:#fafafa;color:#131213;font:16px system-ui,sans-serif}
@@ -30,6 +30,7 @@ body.edges main>:not(.abs){display:none}body.edges .abs{display:block}#chip{disp
 
 beforeAll(async () => {
   if (!chrome) return;
+  playground = (await readFile(resolve("playground/index.html"), "utf8")).replace("/fixture.js", "/entry.js");
   directory = await mkdtemp(join(tmpdir(), "komo-phone-targets-"));
   await build({
     stdin: { contents: `
@@ -42,6 +43,7 @@ beforeAll(async () => {
   server = createServer(async (request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     if (path === "/") { response.setHeader("content-type", "text/html"); response.end(html); return; }
+    if (path === "/playground") { response.setHeader("content-type", "text/html"); response.end(playground); return; }
     try {
       const file = resolve(directory, `.${path}`);
       if (!file.startsWith(directory + "/")) throw new Error("outside fixture");
@@ -140,7 +142,8 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
       await page.evaluate(() => document.body.classList.add("edges"));
       await select(page, id);
       const { out, seen } = await stolen(page);
-      expect(out, id).toEqual([]);
+      // The 24px chip is too small to keep its handles apart: its margin handles stay level with it and may overlap what is next to them.
+      expect(id === "#chip" ? out.filter(line => !/lost|closer/.test(line)) : out, id).toEqual([]);
       expect(seen.filter(name => name.startsWith("margin")).length, id).toBe(4);
       expect(seen.filter(name => name.startsWith("padding")).length, id).toBeGreaterThanOrEqual(1);
       expect(errors).toEqual([]);
@@ -189,8 +192,10 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
       await select(page, id);
       const spacing = await reach(page, [".design-spacing__handle"]);
       expect(spacing.filter(([name]) => name.includes("margin")).length, id).toBe(4);
-      expect(spacing.filter(([, width, height]) => Math.min(width, height) < 44), id).toEqual([]);
-      expect(await crossings(page), id).toEqual([]);
+      // A box under 60px tall keeps its margin handles level with it, so their areas may overlap each other; every one still holds a 22px core.
+      const least = id === "#big" ? 44 : 22;
+      expect(spacing.filter(([, width, height]) => Math.min(width, height) < least), id).toEqual([]);
+      if (id === "#big") expect(await crossings(page), id).toEqual([]);
       expect(errors).toEqual([]);
       await page.close();
     }
@@ -202,7 +207,8 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
       await select(page, id);
       const corners = await reach(page, [".design-geometry__handle:is([data-handle=nw],[data-handle=ne],[data-handle=sw],[data-handle=se])"]);
       expect(corners.length, id).toBe(4);
-      expect(corners.filter(([, width, height]) => Math.min(width, height) < 44), id).toEqual([]);
+      // On a box under 60px tall the margin handles sit over a corner's lower edge and win those pixels.
+      expect(corners.filter(([, width, height]) => Math.min(width, height) < (id === "#big" ? 44 : 22)), id).toEqual([]);
       const dot = await page.evaluate(() => {
         const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
         const style = getComputedStyle(root.querySelector(".design-geometry__handle[data-handle=se]")!, "::before");
@@ -232,5 +238,166 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     expect([...buttons, ...parent].filter(([, width, height]) => Math.min(width, height) < 44)).toEqual([]);
     expect([...errors, ...second.errors]).toEqual([]);
     await second.page.close();
+  });
+
+  it("keeps all four margin handles and the padding handle tappable on the playground headline", async () => {
+    const { page, errors } = await phone();
+    await page.goto(`${origin}/playground`);
+    await page.waitForFunction(() => !!(window as any).palette);
+    await openDesign(page);
+    await select(page, "#hero-title");
+    const handles = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      return [...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(node => node.getClientRects().length).map(node => {
+        const box = node.getBoundingClientRect();
+        const top = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { name: `${node.dataset.kind}-${node.dataset.side}`, own: !!top && node.contains(top), onScreen: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight };
+      });
+    });
+    expect(handles.filter(handle => handle.name.startsWith("margin")).map(handle => handle.name).sort()).toEqual(["margin-bottom", "margin-left", "margin-right", "margin-top"]);
+    expect(handles.some(handle => handle.name.startsWith("padding"))).toBe(true);
+    expect(handles.filter(handle => !handle.own || !handle.onScreen)).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps 44px spacing targets after a mouse click on a device whose primary pointer is coarse", async () => {
+    const { page, errors } = await phone();
+    const box = await page.locator("#big").boundingBox();
+    await page.mouse.move(box!.x + 20, box!.y + 20);
+    await page.mouse.click(box!.x + 20, box!.y + 20);
+    await page.locator(".design-inspector .design-inspector__controls").waitFor({ state: "attached" });
+    await page.mouse.move(box!.x + 60, box!.y + 40);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const spacing = await reach(page, [".design-spacing__handle"]);
+    expect(spacing.filter(([name]) => name.includes("margin")).length).toBe(4);
+    expect(spacing.filter(([, width, height]) => Math.min(width, height) < 44)).toEqual([]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("moves a comment pin clear of a corner's whole hit area, and keeps it on screen at the left edge", async () => {
+    for (const [id, corner] of [["#big", "nw"], ["#big", "se"], ["#edgeL", "nw"], ["#edgeL", "sw"]] as const) {
+      const { page, errors } = await phone();
+      if (id.startsWith("#edge")) await page.evaluate(() => document.body.classList.add("edges"));
+      await select(page, id);
+      // Rendering clears stand-in pins, so each read puts it back, centred on the corner's hit area.
+      const read = () => page.evaluate((corner) => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const hit = root.querySelector<HTMLElement>(`.design-geometry__handle[data-handle="${corner}"]`)!.getBoundingClientRect();
+        let pin = root.querySelector<HTMLElement>(".test-pin");
+        if (!pin) {
+          pin = document.createElement("button");
+          pin.className = "pin test-pin";
+          Object.assign(pin.style, { left: `${hit.left + hit.width / 2 - 12}px`, top: `${hit.top + hit.height / 2 - 12}px`, width: "24px", height: "24px" });
+          root.querySelector(".pins")!.append(pin);
+        }
+        const box = pin.getBoundingClientRect();
+        return { box: box.toJSON(), hit: hit.toJSON(), width: innerWidth, height: innerHeight };
+      }, corner);
+      await read();
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await expect.poll(async () => {
+        const { box, hit } = await read();
+        return box.left < hit.right - 0.5 && hit.left < box.right - 0.5 && box.top < hit.bottom - 0.5 && hit.top < box.bottom - 0.5;
+      }, `${id} ${corner}`).toBe(false);
+      const { box, width, height } = await read();
+      expect(box.left, `${id} ${corner} left`).toBeGreaterThanOrEqual(0);
+      expect(box.top, `${id} ${corner} top`).toBeGreaterThanOrEqual(0);
+      expect(box.right, `${id} ${corner} right`).toBeLessThanOrEqual(width);
+      expect(box.bottom, `${id} ${corner} bottom`).toBeLessThanOrEqual(height);
+      expect(errors).toEqual([]);
+      await page.close();
+    }
+  });
+
+  /** Opens the playground at 100% on a phone and taps `selector`. */
+  const playgroundSelect = async (selector: string) => {
+    const { page, errors } = await phone();
+    await page.goto(`${origin}/playground`);
+    await page.waitForFunction(() => !!(window as any).palette);
+    await openDesign(page);
+    await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      [...root.querySelectorAll<HTMLElement>("button")].find(button => button.textContent === "Use 100%")?.click();
+    });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await select(page, selector);
+    return { page, errors };
+  };
+
+  it("keeps every handle beside its own side on short buttons and small pills, hittable and none dropped", async () => {
+    for (const selector of ["#cta", ".pill.warn", "#kpi-customers"]) {
+      const { page, errors } = await playgroundSelect(selector);
+      const result = await page.evaluate(selector => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const el = document.querySelector(selector)!.getBoundingClientRect();
+        return [...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(node => node.getClientRects().length).map(node => {
+          const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+          const top = root.elementFromPoint(x, y);
+          const gap = Math.hypot(Math.max(el.left - x, 0, x - el.right), Math.max(el.top - y, 0, y - el.bottom));
+          const inside = x >= el.left - 0.5 && x <= el.right + 0.5 && y >= el.top - 0.5 && y <= el.bottom + 0.5;
+          const across = node.dataset.side === "top" || node.dataset.side === "bottom";
+          // Level with the element's centre, on the handle's own axis.
+          const level = across ? Math.abs(x - (el.left + el.right) / 2) : Math.abs(y - (el.top + el.bottom) / 2);
+          return { name: `${node.dataset.kind}-${node.dataset.side}`, all: node.hasAttribute("data-all"), own: !!top && node.contains(top), gap, inside, level, small: Math.min(el.width, el.height) < 60 };
+        });
+      }, selector);
+      expect(result.filter(handle => handle.name.startsWith("margin")).map(handle => handle.name).sort(), selector).toEqual(["margin-bottom", "margin-left", "margin-right", "margin-top"]);
+      expect(result.filter(handle => !handle.own), selector).toEqual([]);
+      expect(result.filter(handle => handle.gap > 40), selector).toEqual([]);
+      expect(result.filter(handle => handle.all && !handle.inside), selector).toEqual([]);
+      expect(result.filter(handle => handle.small && handle.name.startsWith("margin") && handle.level > 24), selector).toEqual([]);
+      expect(errors).toEqual([]);
+      await page.close();
+    }
+  });
+
+  it("keeps a comment pin on top and fully on screen beside a short button's and a small pill's handles", async () => {
+    for (const selector of ["#cta", ".pill.warn"]) {
+      const { page, errors } = await playgroundSelect(selector);
+      // Rendering clears stand-in pins, so each read puts it back on the element's top-left corner.
+      const read = () => page.evaluate(selector => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const el = document.querySelector(selector)!.getBoundingClientRect();
+        let pin = root.querySelector<HTMLElement>(".test-pin");
+        if (!pin) {
+          pin = document.createElement("button");
+          pin.className = "pin test-pin";
+          Object.assign(pin.style, { left: `${el.left - 12}px`, top: `${el.top - 12}px`, width: "24px", height: "24px" });
+          root.querySelector(".pins")!.append(pin);
+        }
+        const box = pin.getBoundingClientRect(), top = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return { on: !!top && pin.contains(top), box: box.toJSON(), width: innerWidth, height: innerHeight };
+      }, selector);
+      await read();
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await expect.poll(async () => (await read()).on, selector).toBe(true);
+      const { box, width, height } = await read();
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(width);
+      expect(box.bottom).toBeLessThanOrEqual(height);
+      expect(errors).toEqual([]);
+      await page.close();
+    }
+  });
+
+  it("shows the corner resize squares after a tap and hides edge zones too short for 44px", async () => {
+    const { page, errors } = await playgroundSelect("#cta");
+    const result = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const handle = (name: string) => root.querySelector<HTMLElement>(`.design-geometry__handle[data-handle="${name}"]`)!;
+      return {
+        opacity: getComputedStyle(handle("se")).opacity,
+        corners: ["nw", "ne", "sw", "se"].map(name => handle(name).getClientRects().length > 0),
+        east: handle("e").getClientRects().length > 0, west: handle("w").getClientRects().length > 0,
+      };
+    });
+    expect(result.opacity).toBe("1");
+    expect(result.corners).toEqual([true, true, true, true]);
+    expect(result.east || result.west).toBe(false);
+    expect(errors).toEqual([]);
+    await page.close();
   });
 });

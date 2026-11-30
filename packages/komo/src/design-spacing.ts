@@ -209,57 +209,91 @@ export function bindSpacing(hooks: Hooks) {
     const mark = (node: HTMLElement, x: number, y: number) => { place(node, whole(x - half), whole(y - half)); spots.set(node, [x, y]); };
     for (const { node } of handles) { node.style.setProperty('--hit', `${hit}px`); node.toggleAttribute('data-all', false); }
     if (touch) {
-      // A finger's 44px areas must not meet each other or the corner and edge resize zones, so each handle takes the first free spot.
+      // A finger's 44px areas sit as near their own side as they can: clear of each other and of the resize zones when there is room,
+      // and over a small box's zones (never another handle's centre) when there is not.
       type Box = [number, number, number, number];
-      const w = R - L, h = B - T, inw = w < 24 || h < 24 ? 0 : Math.min(14, Math.min(w, h) >> 2), reach = COARSE - inw;
+      const w = R - L, h = B - T, inw = w < 24 || h < 24 ? 0 : Math.min(14, Math.min(w, h) >> 2), reach = COARSE - inw, small = Math.min(w, h) < 60;
       const zone = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inw] : side > 0 ? [high - inw, high + reach]
         : high - low - 2 * inw >= COARSE ? [low + inw, high - inw] : [(low + high - COARSE) / 2, (low + high + COARSE) / 2];
       // The resize zones slide inward off the screen's edge, as the geometry layer does.
       const fit = ([low, high]: [number, number], max: number): [number, number] => high - low > COARSE || max < high - low ? [low, high] : low < 0 ? [0, high - low] : high > max ? [max - high + low, max] : [low, high];
-      const taken: Box[] = [];
+      const zones: Box[] = [], placed: Box[] = [];
       for (const ex of [-1, 0, 1]) for (const ey of [-1, 0, 1]) if (ex || ey) {
+        // An edge zone too short for 44px between the corner zones is not drawn.
+        if (!ex !== !ey && (ex ? h : w) - 2 * inw < COARSE) continue;
         const [x0, x1] = fit(zone(L, R, ex), vw), [y0, y1] = fit(zone(T, B, ey), vh);
-        taken.push([x0, y0, x1, y1]);
+        zones.push([x0, y0, x1, y1]);
       }
-      const find = (kind: Kind, side: Side, value: number, take = true): [number, number] | undefined => {
+      const meets = (a: Box, b: Box) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+      const inside = (x: number, y: number, b: Box) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
+      const clampX = (x: number) => Math.min(Math.max(x, 4 + half), vw - 4 - half), clampY = (y: number) => Math.min(Math.max(y, 4 + half), vh - 4 - half);
+      /** The cost of a handle centred here, or undefined when it may not go: its centre stays on it, and `loose` lets areas overlap. */
+      const price = (x: number, y: number, loose: boolean): number | undefined => {
+        const area: Box = [x - half, y - half, x + half, y + half];
+        let cost = 0;
+        for (const other of placed) {
+          const cx = (other[0] + other[2]) / 2, cy = (other[1] + other[3]) / 2;
+          if (inside(x, y, other) || inside(cx, cy, area)) return;
+          if (meets(area, other)) { if (!loose) return; cost += 40; }
+        }
+        for (const zoneBox of zones) if (meets(area, zoneBox)) { if (!loose) return; cost += small ? 0 : 30; }
+        return cost;
+      };
+      const find = (kind: Kind, side: Side, value: number, loose: boolean, centred = false): [number, number] | undefined => {
         const f = frames[kind], across = side === 'top' || side === 'bottom';
         const edge = side === 'left' ? f.L : side === 'right' ? f.R : side === 'top' ? f.T : f.B;
         const mid = across ? (f.L + f.R) / 2 : (f.T + f.B) / 2;
         const sign = (side === 'left' || side === 'top' ? -1 : 1) * (kind === 'padding' ? -1 : 1);
-        const base = Math.max(value / 2, half), clear = (kind === 'padding' ? inw : reach) + half;
-        const depths = kind === 'padding' ? [base, clear, clear + COARSE] : [base, clear, clear + COARSE, clear + 2 * COARSE];
-        for (const along of Array.from({ length: 12 }, (_, i) => (i + 1 >> 1) * (i % 2 ? 1 : -1) * COARSE / 2).sort((p, q) => Math.abs(p) - Math.abs(q) || q - p)) {
-          for (const depth of depths) {
-            const x = Math.min(Math.max(across ? mid + along : edge + sign * depth, 4 + half), vw - 4 - half);
-            const y = Math.min(Math.max(across ? edge + sign * depth : mid + along, 4 + half), vh - 4 - half);
-            if (kind === 'padding' && (x < f.L || x > f.R || y < f.T || y > f.B)) continue;
-            if (taken.some(t => x - half < t[2] - 0.5 && t[0] < x + half - 0.5 && y - half < t[3] - 0.5 && t[1] < y + half - 0.5)) continue;
-            if (take) taken.push([x - half, y - half, x + half, y + half]);
-            return [x, y];
+        const natural = Math.max(value / 2, half);
+        let best: [number, number] | undefined, least = Infinity;
+        for (let along = centred ? 0 : -176; along <= (centred ? 0 : 176); along += 11) {
+          for (let depth = natural; depth <= natural + 110; depth += 4) {
+            const x = clampX(across ? mid + along : edge + sign * depth), y = clampY(across ? edge + sign * depth : mid + along);
+            if (kind === 'padding' && (x < L || x > R || y < T || y > B)) continue;
+            const extra = price(x, y, loose);
+            if (extra === undefined) continue;
+            // A small box keeps its margin handles within a finger's width of its side.
+            const cost = extra + Math.abs(along) * (small ? 3 : 1) + (depth - natural) + (small && kind === 'margin' && depth > Math.max(40, natural) ? 100 : 0);
+            if (cost < least) { least = cost; best = [x, y]; }
           }
         }
+        return best;
       };
       const own = (kind: Kind, side: Side) => handles.find(item => item.kind === kind && item.side === side)!.node;
-      const reserved = taken.length, found: Array<[HTMLElement, [number, number]]> = [];
+      const hold = ([x, y]: [number, number]) => placed.push([x - half, y - half, x + half, y + half]);
+      // Four padding handles, each centred on its own side, or the one combined handle when they do not all fit.
+      const found: Array<[HTMLElement, [number, number]]> = [];
       for (const side of SIDES) {
-        const spot = find('padding', side, at('padding', side) * scale(side));
+        const spot = find('padding', side, at('padding', side) * scale(side), false, true);
         if (!spot) break;
+        hold(spot);
         found.push([own('padding', side), spot]);
       }
       const complete = found.length === 4;
       if (complete) found.forEach(([node, spot]) => mark(node, ...spot));
-      else taken.length = reserved;
+      else placed.length = 0;
       for (const side of SIDES) {
-        const spot = find('margin', side, at('margin', side) * scale(side));
-        if (!spot) continue;
+        const value = at('margin', side) * scale(side);
+        // A margin handle is never dropped: it takes the nearest spot, then the nearest over other areas, then its natural one.
+        const spot = find('margin', side, value, true) ?? find('margin', side, 0, true, true) ?? [
+          clampX(side === 'left' ? L - half : side === 'right' ? R + half : (L + R) / 2), clampY(side === 'top' ? T - half : side === 'bottom' ? B + half : (T + B) / 2)];
+        hold(spot);
         mark(own('margin', side), ...spot);
         const mid: [number, number] = side === 'left' ? [L, (T + B) / 2] : side === 'right' ? [R, (T + B) / 2] : side === 'top' ? [(L + R) / 2, T] : [(L + R) / 2, B];
         join(side, 'margin', mid, spot);
       }
       if (!complete) {
-        // A box too small for four padding handles gets one that sets all four sides, below the box.
-        const all = own('padding', 'top'), spot = find('margin', 'bottom', 0);
-        if (spot) { all.toggleAttribute('data-all', true); mark(all, ...spot); join('top', 'padding', [(L + R) / 2, B], spot); }
+        // A box too small for four padding handles gets one that sets all four sides, on the box.
+        const all = own('padding', 'top');
+        let spot: [number, number] | undefined, least = Infinity;
+        const cx = (L + R) / 2, cy = (T + B) / 2;
+        for (let dx = 0; dx <= Math.max(0, w / 2); dx += 11) for (let dy = 0; dy <= Math.max(0, h / 2); dy += 11) for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          const x = clampX(cx + sx * dx), y = clampY(cy + sy * dy), extra = price(x, y, true);
+          if (extra !== undefined && extra + dx + dy < least) { least = extra + dx + dy; spot = [x, y]; }
+        }
+        spot ??= [clampX(cx), clampY(cy)];
+        all.toggleAttribute('data-all', true);
+        mark(all, ...spot);
       }
     } else {
       // Handles sit mid-band, so they stay off the content; a narrow band keeps them half a hit area out.
@@ -427,11 +461,11 @@ export function bindSpacing(hooks: Hooks) {
   listen('scroll', request);
   listen('resize', request);
   listen('pointermove', ((event: PointerEvent) => {
-    touch = event.pointerType === 'touch' || (event.pointerType === '' && coarse());
+    touch = event.pointerType === 'touch' || coarse();
     pen = event.pointerType === 'pen';
     if (alt !== event.altKey) { alt = event.altKey; request(); }
   }) as never);
-  listen('pointerdown', ((event: PointerEvent) => { if (event.pointerType === 'touch' || event.pointerType === 'pen') { touch = event.pointerType === 'touch'; pen = !touch; request(); } }) as never);
+  listen('pointerdown', ((event: PointerEvent) => { if (event.pointerType === 'touch' || event.pointerType === 'pen') { touch = event.pointerType === 'touch' || coarse(); pen = event.pointerType === 'pen'; request(); } }) as never);
   const keys = ((event: KeyboardEvent) => {
     if (event.key === 'Escape' && drag) { event.preventDefault(); event.stopImmediatePropagation(); finish(true); return; }
     if (event.key === 'Alt' || alt !== event.altKey) { alt = event.type === 'keydown' ? true : event.altKey && event.key !== 'Alt'; request(); }
