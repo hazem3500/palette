@@ -225,11 +225,19 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     const before = (await read()).height;
     await page.keyboard.press("Shift+ArrowDown");
     await expect.poll(async () => Math.round((await read()).height - before)).toBe(10);
+    const pressed = () => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const node = root.activeElement as HTMLElement;
+      return [node.getAttribute("aria-pressed"), node.hasAttribute("data-fine")];
+    });
+    expect(await pressed()).toEqual(["false", false]);
     await page.keyboard.press("Enter");
+    expect(await pressed()).toEqual(["true", true]);
     await page.keyboard.press("ArrowDown");
     await expect.poll(async () => Math.round((await read()).height - before)).toBe(11);
     // Escape ends fine mode, then leaves the handles for the selection, which stays selected.
     await page.keyboard.press("Escape");
+    expect(await pressed()).toEqual(["false", false]);
     expect((await read()).active).toBe("Resize bottom edge");
     await page.keyboard.press("Escape");
     expect((await read()).active).toMatch(/^(Move or resize|Resize) h1#hero-title/);
@@ -292,5 +300,69 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     expect(read2.clear.visibility).toBe("visible");
     expect(errors).toEqual([]);
     await page.close();
+  });
+
+  it("takes out a comment pin the folded sheet only partly covers, from sight, taps and the tab order", async () => {
+    const { page, errors } = await playgroundSelect("#hero-title");
+    await settle(page);
+    const read = () => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const sheet = root.querySelector<HTMLElement>(".design-inspector")!;
+      const top = sheet.getBoundingClientRect().top;
+      const make = (name: string, y: number) => {
+        let pin = root.querySelector<HTMLElement>("." + name);
+        if (!pin) {
+          pin = document.createElement("button");
+          pin.className = "pin " + name;
+          Object.assign(pin.style, { left: "150px", top: `${y}px`, width: "34px", height: "34px" });
+          root.querySelector(".pins")!.append(pin);
+          // Wherever the pin style puts it, move it so its box starts `y` from the top of the screen.
+          pin.style.top = `${y - pin.getBoundingClientRect().top + y}px`;
+        }
+        pin.focus();
+        const box = pin.getBoundingClientRect(), hit = root.elementFromPoint(box.left + 17, box.top + 5);
+        return { visibility: getComputedStyle(pin).visibility, focused: root.activeElement === pin, tappable: !!hit && pin.contains(hit), straddles: box.top < top && box.bottom > top };
+      };
+      return { folded: sheet.hasAttribute("data-folded"), partial: make("partial-pin", top - 14), clear: make("clear-pin", 120) };
+    });
+    await expect.poll(async () => (await read()).partial.visibility).toBe("hidden");
+    const result = await read();
+    expect(result.folded).toBe(true);
+    expect(result.partial).toMatchObject({ visibility: "hidden", focused: false, tappable: false, straddles: true });
+    expect(result.clear).toMatchObject({ visibility: "visible", focused: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the short button's padding grip off its label and every resize area, and gives its side zones a finger's height", async () => {
+    for (const selector of ["#cta", "#hero-title"]) {
+      const { page, errors } = await playgroundSelect(selector);
+      const found = await page.evaluate(selector => {
+        const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+        const el = document.querySelector(selector)!, range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect(), onLabel: number[] = [];
+        for (let i = 0; i <= 20; i++) {
+          const top = root.elementFromPoint(text.left + (text.width * i) / 20, text.top + text.height / 2);
+          if (top?.closest(".design-spacing__handle[data-kind=padding]")) onLabel.push(i);
+        }
+        const shown = [...root.querySelectorAll<HTMLElement>(".design-spacing__handle")].filter(node => node.getClientRects().length);
+        const all = shown.find(node => node.hasAttribute("data-all"))?.getBoundingClientRect();
+        const zones = [...root.querySelectorAll<HTMLElement>(".design-geometry__handle")].filter(node => node.getClientRects().length);
+        const sides = Object.fromEntries(["e", "w"].map(name => { const box = zones.find(node => node.dataset.handle === name)?.getBoundingClientRect(); return [name, box ? [Math.round(box.width), Math.round(box.height)] : null]; }));
+        const overlap = all ? zones.filter(zone => { const b = zone.getBoundingClientRect(); return all.left < b.right - 0.5 && b.left < all.right - 0.5 && all.top < b.bottom - 0.5 && b.top < all.bottom - 0.5; }).length : 0;
+        return { onLabel, overlap, sides };
+      }, selector);
+      if (selector === "#cta") {
+        expect(found.onLabel, selector).toEqual([]);
+        expect(found.overlap, selector).toBe(0);
+      }
+      for (const side of ["e", "w"]) {
+        expect(found.sides[side]![0], `${selector} ${side} width`).toBeGreaterThanOrEqual(44);
+        expect(found.sides[side]![1], `${selector} ${side} height`).toBeGreaterThanOrEqual(44);
+      }
+      expect(errors).toEqual([]);
+      await page.close();
+    }
   });
 });

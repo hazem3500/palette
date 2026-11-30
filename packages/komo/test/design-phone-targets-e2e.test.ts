@@ -402,4 +402,19 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("makes the expanded sheet's Comment button a 44px box of its own", async () => {
+    const { page, errors } = await phone();
+    await select(page, "#big");
+    await expandSheet(page);
+    const box = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const rect = root.querySelector<HTMLElement>(".design-inspector__actions button:last-child")!.getBoundingClientRect();
+      return [rect.width, rect.height];
+    });
+    expect(box[0]).toBeGreaterThanOrEqual(44);
+    expect(box[1]).toBeGreaterThanOrEqual(44);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });
