@@ -264,9 +264,9 @@ export function createDesignMode(options: DesignModeOptions) {
   function showBefore(on: boolean, animate = true) {
     geometry?.cancel();
     spacing?.cancel();
+    if (on === showingBefore) return;
     decorating = false;
     renderOutlines();
-    if (on === showingBefore) return;
     if (on && textTools?.element) finishTextEdit();
     showingBefore = on;
     if (on) reactPanelModule?.showDesignBefore(true);

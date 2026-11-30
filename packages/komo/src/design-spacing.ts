@@ -105,10 +105,12 @@ export function bindSpacing(hooks: Hooks) {
 
   /** The box a guide measures against, or null: another element, else the selection's parent. */
   function reference(element: DesignTarget) {
-    const over = touch || pen ? null : hooks.hovered();
+    // A finger or pen has no hover, and a tap is not a request to measure.
+    if (touch || pen) return null;
+    const over = hooks.hovered();
     const inside = !over || over === element || element.contains(over);
     if (!inside && over!.isConnected) return over!;
-    if (!inside || (!alt && !touch && !over)) return null;
+    if (!inside || (!alt && !over)) return null;
     let parent = element.parentElement;
     while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
     return parent;
@@ -187,11 +189,17 @@ export function bindSpacing(hooks: Hooks) {
     const roomy = rect.width >= 3 * hit && rect.height >= 3 * hit;
     for (const { kind, side, node } of values) {
       const value = at(kind, side), active = drag?.kind === kind && drag.side === side;
-      if (!active && Math.abs(value) < 0.05) continue;
+      if ((!active && Math.abs(value) < 0.05) || (kind === 'padding' && !roomy)) continue;
       const [x, y, w, h] = bandRects[kind][side];
       // Each value sits 14px past its handle's line, flipping inward at the viewport edge, so no pill crosses it.
+      // Across the band it sits inside it when it fits, else past the handle's far edge, never on the border.
       const text = node.textContent = String(round(value)), across = side === 'top' || side === 'bottom';
-      const f = frames[kind], cx = across ? (f.L + f.R) / 2 : x + w / 2, cy = across ? y + h / 2 : (f.T + f.B) / 2;
+      const f = frames[kind], room = across ? h : w, need = across ? 18 : text.length * 6 + 14;
+      const inward = (side === 'top' || side === 'left' ? 1 : -1) * (kind === 'padding' ? 1 : -1);
+      const reach = Math.max(value * scale(side), half) + half + need / 2 + 2;
+      const edge = side === 'top' ? f.T : side === 'bottom' ? f.B : side === 'left' ? f.L : f.R;
+      const band = room >= need ? (across ? y + h / 2 : x + w / 2) : edge + inward * reach;
+      const cx = across ? (f.L + f.R) / 2 : band, cy = across ? band : (f.T + f.B) / 2;
       const mid = across ? cx : cy, size = across ? text.length * 6 + 12 : 16;
       const from = mid + 14 + size > (across ? vw : vh) - 4 ? mid - 14 - size : mid + 14;
       node.hidden = false;

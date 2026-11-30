@@ -609,7 +609,7 @@ export function bindGeometry(hooks: Hooks) {
     let seen = true;
     try { seen = !!localStorage.getItem('palette:geometry-moved'); } catch { /* No hint without storage. */ }
     text.textContent = [reason, still].filter(Boolean).join(' · ') || [...new Set([...done, ...[...gesture?.changes ?? [], ...moves, ...sizes].flatMap(change => change.effects)])].join(' · ')
-      || (seen || moved ? '' : 'Drag to reorder · M, then ⌥↑/⌥↓');
+      || (seen || moved || matchMedia('(pointer:coarse)').matches ? '' : 'Drag to reorder · M, then ⌥↑/⌥↓');
     const heading = panel.closest('.design-inspector')?.querySelector('.design-inspector__heading');
     if (heading && eye.parentElement !== heading) heading.querySelector('.design-inspector__fold')?.before(eye);
     text.hidden = !text.textContent;

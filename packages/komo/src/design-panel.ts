@@ -277,11 +277,17 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
   }
   // Enter keeps the edit. In the quick bar it also keeps the field, its value selected for the next one; in the
   // panel it lets go, so Escape and Enter go back to the canvas.
+  // Letting go of a panel field lands on the selection frame, never on the page.
+  const letGo = () => {
+    const frame = !control.closest(".design-quickbar") && (control.getRootNode() as ShadowRoot).querySelector?.<HTMLElement>(".design-geometry__frame");
+    if (frame && frame.getClientRects().length) frame.focus({ preventScroll: true });
+    else control.blur();
+  };
   if (control instanceof HTMLInputElement)
     control.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       solve();
-      if (!control.closest(".design-quickbar")) return control.blur();
+      if (!control.closest(".design-quickbar")) return letGo();
       commit();
       control.select();
     });
@@ -289,12 +295,12 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     if (event.key !== "Escape") return;
     // Escape cancels the edit, then lets go of the text field, so the next one leaves Design mode.
     const typed = event.target === control;
-    if (!context.cancel) return typed && control.blur();
+    if (!context.cancel) return typed && letGo();
     event.preventDefault();
     event.stopImmediatePropagation();
     context.cancel(control, field.property);
     show();
-    if (typed) control.blur();
+    if (typed) letGo();
     queueMicrotask(() => {
       if (box.dataset.tokenMode !== "custom") box.querySelector<HTMLElement>(".design-token-binding select")?.focus();
     });
@@ -336,8 +342,9 @@ function boxGroup(context: PanelContext, name: string, whole: Field, parts: Fiel
   body.className = "design-box__body";
   const values = () => parts.map((part) => valueFor(part, context.element));
   let linked = new Set(values()).size === 1, split = false;
-  // Linked edges that come apart unlink on their own, and link again once they agree.
+  // Linked edges that come apart elsewhere (a one-side drag) unlink on their own, and link again once they agree.
   groups.set(body, () => {
+    if (body.contains((body.getRootNode() as Document | ShadowRoot).activeElement)) return;
     const apart = new Set(values()).size > 1;
     if (linked ? apart : split && !apart) { split = linked; linked = !linked; draw(); }
   });

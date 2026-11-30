@@ -191,7 +191,7 @@ describe.skipIf(!chrome)("on-canvas spacing handles and distance guides", () => 
     await page.close();
   });
 
-  it("touch handles have 24px hit areas and guides show without hover", async () => {
+  it("touch handles have 24px hit areas and a tap draws no measuring guides", async () => {
     const page = await browser.newPage({ viewport: { width: 800, height: 800 }, hasTouch: true, isMobile: false, reducedMotion: "reduce" });
     await page.goto(`${origin}/?`);
     await page.waitForFunction(() => !!(window as any).palette);
@@ -200,7 +200,8 @@ describe.skipIf(!chrome)("on-canvas spacing handles and distance guides", () => 
     await handle(page, "margin", "left").waitFor({ state: "visible" });
     const box = (await handle(page, "margin", "left").boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
-    await expect.poll(() => page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").count()).toBeGreaterThan(0);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect(await page.locator(".design-spacing__label[data-kind=measure]:not([hidden])").count()).toBe(0);
     await page.close();
   });
 
