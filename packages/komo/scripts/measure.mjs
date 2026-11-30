@@ -274,7 +274,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,365 -> 9,661: slider handles' announcements for undo and redo, and the host's keys for the handle group (9,362 -> 9,661 measured).
 // 9,661 -> 9,686: a drag refreshes only the field it is changing, and the full pass waits for release (9,661 -> 9,686 measured, +25).
 // 9,686 -> 9,723: Escape clears the selection and focuses the toolbar, the Margins chip's sheet-header fallback, first-element key (9,686 -> 9,723 measured, +37).
-if (report.optionalDesignMode.gzip > 9_723)
+// 9,723 -> 9,778: a held handle pauses hover, outlines and pin relayout, and writes once a frame (9,723 -> 9,778 measured, +55).
+if (report.optionalDesignMode.gzip > 9_778)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
@@ -351,7 +352,8 @@ if (report.optionalTokenPage.gzip > 5_150)
 // 14,698 -> 14,752: obstacle cache, readouts and connectors for spacing handles (14,698 -> 14,752 measured, +54).
 // 14,752 -> 14,989: resize sliders' value semantics and Home/End/Page keys, edge zones that stop at the corner boxes, pinned-bar clearance (14,752 -> 14,989 measured, +237).
 // 14,989 -> 15,199: a stable resize range for the sliders and touch zones kept 44 by 44 clear of bars and comment pins (14,989 -> 15,199 measured, +210).
-if (report.optionalGeometry.gzip > 15_199)
+// 15,199 -> 15,304: a held spacing or resize handle writes once a frame and switches the transition once (+105 measured).
+if (report.optionalGeometry.gzip > 15_304)
   throw new Error("Palette's experimental geometry chunk exceeds its gzip budget.");
 // API tokens load only when "API tokens" is opened in the Account panel; nothing else imports
 // the chunk. 5,671 measured, plus ~3%.
