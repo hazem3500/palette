@@ -214,7 +214,10 @@ export function bindSpacing(hooks: Hooks) {
       route.hidden = !missing;
       if (missing && seen) {
         const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
-        const x = Math.min(Math.max((seen.left + seen.right) / 2 - w / 2, 8), vw - w - 8), y = Math.min(Math.max((seen.top + seen.bottom) / 2 - 22, 8), vh - 52);
+        const x = Math.min(Math.max((seen.left + seen.right) / 2 - w / 2, 8), vw - w - 8);
+        // Mid-box on a card with room clear of its resize areas; beside a small box, under it or else above it.
+        const roomy = seen.bottom - seen.top >= 140 && seen.right - seen.left >= w + 120;
+        const y = Math.min(Math.max(roomy ? (seen.top + seen.bottom) / 2 - 22 : seen.bottom + 52 <= vh ? seen.bottom + 8 : seen.top - 52, 8), vh - 52);
         route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
       }
       rove.sync();
@@ -419,7 +422,6 @@ export function bindSpacing(hooks: Hooks) {
       const now = round(at(kind, side));
       node.setAttribute('aria-label', name);
       node.setAttribute('aria-valuemin', '0');
-      node.setAttribute('aria-valuemax', String(Math.max(1000, now)));
       node.setAttribute('aria-valuenow', String(now));
       node.setAttribute('aria-valuetext', `${name} ${now}px`);
     }

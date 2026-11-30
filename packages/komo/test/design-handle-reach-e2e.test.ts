@@ -210,40 +210,31 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     expect(first.labels.filter(label => !label)).toEqual([]);
     expect(first.labels.filter(label => label.startsWith("Resize ")).length).toBeGreaterThanOrEqual(4);
     expect(first.labels.filter(label => /^(Top|Right|Bottom|Left) (margin|padding)$|^All padding sides$/.test(label)).length).toBeGreaterThan(0);
-    // M focuses the selection, Tab enters the handles, and arrows walk them.
+    // M focuses the selection, Tab enters the handles and walks them; arrows adjust the focused one.
     await page.keyboard.press("m");
     await page.keyboard.press("Tab");
     const entered = (await read()).active;
     expect(entered).toMatch(/^(Resize|Top|Right|Bottom|Left|All)/);
-    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Tab");
     const next = (await read()).active;
     expect(next).not.toBe(entered);
-    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Shift+Tab");
     expect((await read()).active).toBe(entered);
-    // The bottom edge: Shift and an arrow adds ten pixels, Enter then an arrow one.
-    while (!(await read()).active.startsWith("Resize bottom edge")) await page.keyboard.press("ArrowRight");
+    // The bottom edge: an arrow adds one pixel, Shift and an arrow ten; there is no fine mode.
+    while (!(await read()).active.startsWith("Resize bottom edge")) await page.keyboard.press("Tab");
     const before = (await read()).height;
     await page.keyboard.press("Shift+ArrowDown");
     await expect.poll(async () => Math.round((await read()).height - before)).toBe(10);
-    const pressed = () => page.evaluate(() => {
-      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
-      const node = root.activeElement as HTMLElement;
-      return [node.getAttribute("aria-pressed"), node.hasAttribute("data-fine")];
-    });
-    expect(await pressed()).toEqual(["false", false]);
-    await page.keyboard.press("Enter");
-    expect(await pressed()).toEqual(["true", true]);
     await page.keyboard.press("ArrowDown");
     await expect.poll(async () => Math.round((await read()).height - before)).toBe(11);
-    // Escape ends fine mode, then leaves the handles for the selection, which stays selected.
-    await page.keyboard.press("Escape");
-    expect(await pressed()).toEqual(["false", false]);
+    await page.keyboard.press("Enter");
     expect((await read()).active).toBe("Resize bottom edge");
+    // Escape leaves the handles for the selection, which stays selected.
     await page.keyboard.press("Escape");
     expect((await read()).active).toMatch(/^(Move or resize|Resize) h1#hero-title/);
     // A margin handle names its value and follows the keys.
     await page.keyboard.press("Tab");
-    while (!(await read()).active.startsWith("Top margin")) await page.keyboard.press("ArrowRight");
+    while (!(await read()).active.startsWith("Top margin")) await page.keyboard.press("Tab");
     const margin = (await read()).marginTop;
     await page.keyboard.press("Shift+ArrowUp");
     await expect.poll(async () => (await read()).marginTop - margin).toBe(10);
