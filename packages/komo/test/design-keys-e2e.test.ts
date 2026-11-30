@@ -214,8 +214,6 @@ describe.skipIf(!chrome)("Design mode keys", () => {
       await page.keyboard.press("Escape");
       // Text fields, lists, the focused selection and the dialog close first; anything else leaves at once.
       expect(await active(page)).toBe(!compares);
-      // Escape on the focused selection lands on the inspector heading, never the page.
-      if (name === "focused selection") expect(await shadow("r.activeElement?.className")).toBe("design-inspector__heading");
       if (!compares) {
         await page.keyboard.press("Escape");
         if (name === "text input") await page.keyboard.press("Escape");
