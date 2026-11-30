@@ -110,7 +110,11 @@ describe.skipIf(!chrome)("on-canvas spacing handles and distance guides", () => 
       await expect.poll(() => shown().allTextContents()).toEqual([value]);
       expect(await shown().getAttribute("data-side")).toBe(side);
     }
-    expect(await page.locator(".design-spacing").getAttribute("aria-hidden")).toBe("true");
+    // The handles are keyboard-focusable controls now, so the surface itself can't be hidden from assistive tech;
+    // everything that only decorates (bands, lines, labels, links) still is.
+    expect(await page.locator(".design-spacing").getAttribute("aria-hidden")).toBeNull();
+    expect(await page.locator(".design-spacing > :not(.design-spacing__handle):not([aria-hidden=true])").count()).toBe(0);
+    expect(await page.locator(".design-spacing__handle[aria-hidden]").count()).toBe(0);
     await page.screenshot({ path: join(shots, "bands.png") });
     await page.close();
   });
