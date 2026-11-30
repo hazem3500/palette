@@ -21,6 +21,8 @@ type Hooks = {
   refresh(properties: ReadonlySet<string>): void;
   /** A held handle resized the element: redraw its outline and frame from `rect`, in this frame. */
   follow(rect: DOMRect): void;
+  /** Selects the element at this point, as a tap on the canvas does. */
+  pick(x: number, y: number): void;
 };
 
 type Side = 'top' | 'right' | 'bottom' | 'left';
@@ -138,6 +140,7 @@ export function bindSpacing(hooks: Hooks) {
   let frame = 0;
   // Handle placement is worked out once when a drag starts, kept while it lasts and redone on release.
   let frozen: Layout | undefined;
+  let scales: { el: Element; sx: number; sy: number } | undefined;
   const controller = new AbortController();
   const signal = AbortSignal.any ? AbortSignal.any([controller.signal, hooks.signal]) : controller.signal;
 
@@ -304,9 +307,11 @@ export function bindSpacing(hooks: Hooks) {
     if (!visible) { if (drag) finish(true); return; }
     const el = element as HTMLElement;
     const rect = screenRect(el);
-    if (!rect.width || !rect.height || getComputedStyle(el).display === 'none') return;
     const css = getComputedStyle(el);
-    const sx = el.offsetWidth ? rect.width / el.offsetWidth : 1, sy = el.offsetHeight ? rect.height / el.offsetHeight : 1;
+    if (!rect.width || !rect.height || css.display === 'none') return;
+    // The page's zoom does not change mid-drag, so its first frame's ratio serves the rest.
+    const ratio = drag && scales?.el === el ? scales : (scales = { el, sx: el.offsetWidth ? rect.width / el.offsetWidth : 1, sy: el.offsetHeight ? rect.height / el.offsetHeight : 1 });
+    const { sx, sy } = ratio;
     const pad = sides(css, 'padding'), mar = sides(css, 'margin'), border = sides(css, 'border', '-width');
     const dpr = devicePixelRatio || 1, whole = (value: number) => Math.round(value * dpr) / dpr;
     const L = whole(rect.left), T = whole(rect.top), R = whole(rect.right), B = whole(rect.bottom);
@@ -518,6 +523,8 @@ export function bindSpacing(hooks: Hooks) {
     }
     if (drag && !replay) frozen = fresh;
     for (const { kind, side, node } of handles) {
+      // Mid-drag only the held handle's reading follows; the release names them all again.
+      if (drag && drag.source !== node) continue;
       const name = node.hasAttribute('data-all') ? `All ${kind} sides` : `${side[0].toUpperCase()}${side.slice(1)} ${kind}`;
       const now = round(at(kind, side));
       node.setAttribute('aria-label', name);
@@ -726,6 +733,9 @@ export function bindSpacing(hooks: Hooks) {
     node.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !hooks.enabled() || !hooks.selected()) return;
       event.preventDefault(); event.stopPropagation();
+      // A finger's touch area reaches past the 44px box; a tap outside it belongs to whatever is under it.
+      const box = node.getBoundingClientRect();
+      if (event.pointerType !== 'mouse' && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) { const at = clientPoint(event); hooks.pick(at.x, at.y); return; }
       if (begin(kind, side, node, event.pointerId, clientPoint(event))) node.setPointerCapture(event.pointerId);
     });
     node.addEventListener('focus', () => {
