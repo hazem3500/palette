@@ -124,7 +124,7 @@ export function designKeyboard(options: {
     }
     // Alt+↓ restarts a selection from Palette's own buttons too (where Escape leaves focus), but never inside fields, sliders or handles.
     const start = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && key === "arrowdown";
-    const chrome = start && path[0] instanceof Element && path[0].matches("button") && path.includes(options.host)
+    const chrome = start && path[0] instanceof Element && path[0].matches("button,.design-inspector__target") && path.includes(options.host)
       && !path.some(node => isElement(node) && node.matches("[popover],[role=listbox],[role=menu],[role=slider],.design-geometry__handle,.design-spacing__handle,.design-geometry__frame,[data-field-property]"));
     // The inspector's title holds focus after a pointer pick, so there the selection keys still apply, bar Tab, which enters the panel.
     const onTitle = path[0] instanceof Element && path[0].matches(".design-inspector__target") && key !== "tab";

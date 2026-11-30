@@ -7264,13 +7264,19 @@ export function initComments(options: CommentsOptions): CommentsController {
           toggleExpanded(false);
           // Closing the list must not drop focus to the page: stay on the toolbar button it started on, else land on one that shows.
           if (inside)
-            requestAnimationFrame(() => {
+            {
+              let tries = 0;
+              const settle = () => {
               const now = shadow.activeElement;
               if (now && now.getClientRects().length && !sidebar.contains(now)) return;
-              if (origin && toolbar.contains(origin) && origin.getClientRects().length) origin.focus({ preventScroll: true });
+              const back = origin && toolbar.contains(origin) && origin.getClientRects().length;
+              if (!back && ++tries < 30) return void requestAnimationFrame(settle);
+              if (back) origin.focus({ preventScroll: true });
               else
                 [...toolbar.querySelectorAll<HTMLElement>("button, [tabindex]")].find((node) => node.getClientRects().length)?.focus({ preventScroll: true });
-            });
+              };
+              requestAnimationFrame(settle);
+            }
         }
         return;
       }
