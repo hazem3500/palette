@@ -651,6 +651,8 @@ export function mountFrameSize(
         ArrowRight: [step, 0],
         ArrowLeft: [-step, 0],
         ...(both ? { ArrowDown: [0, step], ArrowUp: [0, -step] } : {}),
+        // The width slider also answers Page and Home/End, to its declared bounds.
+        ...(both ? {} : { PageUp: [100, 0], PageDown: [-100, 0], Home: [-Infinity, 0], End: [Infinity, 0] }),
       } as Record<string, Size>)[event.key];
       if (!delta) return;
       event.preventDefault();
