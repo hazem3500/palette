@@ -434,7 +434,7 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       const run = folding = panel.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: 200, easing: smooth });
       run.onfinish = run.oncancel = () => { if (folding === run) { folding = undefined; panel.style.overflow = ""; } };
     },
-    sync(dirty: (control: Element) => boolean) { if (element) { syncFields(bar, dirty); fit(); } },
+    sync(dirty: (control: Element) => boolean, only?: ReadonlySet<string>) { if (element) { syncFields(bar, dirty, only); if (!only) fit(); } },
     open,
     first: () => bar.querySelector<HTMLElement>("[data-property]"),
     destroy() { clearTimeout(dwell); cancelAnimationFrame(pending); motion?.cancel(); folding?.cancel(); bar.remove(); },

@@ -2,9 +2,10 @@ import { registerCustomField, inputValue, syncFields as syncCustom } from "./cus
 
 const groups = new WeakMap<Element, () => void>();
 /** As custom-field's syncFields, and a linked box whose edges stop agreeing (a one-side drag) shows each edge live. */
-export function syncFields(container: ParentNode, dirty: (control: Element) => boolean) {
-  for (const body of container.querySelectorAll(".design-box__body")) groups.get(body)?.();
-  syncCustom(container, dirty);
+export function syncFields(container: ParentNode, dirty: (control: Element) => boolean, only?: ReadonlySet<string>) {
+  // `only` (a drag in progress) refreshes just those properties' fields, and the boxes (padding, margin) they belong to.
+  for (const body of container.querySelectorAll(".design-box__body")) if (!only || only.has(body.parentElement?.getAttribute("aria-label")?.toLowerCase() ?? "")) groups.get(body)?.();
+  syncCustom(container, dirty, only);
 }
 import { fieldLabel } from "./field-label.js";
 import type { DesignTarget } from "./design-target.js";

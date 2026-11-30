@@ -272,7 +272,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,350: 44px margin and padding handles that never meet, and the Comment button's tap area on phones (9,296 -> 9,323).
 // 9,350 -> 9,365: the sheet's scroller pads its bottom by the footer's height (9,323 -> 9,362 measured on main 28de7a9 plus this change).
 // 9,365 -> 9,661: slider handles' announcements for undo and redo, and the host's keys for the handle group (9,362 -> 9,661 measured).
-if (report.optionalDesignMode.gzip > 9_661)
+// 9,661 -> 9,686: a drag refreshes only the field it is changing, and the full pass waits for release (9,661 -> 9,686 measured, +25).
+if (report.optionalDesignMode.gzip > 9_686)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).

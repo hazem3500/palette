@@ -74,8 +74,9 @@ let editing: Control | undefined;
  * Show current values in fields whose declaration changed outside them, as a fresh
  * render would: a geometry resize, Undo, Reset or Before/After. Fields being edited keep theirs.
  */
-export function syncFields(container: ParentNode, dirty: (control: Element) => boolean) {
+export function syncFields(container: ParentNode, dirty: (control: Element) => boolean, only?: ReadonlySet<string>) {
   for (const control of container.querySelectorAll<Control>(".design-field > [data-property]")) {
+    if (only && !only.has(control.dataset.property ?? "")) continue;
     const entry = fields.get(control);
     if (entry && control !== editing && !dirty(control) && (control.getRootNode() as Document).activeElement !== control && entry.declared() !== entry.seen) entry.refresh();
   }
