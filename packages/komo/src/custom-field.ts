@@ -142,7 +142,8 @@ export function inputValue(field: Field, control: Control): string | null {
   if (field.kind === "color") return validStyleValue(field.property, value);
   if (field.kind === "length") {
     if (!value) return null;
-    return validStyleValue(field.property, /^-?[\d.]+$/.test(value) ? `${value}px` : value);
+    // Bare numbers are pixels, each of a shorthand's ("10 24" is 10px 24px).
+    return validStyleValue(field.property, value.replace(/(^|\s)(-?[\d.]+)(?=\s|$)/g, "$1$2px"));
   }
   if (field.kind === "size" || field.property === "line-height") {
     if (!/^(auto|normal|(?:\d+(?:\.\d+)?)(?:px|%|vw|vh|rem|em)?)$/.test(value)) return null;

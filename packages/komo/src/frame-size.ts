@@ -457,7 +457,8 @@ export function mountFrameSize(
     change(size, actual, true, !separate, true);
     simulate.setAttribute("aria-checked", String(separate));
   });
-  hintFull.addEventListener("click", () => zoomTo(true));
+  // The pointer is on the hint, not the page, so 100% keeps the selection or the middle in place instead.
+  hintFull.addEventListener("click", () => { pointer = null; zoomTo(true); });
   // ⇧1 fits and ⇧0 shows 100% while Frame is on, also with focus in the simulated viewport,
   // except while typing or when one of Palette's own shortcuts uses the key.
   // Bubbling to the window, after Palette's own keys and never while shortcut help holds the keyboard.

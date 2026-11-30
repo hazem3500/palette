@@ -30,15 +30,14 @@ export const designModeStyles = `
 .design-inspector[data-state="closing"] { opacity:0; translate:0 4px; }
 .design-inspector button { cursor:pointer; }
 /* Header and icon buttons match the Comments panel's title and icons, on the inspector's 12px gutter. */
-.design-inspector__heading:focus { outline:none; }
+.design-inspector .design-inspector__heading:focus { outline:none; }
 .design-inspector__heading { flex:none; display:flex; align-items:center; gap:4px; min-height:54px; padding:0 8px 0 12px; }
 .design-inspector__identity { min-width:0; flex:1; display:flex; align-items:baseline; gap:6px; white-space:nowrap; }
 .design-inspector__parent { flex:0 99 auto; min-width:4ch; overflow:hidden; text-overflow:ellipsis; margin-left:-6px; padding:2px 6px; border-radius:7px; color:#909090; font-size:15px; font-weight:500; }
 .design-inspector__parent::after { content:'/'; margin-left:6px; color:#555; }
 .design-inspector__target { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; }
 .design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
-.design-inspector__back,.design-inspector__close,.design-inspector__fold,.design-inspector__actions button { display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
-.design-inspector__back,.design-inspector__close,.design-inspector__fold { flex:none; }
+.design-inspector__back,.design-inspector__close,.design-inspector__fold,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
 .design-inspector__back svg,.design-inspector__close svg,.design-inspector__fold svg,.design-inspector__actions svg { width:16px; height:16px; }
 .design-inspector__back svg { rotate:90deg; }
 .design-inspector__back[hidden] { display:none; }
@@ -86,6 +85,8 @@ export const designModeStyles = `
   .design-inspector__grab { display:block; position:absolute; top:0; left:50%; translate:-50% 0; width:96px; height:44px; touch-action:none; background:linear-gradient(#ffffff40,#ffffff40) 30px 12px/36px 4px no-repeat; }
   .design-inspector[data-empty] .design-inspector__identity { visibility:visible; }
   .design-inspector .design-field { height:34px; }
+  /* Comment pins stay under the sheet. */
+  :host(.design-active) .pins { z-index:0; }
 }
 @media (max-width:520px) and (pointer:coarse) { .design-inspector .design-field { height:44px; } }
 @media (prefers-reduced-motion:reduce) {

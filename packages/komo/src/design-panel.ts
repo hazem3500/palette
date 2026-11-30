@@ -1,5 +1,11 @@
-import { registerCustomField, inputValue } from "./custom-field.js";
-export { syncFields } from "./custom-field.js";
+import { registerCustomField, inputValue, syncFields as syncCustom } from "./custom-field.js";
+
+const groups = new WeakMap<Element, () => void>();
+/** As custom-field's syncFields, and a linked box whose edges stop agreeing (a one-side drag) shows each edge live. */
+export function syncFields(container: ParentNode, dirty: (control: Element) => boolean) {
+  for (const body of container.querySelectorAll(".design-box__body")) groups.get(body)?.();
+  syncCustom(container, dirty);
+}
 import { fieldLabel } from "./field-label.js";
 import type { DesignTarget } from "./design-target.js";
 import { designPanelStyles } from "./design-panel-styles.js";
@@ -271,11 +277,23 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
   }
   // Enter keeps the edit. In the quick bar it also keeps the field, its value selected for the next one; in the
   // panel it lets go, so Escape and Enter go back to the canvas.
+  // Letting go of a panel field lands on the selection frame, never on the page.
+  // A popup's own Escape reaches an unfocused field; focus stays where the popup puts it.
+  // The frame then stands in for the canvas, so the next Escape still leaves Design mode.
+  const letGo = () => {
+    const root = control.getRootNode() as Document | ShadowRoot;
+    if (root.activeElement !== control) return;
+    const frame = !control.closest(".design-quickbar") && root.querySelector?.<HTMLElement>(".design-geometry__frame");
+    if (!frame || !frame.getClientRects().length) return control.blur();
+    frame.dataset.landed = "";
+    frame.addEventListener("blur", () => delete frame.dataset.landed, { once: true });
+    frame.focus({ preventScroll: true });
+  };
   if (control instanceof HTMLInputElement)
     control.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       solve();
-      if (!control.closest(".design-quickbar")) return control.blur();
+      if (!control.closest(".design-quickbar")) return letGo();
       commit();
       control.select();
     });
@@ -283,12 +301,12 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     if (event.key !== "Escape") return;
     // Escape cancels the edit, then lets go of the text field, so the next one leaves Design mode.
     const typed = event.target === control;
-    if (!context.cancel) return typed && control.blur();
+    if (!context.cancel) return typed && letGo();
     event.preventDefault();
     event.stopImmediatePropagation();
     context.cancel(control, field.property);
     show();
-    if (typed) control.blur();
+    if (typed) letGo();
     queueMicrotask(() => {
       if (box.dataset.tokenMode !== "custom") box.querySelector<HTMLElement>(".design-token-binding select")?.focus();
     });
@@ -329,18 +347,27 @@ function boxGroup(context: PanelContext, name: string, whole: Field, parts: Fiel
   const body = document.createElement("div");
   body.className = "design-box__body";
   const values = () => parts.map((part) => valueFor(part, context.element));
-  let linked = new Set(values()).size === 1;
+  let linked = new Set(values()).size === 1, split = false;
+  // Linked edges that come apart elsewhere (a one-side drag) unlink on their own, and link again once they agree.
+  groups.set(body, () => {
+    if (body.contains((body.getRootNode() as Document | ShadowRoot).activeElement)) return;
+    const apart = new Set(values()).size > 1;
+    if (linked ? apart : split && !apart) { split = linked; linked = !linked; draw(); }
+  });
   const draw = () => {
     toggle.setAttribute("aria-pressed", String(linked));
     toggle.setAttribute("aria-label", linked ? `Edit ${name.toLowerCase()} one by one` : `Link ${name.toLowerCase()}`);
     toggle.title = toggle.getAttribute("aria-label")!;
     body.dataset.linked = String(linked);
     body.replaceChildren(...(linked ? [whole] : parts).map((field) => fieldControl(field, context)));
+    // The linked field takes CSS shorthand too: "10 24" sets top and bottom to 10, the sides to 24, and unlinks.
+    if (linked) body.querySelector("input")!.type = "text";
     void controls.then((module) => module?.enhance(body, context.element));
   };
   toggle.innerHTML = linkGlyph;
   toggle.addEventListener("click", () => {
     linked = !linked;
+    split = false;
     if (linked) {
       // Linking makes the edges agree, as one undoable change.
       const [first, ...rest] = values();

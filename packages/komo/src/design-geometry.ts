@@ -335,7 +335,7 @@ export function bindGeometry(hooks: Hooks) {
     const root = hooks.options.root, inspector = hooks.panel().closest('.design-inspector'), focused = root.activeElement;
     const popup = root.querySelector('.palette-select:popover-open,.palette-tokens:popover-open');
     const typing = !!focused && !!inspector?.contains(focused) && focused.matches('input,textarea,select,[contenteditable]');
-    surface.toggleAttribute('data-quiet', !gesture && (!!popup || typing || !!root.querySelector('.palette-color') || (!!inspector && over.includes(inspector))));
+    surface.toggleAttribute('data-quiet', !gesture && focused !== frame && (!!popup || typing || !!root.querySelector('.palette-color') || (!!inspector && over.includes(inspector))));
     surface.toggleAttribute('data-preview', !!popup && over.includes(popup));
     surface.toggleAttribute('data-near', !!outline && point.x > outline.left - NEAR && point.x < outline.right + NEAR && point.y > outline.top - NEAR && point.y < outline.bottom + NEAR);
     surface.toggleAttribute('data-active', !!gesture || surface.hasAttribute('data-dragging'));
@@ -609,7 +609,7 @@ export function bindGeometry(hooks: Hooks) {
     let seen = true;
     try { seen = !!localStorage.getItem('palette:geometry-moved'); } catch { /* No hint without storage. */ }
     text.textContent = [reason, still].filter(Boolean).join(' · ') || [...new Set([...done, ...[...gesture?.changes ?? [], ...moves, ...sizes].flatMap(change => change.effects)])].join(' · ')
-      || (seen || moved ? '' : 'Drag to reorder · M, then ⌥↑/⌥↓');
+      || (seen || moved || matchMedia('(pointer:coarse)').matches ? '' : 'Drag to reorder · M, then ⌥↑/⌥↓');
     const heading = panel.closest('.design-inspector')?.querySelector('.design-inspector__heading');
     if (heading && eye.parentElement !== heading) heading.querySelector('.design-inspector__fold')?.before(eye);
     text.hidden = !text.textContent;
@@ -700,7 +700,7 @@ export function bindGeometry(hooks: Hooks) {
     }
     const element = hooks.selected();
     let run: (() => void) | undefined;
-    if (!gesture && focused && event.key === 'Escape') run = () => frame.blur();
+    if (!gesture && focused && event.key === 'Escape' && !('landed' in frame.dataset)) run = () => frame.blur();
     else if (plain && event.key.toLowerCase() === 'm' && !focused && !typing && !path.includes(hooks.options.host) && surface.hasAttribute('data-on') && !hooks.options.reservedKey?.(event))
       run = () => frame.focus({ preventScroll: true });
     else if (focused && arrow && element && event.altKey && !event.ctrlKey && !event.metaKey && !gesture)

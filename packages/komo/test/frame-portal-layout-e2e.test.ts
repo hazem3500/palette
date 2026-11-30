@@ -280,4 +280,23 @@ describe.skipIf(!chrome).each(["shell", "shell-dynamic"])("viewport-unit app she
     expect(errors).toEqual([]);
     await page.close();
   });
+  it("repaints the frame behind the page when the page follows the OS into dark", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: "light" });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync("body{background:#fafafa}@media (prefers-color-scheme:dark){body{background:#141414}}");
+      document.adoptedStyleSheets = [sheet];
+    });
+    await page.goto(origin);
+    await page.waitForFunction(() => !!(window as any).palette && [...document.body.children].some((node) => node.shadowRoot?.querySelector(".frame-bar")));
+    await page.keyboard.press("l");
+    const behind = () => page.evaluate(() => document.querySelector("main")!.style.background);
+    await expect.poll(behind).toBe("rgb(250, 250, 250)");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expect.poll(behind).toBe("rgb(20, 20, 20)");
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });

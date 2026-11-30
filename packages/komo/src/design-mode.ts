@@ -155,6 +155,9 @@ export function createDesignMode(options: DesignModeOptions) {
   let resume: [DesignTarget, string] | null = null;
   // Editing stays undecorated until the canvas is targeted again.
   let decorating = true;
+  // Editing in the panel quiets the canvas, except that a panel text field, and the selection frame it lets go
+  // onto, keep the selection outlined and its frame ready; popups, their search, Before and hover stay quiet.
+  const typing = () => !!options.root.activeElement?.matches(".design-field>input:not([type=color]),.design-geometry__frame");
   let closeTimer = 0;
   let selected: DesignTarget | null = null;
   let hovered: DesignTarget | null = null;
@@ -196,7 +199,7 @@ export function createDesignMode(options: DesignModeOptions) {
     if (listeners.signal.aborted) return;
     geometry = module.bindGeometry({
       options, signal: listeners.signal, selected: () => selected,
-      enabled: () => active && decorating && !showingBefore && !textTools?.element,
+      enabled: () => active && (decorating || typing()) && !showingBefore && !textTools?.element,
       remember, track, history, update: updateActions, select,
       tokens: () => reactPanelModule, panel: () => controls,
       before: () => showingBefore,
@@ -428,7 +431,7 @@ export function createDesignMode(options: DesignModeOptions) {
     if (!quick) return;
     const mode = quickMode();
     // On the compact sheet the bar is the folded inspector; beside the selection it hides with the handles.
-    const shown = active && selected?.isConnected && (mode === "sheet" ? panel.hasAttribute("data-folded") : decorating && !showingBefore && !textTools?.element);
+    const shown = active && selected?.isConnected && (mode === "sheet" ? panel.hasAttribute("data-folded") : (decorating || controls.contains(options.root.activeElement)) && !showingBefore && !textTools?.element);
     if (!shown) return quick.hide();
     quick.open.hidden = !panel.hasAttribute("data-folded");
     quick.place(screenRect(selected!), retarget || viewportMoved, mode, (node) => pendingSlot.before(node), () => panel.hidden ? null : panel.getBoundingClientRect());
@@ -464,7 +467,7 @@ export function createDesignMode(options: DesignModeOptions) {
   }
   /** Draw the outline; only a newly picked or hovered target (`retarget`) may move the panel. */
   function outlineFor(element: DesignTarget | null, kind: "hover" | "selected", retarget = false, marker = outline) {
-    if (!active || !decorating || !element?.isConnected) {
+    if (!active || !(decorating || kind === "selected" && typing()) || !element?.isConnected) {
       marker.hidden = true;
       return;
     }
@@ -557,13 +560,16 @@ export function createDesignMode(options: DesignModeOptions) {
     for (const button of [fold, grab]) button.setAttribute("aria-expanded", String(!panel.hasAttribute("data-folded")));
     fold.setAttribute("aria-label", panel.hasAttribute("data-folded") ? "Expand inspector" : "Collapse inspector");
     placeQuick(false);
+    // The opened sheet covers more of the page; bring the selection into the room above it.
+    if (changed && !value && selected) reveal(selected);
   }
   /** On compact screens the inspector is a bottom sheet; keep the selection above it. */
   function reveal(element: DesignTarget) {
     if (!compact()) return;
     requestAnimationFrame(() => {
       const rect = screenRect(element);
-      const limit = panel.getBoundingClientRect().top - 12;
+      // A sheet still gliding into place reads its resting top.
+      const limit = Math.min(panel.getBoundingClientRect().top, innerHeight - 12 - panel.offsetHeight) - 12;
       if (rect.top >= 12 && rect.bottom <= limit) return;
       window.scrollBy({
         top: rect.top - Math.max(12, (limit - rect.height) / 2),
@@ -688,6 +694,7 @@ export function createDesignMode(options: DesignModeOptions) {
   }
   function setActive(value: boolean) {
     if (!value) {
+      refocus?.(false);
       cancelPreview();
       textTools?.finish();
       if (active) {

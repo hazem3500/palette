@@ -18,7 +18,7 @@ const calm = () => !reduced || reduced.matches;
 const live = import("./live-colors.js").catch(() => null);
 const controls = import("./field-controls.js").catch(() => null);
 
-export const quickBarStyles = `.design-quickbar{position:fixed;z-index:8;top:0;left:0;display:flex;align-items:center;gap:4px;box-sizing:border-box;padding:4px;border-radius:10px;background:#0d0d0d;box-shadow:0 0 0 1px #ffffff26,0 10px 30px #0000004d,0 2px 6px #00000033;color:#e9e6e1;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color-scheme:dark;white-space:nowrap;pointer-events:none;transition:opacity .12s ease}.design-quickbar[hidden]{display:none}.design-quickbar>.design-field{flex:none;width:calc(var(--lead,24px) + var(--chars,7)*1ch + 22px);margin-top:0!important}.design-quickbar>.design-field--color{width:112px}.design-quickbar .design-field__label{width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%);pointer-events:none}.design-quickbar .design-field:has(.design-field__glyph)>input{padding-left:var(--lead)}.design-quickbar__open{flex:none;display:grid;place-items:center;height:28px;margin-left:2px;padding:0 10px;border:0;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font:inherit;font-size:11px;font-weight:500;cursor:pointer}.design-quickbar__key{flex:none;margin:0 4px 0 2px;padding:0 4px;border-radius:4px;box-shadow:inset 0 0 0 1px #ffffff1f;font:500 10px/16px inherit;font-family:inherit}.design-quickbar:focus-within .design-quickbar__key{visibility:hidden}@media (hover:hover) and (pointer:fine){.design-quickbar__open:hover{background:#ffffff1a;color:#fff}}@media (pointer:coarse){.design-quickbar__key{display:none}}.design-quickbar:focus-visible,.design-quickbar :focus-visible{outline:2px solid var(--accent,#bda6ef);outline-offset:2px}.design-quickbar>*{pointer-events:none}.design-quickbar:is([data-armed],[data-mode=sheet])>*{pointer-events:auto}.design-quickbar__key,.design-quickbar .design-field__unit{color:#8f8b86}.design-quickbar[data-faded]:not([data-armed],:focus-within){opacity:.6}.design-quickbar[data-mode=sheet]{position:static;flex-wrap:wrap;gap:6px;margin:0 12px 12px;padding:0;background:none;box-shadow:none;border-radius:0;opacity:1}.design-quickbar[data-mode=sheet]>.design-field{flex:1 1 72px;width:auto;height:34px}@media (pointer:coarse){.design-quickbar[data-mode=sheet]>.design-field{height:44px}}.design-quickbar[data-mode=sheet] :is(.design-quickbar__open,.design-quickbar__key){display:none}.design-quickbar[data-mode=sheet]>.design-field--color{flex-basis:120px}.design-quickbar__open[hidden]{display:none}.design-quickbar>.design-field{transition:opacity .12s ease}.design-quickbar[data-upgrading]>.design-field{opacity:0;transition:none}@media (prefers-reduced-motion:reduce){.design-quickbar,.design-quickbar>.design-field{transition:none}}@media (max-width:520px){.design-inspector__heading{touch-action:none}}@media (max-width:520px) and (pointer:coarse){.design-inspector .design-inspector__back,.design-inspector .design-inspector__close,.design-inspector .design-inspector__fold{min-width:44px;height:44px;-webkit-tap-highlight-color:transparent}}`;
+export const quickBarStyles = `.design-quickbar{position:fixed;z-index:8;top:0;left:0;display:flex;align-items:center;gap:4px;box-sizing:border-box;padding:4px;border-radius:10px;background:#0d0d0d;box-shadow:0 0 0 1px #ffffff26,0 10px 30px #0000004d,0 2px 6px #00000033;color:#e9e6e1;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Inter","Segoe UI",sans-serif;color-scheme:dark;white-space:nowrap;pointer-events:none;transition:opacity .12s ease}.design-quickbar[hidden]{display:none}.design-quickbar>.design-field{flex:none;width:calc(var(--lead,24px) + var(--chars,7)*1ch + 22px);margin-top:0!important}.design-quickbar>.design-field--color{width:112px}.design-quickbar .design-field__label{width:1px!important;height:1px!important;overflow:hidden;clip-path:inset(50%);pointer-events:none}.design-quickbar .design-field:has(.design-field__glyph)>input{padding-left:var(--lead)}.design-quickbar__open{flex:none;display:grid;place-items:center;height:28px;margin-left:2px;padding:0 10px;border:0;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font:inherit;font-size:11px;font-weight:500;cursor:pointer}.design-quickbar__key{flex:none;margin:0 4px 0 2px;padding:0 4px;border-radius:4px;box-shadow:inset 0 0 0 1px #ffffff1f;font:500 10px/16px inherit;font-family:inherit}.design-quickbar__key{display:grid;justify-items:center}.design-quickbar__key:before{content:"F2"}.design-quickbar__key:after{content:"Esc";visibility:hidden}.design-quickbar__key:before,.design-quickbar__key:after{grid-area:1/1}.design-quickbar:focus-within .design-quickbar__key:before{visibility:hidden}.design-quickbar:focus-within .design-quickbar__key:after{visibility:visible}@media (hover:hover) and (pointer:fine){.design-quickbar__open:hover{background:#ffffff1a;color:#fff}}@media (pointer:coarse){.design-quickbar__key{display:none}}.design-quickbar:focus-visible,.design-quickbar :focus-visible{outline:2px solid var(--accent,#bda6ef);outline-offset:2px}.design-quickbar>*{pointer-events:none}.design-quickbar:is([data-armed],[data-mode=sheet])>*{pointer-events:auto}.design-quickbar__key,.design-quickbar .design-field__unit{color:#8f8b86}.design-quickbar[data-faded]:not([data-armed],:focus-within){opacity:.6}.design-quickbar[data-mode=sheet]{position:static;flex-wrap:wrap;gap:6px;margin:0 12px 12px;padding:0;background:none;box-shadow:none;border-radius:0;opacity:1}.design-quickbar[data-mode=sheet]>.design-field{flex:1 1 72px;width:auto;height:34px}@media (pointer:coarse){.design-quickbar[data-mode=sheet]>.design-field{height:44px}}.design-quickbar[data-mode=sheet] :is(.design-quickbar__open,.design-quickbar__key){display:none}.design-quickbar[data-mode=sheet]>.design-field--color{flex-basis:120px}.design-quickbar__open[hidden]{display:none}.design-quickbar>.design-field{transition:opacity .12s ease}.design-quickbar[data-upgrading]>.design-field{opacity:0;transition:none}@media (prefers-reduced-motion:reduce){.design-quickbar,.design-quickbar>.design-field{transition:none}}@media (max-width:520px){.design-inspector__heading{touch-action:none}}@media (max-width:520px) and (pointer:coarse){.design-inspector .design-inspector__back,.design-inspector .design-inspector__close,.design-inspector .design-inspector__fold{min-width:44px;height:44px;-webkit-tap-highlight-color:transparent}}`;
 
 export function createQuickBar(options: { mount: ParentNode; host: Element; signal: AbortSignal; open(): void; leave(): void; setFolded(value: boolean): void }) {
   const bar = document.createElement("div");
@@ -33,7 +33,6 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   const key = document.createElement("kbd");
   key.className = "design-quickbar__key";
   key.ariaHidden = "true";
-  key.textContent = "F2";
   // Escape steps outward: from a field (after it cancels its edit) to the bar itself, then out to the
   // inspector's heading. Design mode stays open (design-mode.ts); focus never lands on Close.
   bar.tabIndex = -1;
@@ -53,6 +52,32 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     if (from !== bar) from.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: event.code, bubbles: true, cancelable: true }));
     setTimeout(() => { stepping = false; fit(); if (from !== bar) bar.focus({ preventScroll: true }); else options.leave(); });
   }, { capture: true, signal: options.signal });
+  // The floating bar sits outside the panel in focus order, so Tab past its last field goes on into the
+  // inspector's fields and Shift+Tab before its first goes back to the selection; focus never falls to the page.
+  const stops = (scope: ParentNode | null | undefined, skip = "") => [...scope?.querySelectorAll<HTMLElement>(`:is(input,button,select,[tabindex]:not([tabindex='-1'])):not(:disabled${skip})`) ?? []]
+    .filter(node => node.getClientRects().length);
+  bar.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || bar.dataset.mode !== "float" || event.altKey || event.ctrlKey || event.metaKey) return;
+    const all = stops(bar), at = (options.mount as ShadowRoot).activeElement as HTMLElement | null;
+    const next = event.shiftKey
+      ? (at === bar || at === all[0]) && (options.mount.querySelector<HTMLElement>(".design-geometry__frame") ?? 0)
+      : at === all.at(-1) && (firstControl() ?? 0);
+    if (next === false) return;
+    event.preventDefault();
+    if (next && next.getClientRects().length) next.focus({ preventScroll: true });
+    else options.leave();
+  }, { signal: options.signal });
+  const firstControl = () => {
+    const panel = options.mount.querySelector(".design-inspector");
+    return stops(panel?.querySelector(".design-inspector__controls"))[0] ?? stops(panel, ",.design-inspector__close")[0];
+  };
+  // And Shift+Tab from that first inspector stop comes back to the bar's last field.
+  options.mount.addEventListener("keydown", (event) => {
+    const key = event as KeyboardEvent, last = stops(bar).at(-1);
+    if (key.key !== "Tab" || !key.shiftKey || bar.hidden || bar.dataset.mode !== "float" || !last || key.composedPath()[0] !== firstControl()) return;
+    key.preventDefault();
+    last.focus({ preventScroll: true });
+  }, { signal: options.signal });
   // F2 with a selection (also inside Frame's viewport) moves into the first field, its value selected; plain Enter
   // already posts a comment. A text field, in the app or in Palette, keeps F2.
   onPage(options.host, "keydown", (event: KeyboardEvent) => {

@@ -246,6 +246,80 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
+  it("draws no focus ring on the inspector heading that D focuses", async () => {
+    const { page, errors } = await open("dark");
+    const ring = await page.locator(".design-inspector__heading").evaluate(node => {
+      const root = node.getRootNode() as ShadowRoot;
+      return { focused: root.activeElement === node, outline: getComputedStyle(node).outlineStyle };
+    });
+    expect(ring).toEqual({ focused: true, outline: "none" });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("tabs on into the inspector and Shift+Tabs back to the selection; focus never drops to the page", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const where = () => page.evaluate(() => {
+      const host = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!;
+      const node = host.shadowRoot!.activeElement as HTMLElement | null;
+      if (!node) return document.activeElement === document.body ? "body" : "page";
+      return node.closest(".design-quickbar") ? "bar" : node.closest(".design-inspector__controls") ? "controls"
+        : node.matches(".design-geometry__frame") ? "frame" : node.closest(".design-inspector__heading") ? "heading" : "other";
+    });
+    const selected = () => page.locator(".design-inspector__target").textContent();
+    const before = await selected();
+    // The fill's picker is the bar's first stop; Shift+Tab from it leaves for the selection.
+    await page.locator(field("background-color")).focus();
+    await page.keyboard.press("Shift+Tab");
+    expect(await page.evaluate(() => [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!.activeElement?.getAttribute("type"))).toBe("color");
+    await page.keyboard.press("Shift+Tab");
+    expect(["frame", "heading"]).toContain(await where());
+    expect(await selected()).toBe(before);
+    await page.locator(`${bar} [data-property]`).last().focus();
+    for (let step = 0; step < 6 && await where() === "bar"; step++) await page.keyboard.press("Tab");
+    expect(await where()).toBe("controls");
+    expect(await selected()).toBe(before);
+    // Shift+Tab from that first inspector field comes back to the bar's last stop.
+    await page.keyboard.press("Shift+Tab");
+    expect(await where()).toBe("bar");
+    // Polled, so a late redraw of the bar under load settles; a miss names both elements.
+    await expect.poll(() => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      const stops = [...root.querySelectorAll<HTMLElement>(".design-quickbar :is(input,button,select,[tabindex]:not([tabindex='-1'])):not(:disabled)")].filter(node => node.getClientRects().length);
+      const name = (node: Element | null | undefined) => node ? `${node.localName}.${node.className}[${node.getAttribute("aria-label") ?? node.getAttribute("data-property") ?? ""}]` : "none";
+      return root.activeElement === stops.at(-1) || `${name(root.activeElement)} vs ${stops.map(name).join(" | ")}`;
+    }), { timeout: 2000 }).toBe(true);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("keeps the selection outlined while a panel field takes focus, and Enter or Escape there lands on the selection frame", async () => {
+    const { page, errors } = await open("dark");
+    await pick(page, "#card");
+    const outlined = () => page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      return [...root.querySelectorAll<HTMLElement>(".design-outline:not([data-kind=hover])")].some(node => !node.hidden && node.getClientRects().length > 0);
+    });
+    const active = () => page.evaluate(() => [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!.activeElement?.className ?? "page");
+    expect(await outlined()).toBe(true);
+    const input = page.locator('.design-inspector [data-property="border-radius"]').first();
+    await input.click();
+    await frames(page);
+    expect(await outlined()).toBe(true);
+    await input.fill("7px");
+    expect(await outlined()).toBe(true);
+    await input.press("Enter");
+    await expect.poll(active).toContain("design-geometry__frame");
+    await input.click();
+    await input.fill("9px");
+    await input.press("Escape");
+    await expect.poll(active).toContain("design-geometry__frame");
+    expect(await outlined()).toBe(true);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
   it.each(["light", "dark"] as const)("matches the inspector's dark chrome on a %s page, with readable fields", async theme => {
     const { page, errors } = await open(theme);
     await pick(page, "#card");
@@ -264,6 +338,28 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     const ratios = await contrasts(page);
     expect(ratios.length).toBeGreaterThanOrEqual(3);
     for (const ratio of ratios) expect(ratio).toBeGreaterThanOrEqual(4.5);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("on a phone, a tap draws no measuring guides or desktop drag hint, and comment pins stay under the sheet", async () => {
+    const { page, errors } = await open("dark", { width: 390, height: 844 }, "reduce", true);
+    await page.locator("#card").tap();
+    await page.locator(`${bar}:not([hidden]) [data-property="border-radius"]`).waitFor();
+    await frames(page);
+    await frames(page);
+    const state = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-quickbar"))!.shadowRoot!;
+      const shown = (selector: string) => [...root.querySelectorAll<HTMLElement>(selector)].filter(node => !node.hidden && node.getClientRects().length);
+      return {
+        guides: shown(".design-spacing__label[data-kind=measure], .design-spacing__line").length,
+        hint: root.querySelector(".design-geometry-note")?.textContent ?? "",
+        pins: getComputedStyle(root.querySelector(".pins")!).zIndex,
+      };
+    });
+    expect(state.guides).toBe(0);
+    expect(state.hint).not.toContain("Drag to reorder");
+    expect(state.pins).toBe("0");
     expect(errors).toEqual([]);
     await page.close();
   });
@@ -637,6 +733,15 @@ describe.skipIf(!chrome)("Design quick bar", () => {
       if (box.width) { expect(box.width).toBeGreaterThanOrEqual(44); expect(box.height).toBeGreaterThanOrEqual(44); }
     }
     expect((await rect(page, ".design-inspector__fold")).width).toBeGreaterThanOrEqual(44);
+    // Unfolded, the spacing fields, their link toggles, the eye and Edit text are as easy to hit.
+    await page.locator(".design-inspector__fold").click();
+    await expect.poll(() => page.locator(".design-inspector").getAttribute("data-folded")).toBeNull();
+    const sizes = await page.locator(".design-inspector").evaluate(node => [".design-box__body .design-field", ".design-box__link", ".design-inspector__eye", ".design-text-edit"]
+      .flatMap(selector => [...node.querySelectorAll(selector)].filter(item => item.getClientRects().length)
+        .map(item => { const box = item.getBoundingClientRect(); return [selector, Math.min(box.width, box.height)] as const; })));
+    expect(new Set(sizes.map(([selector]) => selector)).size).toBe(4);
+    expect(sizes.filter(([, size]) => size < 44)).toEqual([]);
+    if (shots) await page.screenshot({ path: join(shots, "r11-phone-targets-390.png"), fullPage: false });
     expect(errors).toEqual([]);
     await page.close();
   });

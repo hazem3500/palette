@@ -5,7 +5,7 @@ import { createDesignMode } from "../src/design-mode.js";
 let controller: ReturnType<typeof createDesignMode>;
 afterEach(() => { controller?.destroy(); vi.unstubAllGlobals(); document.body.replaceChildren(); });
 
-it("keeps both decorations suppressed through edits, redraws and comparisons until canvas targeting", async () => {
+it("keeps the selection outlined while a panel field has focus, and both decorations suppressed through other panel controls and comparisons until canvas targeting", async () => {
   document.body.innerHTML = '<main><div id="target" tabindex="0">Target</div><p id="next">Next</p></main><div id="chrome"></div>';
   const target = document.querySelector<HTMLElement>("#target")!;
   const next = document.querySelector<HTMLElement>("#next")!;
@@ -32,8 +32,10 @@ it("keeps both decorations suppressed through edits, redraws and comparisons unt
   expect(markers.every(marker => !marker.hidden)).toBe(true);
   const width = root.querySelector<HTMLInputElement>('[data-property="width"]')!;
   const before = target.getAttribute("style");
+  // A focused panel field quiets the hover outline; the selection stays outlined.
+  const quiet = () => !markers[0].hidden && markers[1].hidden;
   width.focus();
-  expect(markers.every(marker => marker.hidden)).toBe(true);
+  expect(quiet()).toBe(true);
   expect(target.getAttribute("style")).toBe(before);
   width.value = "320";
   width.dispatchEvent(new Event("input", { bubbles: true }));
@@ -43,17 +45,19 @@ it("keeps both decorations suppressed through edits, redraws and comparisons unt
   window.dispatchEvent(new Event("resize"));
   await Promise.resolve();
   flush();
-  expect(markers.every(marker => marker.hidden)).toBe(true);
+  expect(quiet()).toBe(true);
   expect(root.querySelector(".design-inspector__target")!.textContent).toContain("target");
   const sides = root.querySelectorAll<HTMLButtonElement>(".design-inspector__compare button");
-  sides[0].click(); flush();
+  // A real click moves focus to the button it presses.
+  sides[0].focus(); sides[0].click(); flush();
   expect(markers.every(marker => marker.hidden)).toBe(true);
-  sides[1].click(); flush();
+  sides[1].focus(); sides[1].click(); flush();
   expect(markers.every(marker => marker.hidden)).toBe(true);
   move(next);
   expect(markers.every(marker => !marker.hidden)).toBe(true);
   expect(markers[0].style.width).toBe("320px");
-  root.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!.click(); flush();
+  const undo = root.querySelector<HTMLButtonElement>('[aria-label="Undo"]')!;
+  undo.focus(); undo.click(); flush();
   expect(markers.every(marker => marker.hidden)).toBe(true);
   expect(target.getAttribute("style")).toBe(before);
   move(target);
