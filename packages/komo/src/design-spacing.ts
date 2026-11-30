@@ -40,6 +40,7 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-inspector__heading:has(>.design-spacing__route:not([hidden])){flex-wrap:wrap;padding-bottom:8px}
 .design-inspector__heading:has(>.design-spacing__route:not([hidden]))::after{content:'';flex-basis:100%;order:1}
 .design-inspector__heading>.design-spacing__route{order:2;margin-left:auto}
+.design-inspector__heading>.design-spacing__route~.design-spacing__route{margin-left:8px}
 :host(.design-active[data-palette-overlays-hidden]) .design-spacing{visibility:hidden}
 .design-spacing>*{position:fixed;left:0;top:0;box-sizing:border-box;transform-origin:0 0;will-change:transform}
 .design-spacing__band{width:1px;height:1px}
@@ -52,6 +53,8 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__label[data-kind=padding]{color:#b8e6b8}.design-spacing__label[data-kind=margin]{color:#ffd0a0}
 :host(.light) .design-spacing__label[data-kind=padding]{color:#1f6a29}:host(.light) .design-spacing__label[data-kind=margin]{color:#8f4a06}
 .design-spacing__label[data-kind=measure]{background:var(--sp-red);color:var(--sp-ink);box-shadow:none}
+.design-spacing__route[data-kind=padding]{border-color:var(--sp-pad);color:#b8e6b8}
+:host(.light) .design-spacing__route[data-kind=padding]{color:#1f6a29}
 .design-spacing__route{pointer-events:auto;min-width:44px;min-height:44px;padding:0 14px;border:1.5px solid var(--sp-mar);border-radius:22px;background:#1c1c1ce6;color:#ffd0a0;font:600 12px system-ui,sans-serif;white-space:nowrap}
 :host(.light) .design-spacing__route{background:#fffffff2;color:#8f4a06}
 .design-spacing__handle{pointer-events:auto;touch-action:none;width:var(--hit);height:var(--hit)}
@@ -80,7 +83,7 @@ type Layout = {
 
 type Drag = {
   element: DesignTarget; kind: Kind; side: Side; pointer: number; source: Element; all: boolean;
-  x: number; y: number; start: Record<Side, number>; scale: number;
+  x: number; y: number; start: Record<Side, number>; scale: number; min: number;
   before: Map<string, ReturnType<typeof inlineStyleSnapshot>>;
   values: Map<string, string>;
   release?: () => void;
@@ -106,13 +109,18 @@ export function bindSpacing(hooks: Hooks) {
   const links = Object.fromEntries((['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => [`${kind}-${side}`, make('link', { kind })]))) as Record<string, HTMLElement>;
   const values = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('label', { kind, side }) })));
   const handles = (['margin', 'padding'] as Kind[]).flatMap(kind => SIDES.map(side => ({ kind, side, node: make('handle', { kind, side }) })));
-  // A margin handle a phone has no clear spot for is still reachable: this chip opens the Margin fields one side at a time.
-  const route = surface.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'design-spacing__route', textContent: 'Margins' }));
-  route.setAttribute('aria-label', 'Edit each margin side');
-  route.hidden = true;
-  // The chip appears under the tap that selected the box; that tap's own click must not press it.
-  let routeAt = 0;
-  route.addEventListener('click', () => performance.now() - routeAt > 400 && route.dispatchEvent(new CustomEvent('palette-margin-sides', { bubbles: true, composed: true })));
+  // A margin or padding handle a phone has no clear spot for is still reachable: a chip opens that kind's fields one side at a time.
+  const chip = (kind: Kind, text: string, label: string) => {
+    const node = surface.appendChild(Object.assign(document.createElement('button'), { type: 'button', className: 'design-spacing__route', textContent: text }));
+    node.dataset.kind = kind;
+    node.setAttribute('aria-label', label);
+    node.hidden = true;
+    // The chip appears under the tap that selected the box; that tap's own click must not press it.
+    const chipped = { node, at: 0 };
+    node.addEventListener('click', () => performance.now() - chipped.at > 400 && node.dispatchEvent(new CustomEvent(`palette-${kind}-sides`, { bubbles: true, composed: true })));
+    return chipped;
+  };
+  const chips: Record<Kind, ReturnType<typeof chip>> = { margin: chip('margin', 'Margins', 'Edit each margin side'), padding: chip('padding', 'Padding', 'Edit each padding side') };
   let seen: Rect | undefined;
   // The resize areas, comment pins and fixed bars of the last touch pass: the chip keeps clear of them.
   let avoid: Array<[number, number, number, number]> = [];
@@ -131,6 +139,9 @@ export function bindSpacing(hooks: Hooks) {
   const controller = new AbortController();
   const signal = AbortSignal.any ? AbortSignal.any([controller.signal, hooks.signal]) : controller.signal;
 
+  // The range a focused handle reports, fixed when focus arrives so End and the arrows share it until focus leaves.
+  const ranges = new Map<HTMLElement, [number, number]>();
+  const rangeOf = (kind: Kind, now: number): [number, number] => [kind === 'margin' && now < 0 ? Math.min(now * 2, now - 100) : 0, Math.max(now * 2, now + 100)];
   let unplaced = new Set<HTMLElement>();
   // The combined padding handle found no clear spot this pass.
   let noRoom = false;
@@ -237,39 +248,45 @@ export function bindSpacing(hooks: Hooks) {
     try { paint(); } finally {
       const box = seen as Rect | undefined;
       for (const node of unplaced) node.hidden = true;
-      // On a phone, a margin side with no spot to hold its handle gets the chip, mid-box where no handle sits.
-      // A drag keeps the chip away: it would jump onto the card under the finger.
-      const missing = touch && !drag && !!box && (noRoom || handles.some(h => h.kind === 'margin' && unplaced.has(h.node)));
-      if (missing && route.hidden) routeAt = performance.now();
-      route.hidden = !missing;
-      if (missing && box) {
+      // On a phone, a side with no spot to hold its handle gets a chip, mid-box where no handle sits.
+      // A drag keeps the chips away: they would jump onto the card under the finger.
+      const wanted: Record<Kind, boolean> = {
+        margin: touch && !drag && !!box && handles.some(h => h.kind === 'margin' && unplaced.has(h.node)),
+        padding: touch && !drag && !!box && noRoom,
+      };
+      const kept: Array<[number, number, number, number]> = [];
+      for (const kind of ['margin', 'padding'] as Kind[]) {
+        const entry = chips[kind], route = entry.node;
+        if (wanted[kind] && route.hidden) entry.at = performance.now();
+        route.hidden = !wanted[kind];
+        if (!wanted[kind] || !box) continue;
         const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
         const x = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
         // Mid-box on a card with room between its padding handles, else under or above it: the first spot clear of every handle shown.
         const roomy = box.bottom - box.top >= 160 && box.right - box.left >= w + 120;
-        // The chip never sits on page text, a button or link, a comment pin or a pinned bar; with no clear spot the sheet's own margin fields stand in.
+        // A chip never sits on page text, a button or link, a comment pin or a pinned bar; with no clear spot the sheet's own fields stand in.
         const page = obstaclesFor(hooks.selected()!, vw, vh), doc = hooks.selected()!.ownerDocument;
         const clickable = [...doc.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,summary,[role=button],[role=link],[onclick]')]
           .filter(node => !hooks.options.host.contains(node)).map(node => node.getBoundingClientRect())
           .filter(r => r.width && r.height && r.bottom > 0 && r.top < vh).map(r => [r.left, r.top, r.right, r.bottom] as [number, number, number, number]);
-        const shown = [...handles.filter(h => !unplaced.has(h.node)).map(h => { const r = h.node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as [number, number, number, number]; }), ...avoid, ...page.texts, ...page.own, ...clickable];
-        // The chip stays on the selected element's own edge: never over a neighbouring card or section.
+        const shown = [...handles.filter(h => !unplaced.has(h.node)).map(h => { const r = h.node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as [number, number, number, number]; }), ...avoid, ...page.texts, ...page.own, ...clickable, ...kept];
+        // A chip stays on the selected element's own edge: never over a neighbouring card or section.
         const own = (px: number, py: number) => {
           const hit = doc === document ? doc.elementsFromPoint(px, py).find(node => !hooks.options.host.contains(node)) : undefined;
           return !hit || doc !== document || hit.contains(hooks.selected()!) || hooks.selected()!.contains(hit);
         };
-        const free = (top: number) => !shown.some(box => x - 4 < box[2] && box[0] < x + w + 4 && top - 4 < box[3] && box[1] < top + 48)
+        const free = (top: number) => !shown.some(other => x - 4 < other[2] && other[0] < x + w + 4 && top - 4 < other[3] && other[1] < top + 48)
           && [[x + 4, top + 4], [x + w - 4, top + 4], [x + w / 2, top + 24], [x + 4, top + 44], [x + w - 4, top + 44]].every(([px, py]) => own(px, py));
         const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom - 56, box.bottom + 8, box.top - 56]
           .map(top => Math.min(Math.max(top, 8), vh - 52));
         const y = spots.find(free);
-        // With no clear spot on the page the chip rides on its own row in the sheet's header, where it covers nothing and leaves the name whole.
+        // With no clear spot on the page a chip rides on its own row in the sheet's header, where it covers nothing and leaves the name whole.
         const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
         if (y === undefined && header) { header.append(route); route.style.transform = 'none'; }
         else {
           if (route.parentElement !== surface) surface.append(route);
           if (y === undefined) route.hidden = true;
-          else route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+          else { route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; kept.push([x, y, x + w, y + 44]); }
         }
       }
       rove.sync();
@@ -453,17 +470,27 @@ export function bindSpacing(hooks: Hooks) {
         const all = own('padding', 'top');
         let spot: [number, number] | undefined, least = Infinity;
         const cx = (L + R) / 2, cy = (T + B) / 2;
-        // On a box tall enough for text, the handle keeps off its middle line, nearer the bottom edge; a box too small to clear every dot lets it come as near as the dot's own size, then cover one.
+        // Its whole 44 by 44 target stays off every rendered resize area, spacing handle, comment pin and pinned bar; nothing clear means no handle.
+        const rendered = [...root.querySelectorAll<HTMLElement>('.design-geometry__handle')].filter(node => node.getClientRects().length && !node.hidden).map(node => {
+          const r = node.getBoundingClientRect();
+          return [r.left, r.top, r.right, r.bottom] as Box;
+        });
+        const spacingHandles = handles.filter(h => h.node !== all && !h.node.hidden && !unplaced.has(h.node)).map(h => {
+          const r = h.node.getBoundingClientRect();
+          return [r.left, r.top, r.right, r.bottom] as Box;
+        });
+        const barred: Box[] = [...zones, ...rendered, ...placed, ...spacingHandles, ...pins, ...pinned];
+        // On a box tall enough for text, the handle keeps off its middle line, nearer the bottom edge.
         const rows = [0, ...Array.from({ length: Math.floor(h / 22) }, (_, i) => (i + 1) * 11), Math.max(0, h / 2 - 5)];
-        for (const halo of [HALO, 5, -30]) {
-          for (let dx = 0; dx <= Math.max(0, w / 2); dx += 3) for (const dy of rows) for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
-            const x = clampX(cx + sx * dx), y = clampY(cy + sy * dy), extra = price(x, y, true, undefined, halo);
-            const cost = (extra ?? 0) + dx + dy + (h >= 40 && dy < 14 ? 30 : 0) + (h >= 40 && sy < 0 ? 20 : 0);
-            if (extra !== undefined && cost < least) { least = cost; spot = [x, y]; }
-          }
-          if (spot) break;
+        for (let dx = 0; dx <= Math.max(0, w / 2); dx += 3) for (const dy of rows) for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+          const x = clampX(cx + sx * dx), y = clampY(cy + sy * dy);
+          if (x < L || x > R || y < T || y > B) continue;
+          const area: Box = [x - half, y - half, x + half, y + half];
+          if (barred.some(other => meets(area, other))) continue;
+          const cost = dx + dy + (h >= 40 && dy < 14 ? 30 : 0) + (h >= 40 && sy < 0 ? 20 : 0);
+          if (cost < least) { least = cost; spot = [x, y]; }
         }
-        // With no clear spot the handle is left out, never put on a resize area, pin or other handle; the chip and the sheet's padding fields stand in.
+        // With no clear spot the handle is left out; the Padding chip and the sheet's padding fields stand in.
         if (spot) {
           all.toggleAttribute('data-all', true);
           fresh.all = all;
@@ -490,9 +517,10 @@ export function bindSpacing(hooks: Hooks) {
       const name = node.hasAttribute('data-all') ? `All ${kind} sides` : `${side[0].toUpperCase()}${side.slice(1)} ${kind}`;
       const now = round(at(kind, side));
       node.setAttribute('aria-label', name);
-      node.setAttribute('aria-valuemin', '0');
+      const [least, most] = ranges.get(node) ?? rangeOf(kind, now);
+      node.setAttribute('aria-valuemin', String(least));
       node.setAttribute('aria-valuenow', String(now));
-      node.setAttribute('aria-valuemax', String(Math.max(now * 2, now + 100)));
+      node.setAttribute('aria-valuemax', String(most));
       node.setAttribute('aria-valuetext', `${name} ${now}px`);
     }
     // One value at a time, the hovered or dragged handle's, beside it and outside the outline: never on the card's text.
@@ -564,7 +592,7 @@ export function bindSpacing(hooks: Hooks) {
     const direction = (side === 'top' || side === 'left' ? 1 : -1) * (kind === 'padding' ? 1 : -1);
     let value = start[side] + delta * direction;
     if (shiftKey) value = Math.round(value / STEP) * STEP;
-    value = Math.max(0, Math.round(value));
+    value = Math.max(current.min, Math.round(value));
     const write = new Map<string, string>([[prop(kind, side), `${value}px`]]);
     if (altKey) write.set(prop(kind, OPPOSITE[side]), `${value}px`);
     if (current.all) for (const s of SIDES) write.set(prop(kind, s), `${value}px`);
@@ -665,10 +693,12 @@ export function bindSpacing(hooks: Hooks) {
       const names = all ? SIDES.map(s => prop(kind, s)) : [prop(kind, side), prop(kind, OPPOSITE[side])];
       for (const name of names) hooks.remember(element, name);
       drag = {
-        element, kind, side, pointer, source: node, all, x: point.x, y: point.y, scale,
+        element, kind, side, pointer, source: node, all, x: point.x, y: point.y, scale, min: 0,
         start: Object.fromEntries(SIDES.map(s => [s, num(css.getPropertyValue(prop(kind, s)))])) as Record<Side, number>,
         before: new Map(names.map(name => [name, inlineStyleSnapshot(element, name)])), values: new Map(),
       };
+      // A negative margin may stay negative; a key press uses the range its handle reported when focus arrived.
+      drag.min = pointer === -1 && ranges.has(node) ? ranges.get(node)![0] : kind === 'margin' ? Math.min(0, drag.start[side]) : 0;
       node.setAttribute('data-active', '');
       if (pointer !== -1) drag.release = holdPreviewStyles(element);
       frozen = undefined;
@@ -694,8 +724,12 @@ export function bindSpacing(hooks: Hooks) {
       event.preventDefault(); event.stopPropagation();
       if (begin(kind, side, node, event.pointerId, clientPoint(event))) node.setPointerCapture(event.pointerId);
     });
-    node.addEventListener('focus', () => { hot = node; request(); });
-    node.addEventListener('blur', () => { closeGroup(); if (hot === node) { hot = undefined; request(); } });
+    node.addEventListener('focus', () => {
+      const element = hooks.selected();
+      if (element?.isConnected && isHTMLElement(element)) ranges.set(node, rangeOf(kind, round(num(getComputedStyle(element).getPropertyValue(prop(kind, side))))));
+      hot = node; request();
+    });
+    node.addEventListener('blur', () => { closeGroup(); ranges.delete(node); if (hot === node) { hot = undefined; request(); } });
     node.addEventListener('pointerenter', () => { hot = node; request(); });
     node.addEventListener('pointerleave', () => { if (hot === node) { hot = undefined; request(); } });
     node.addEventListener('pointermove', event => { if (drag?.source === node && event.pointerId === drag.pointer) apply(event); });

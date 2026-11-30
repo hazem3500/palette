@@ -89,7 +89,18 @@ function create(hooks: Hooks) {
       const step = event.shiftKey ? 10 : 1;
       // An arrow across a slider's axis says which way the edge moves instead of staying silent.
       if (item.slider && (item.slider.axis === 'x') !== (arrow[0] !== 0)) say(node, item.slider.cross());
-      else item.adjust(arrow[0] * step, arrow[1] * step);
+      else if (item.slider) {
+        // Arrows stay inside the range the handle declares, as Home and End do.
+        const read = (name: string, fallback: number) => parseFloat(node.getAttribute(name) ?? '') || fallback;
+        const now = read('aria-valuenow', 0), min = read('aria-valuemin', 0), max = read('aria-valuemax', now);
+        const move = (item.slider.axis === 'x' ? arrow[0] : arrow[1]) * step * item.slider.sign;
+        const target = Math.min(max, Math.max(min, now + move));
+        const delta = (target - now) * item.slider.sign;
+        if (delta) {
+          item.adjust(item.slider.axis === 'x' ? delta : 0, item.slider.axis === 'y' ? delta : 0);
+          if (!item.slider.live) node.setAttribute('aria-valuenow', String(target));
+        }
+      } else item.adjust(arrow[0] * step, arrow[1] * step);
     }
   };
   // Before Design mode's own arrow and Escape handling, which would move the selection or end it.

@@ -146,7 +146,7 @@ describe.skipIf(!chrome)("Design mode drag placement", () => {
         // The dragged property's field follows the finger, and the phone's Margins chip stays away until release.
         const field = page.locator('.design-inspector [data-property="margin-bottom"]').first();
         expect(parseFloat(await field.inputValue())).toBeGreaterThan(60);
-        expect(await page.locator(".design-spacing__route").isVisible()).toBe(false);
+        expect(await page.locator('.design-spacing__route[data-kind="margin"]').isVisible()).toBe(false);
       });
       const { median, p95, n, handlerMedian, handlerP95 } = await stats(page);
       console.log(`drag-freeze ${phone ? "phone" : "desktop"} per move: handler median ${handlerMedian.toFixed(2)} p95 ${handlerP95.toFixed(2)} ms; frame work median ${median.toFixed(2)} p95 ${p95.toFixed(2)} ms (${n} frames)`);

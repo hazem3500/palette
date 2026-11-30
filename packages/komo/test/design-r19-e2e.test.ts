@@ -166,7 +166,8 @@ describe.skipIf(!chrome)("Design mode review fixes", () => {
     await page.keyboard.press("End");
     expect(await top()).toBe(max);
     await frames(page);
-    expect(Number(await attr(page, spacing, "aria-valuemax"))).toBeGreaterThan(await top());
+    // The range is fixed while the handle has focus, so End twice stays at the same maximum.
+    expect(Number(await attr(page, spacing, "aria-valuemax"))).toBe(max);
     await page.keyboard.press("Home");
     expect(await top()).toBe(0);
     // A right margin lowers as arrows go right; Home still reaches 0 and End goes up.

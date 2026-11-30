@@ -451,16 +451,17 @@ export function createDesignMode(options: DesignModeOptions) {
     const frame = options.root.querySelector<HTMLElement>(".design-geometry__frame");
     if (frame?.getClientRects().length) frame.focus({ preventScroll: true });
   }
-  /** The Margin fields one side at a time, for a margin handle the phone canvas has no room to draw. */
-  function openMarginSides() {
+  /** The Margin or Padding fields one side at a time, for a handle the phone canvas has no room to draw. */
+  function openSides(label: "Margin" | "Padding", property: string) {
     setFolded(false, true);
-    const body = options.root.querySelector<HTMLElement>('.design-box[aria-label="Margin"] .design-box__body');
+    const body = options.root.querySelector<HTMLElement>(`.design-box[aria-label="${label}"] .design-box__body`);
     if (body?.dataset.linked === "true") body.parentElement?.querySelector<HTMLElement>(".design-box__link")?.click();
-    const field = options.root.querySelector<HTMLElement>('[data-field-property="margin-left"] input');
+    const field = options.root.querySelector<HTMLElement>(`[data-field-property="${property}"] input`);
     field?.scrollIntoView({ block: "center" });
     field?.focus({ preventScroll: true });
   }
-  options.root.addEventListener("palette-margin-sides", openMarginSides, { signal: listeners.signal });
+  options.root.addEventListener("palette-margin-sides", () => openSides("Margin", "margin-left"), { signal: listeners.signal });
+  options.root.addEventListener("palette-padding-sides", () => openSides("Padding", "padding-left"), { signal: listeners.signal });
   function openPanel() {
     setFolded(false, true);
     focusSelection();
