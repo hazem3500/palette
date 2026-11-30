@@ -1,7 +1,7 @@
 import { handleKeys } from './design-handle-keys.js';
 import { clientPoint, isHTMLElement, onFrame, screenRect, toScreen } from './frame-target.js';
 import { changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
-import { viewBounds } from './design-hold.js';
+import { handleHeld, viewBounds } from './design-hold.js';
 import type { DesignTarget } from './design-target.js';
 import { readPinned, readPins, touchZones } from './design-zones.js';
 
@@ -811,8 +811,8 @@ export function bindSpacing(hooks: Hooks) {
   };
   listen('scroll', () => { stale(); request(); });
   listen('resize', () => { stale(); request(); });
-  // A held handle redraws on each move, so its own style writes ask for no extra pass.
-  const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (!drag && !settling) { stale(); request(); } }) : undefined;
+  // A held handle redraws on each move, so its own style writes ask for no extra pass; a held resize's wait for the release.
+  const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (!drag && !settling && !handleHeld()) { stale(); request(); } }) : undefined;
   watch?.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
   signal.addEventListener('abort', () => watch?.disconnect(), { once: true });
   listen('pointermove', ((event: PointerEvent) => {
