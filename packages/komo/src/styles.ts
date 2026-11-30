@@ -191,6 +191,10 @@ small {
 .pin.detached {
   opacity: 0.65;
 }
+/* With a selection outlined in Design mode, pins ride above its corner handles. */
+.pins:has(~ .design-geometry[data-on]:not([hidden])) > :is(.pin, .pin-stack) {
+  margin-top: -22px;
+}
 .panel {
   position: fixed;
   right: 0;

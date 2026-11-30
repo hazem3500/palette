@@ -2597,6 +2597,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     const bar = drawerBar();
     const shell = drawerShell();
     let settled = false;
+    const held = !opening && !!shadow.activeElement?.closest(".toolbar, .edge-sidebar");
     const finish = () => {
       if (settled || generation !== edgeMorphGeneration || destroyed) return;
       settled = true;
@@ -2606,6 +2607,8 @@ export function initComments(options: CommentsOptions): CommentsController {
         clearEdgeRows();
         sidebar.style.opacity = "0";
         undockEdgeTabs();
+        // Closing the panel never drops focus to the page.
+        if (held && !shadow.activeElement) focusAfterThread("");
       }
       releaseEdgeBox();
       if (opening) sidebar.dataset.tipsReady = "";
