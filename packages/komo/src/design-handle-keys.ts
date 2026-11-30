@@ -32,6 +32,11 @@ function create(hooks: Hooks) {
     current = current && list.includes(current) ? current : list[0];
     roving(current);
   };
+  /** Fine mode shows as data-fine and is announced as a pressed toggle. */
+  const setFine = (node: HTMLElement, on: boolean) => {
+    node.toggleAttribute('data-fine', on);
+    node.setAttribute('aria-pressed', String(on));
+  };
   const keydown = (event: KeyboardEvent) => {
     const node = event.composedPath()[0] as HTMLElement;
     const item = items.get(node);
@@ -41,11 +46,11 @@ function create(hooks: Hooks) {
     const stop = () => { event.preventDefault(); event.stopImmediatePropagation(); };
     if (event.key === 'Escape') {
       stop();
-      if (fine) node.removeAttribute('data-fine');
+      if (fine) setFine(node, false);
       else home?.focus({ preventScroll: true });
     } else if (event.key === 'Enter' || event.key === ' ') {
       stop();
-      node.toggleAttribute('data-fine');
+      setFine(node, !fine);
     } else if (arrow && (event.shiftKey || fine)) {
       stop();
       const step = event.shiftKey ? 10 : 1;
@@ -54,7 +59,7 @@ function create(hooks: Hooks) {
       stop();
       const list = shown(), at = list.indexOf(node);
       const next = event.key === 'Home' ? 0 : event.key === 'End' ? list.length - 1 : (at + (arrow![0] + arrow![1] > 0 ? 1 : -1) + list.length) % list.length;
-      node.removeAttribute('data-fine');
+      setFine(node, false);
       current = list[next];
       roving(current);
       current?.focus({ preventScroll: true });
@@ -67,12 +72,13 @@ function create(hooks: Hooks) {
     const node = event.target as HTMLElement;
     if (items.has(node)) { current = node; roving(node); }
   }, { signal: hooks.signal });
-  hooks.options.root.addEventListener('focusout', event => (event.target as HTMLElement).removeAttribute?.('data-fine'), { signal: hooks.signal });
+  hooks.options.root.addEventListener('focusout', event => { const node = event.target as HTMLElement; if (items.has(node)) setFine(node, false); }, { signal: hooks.signal });
   return {
     /** Registers a handle; `order` places it among the others. */
     add(node: HTMLElement, order: number, adjust: Adjust) {
       node.tabIndex = -1;
       node.setAttribute('role', 'button');
+      node.setAttribute('aria-pressed', 'false');
       node.setAttribute('aria-description', 'Arrow keys move between handles. Shift and an arrow changes the size, or Enter first for steps of 1.');
       items.set(node, { adjust, order });
     },
