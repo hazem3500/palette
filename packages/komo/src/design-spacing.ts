@@ -125,7 +125,7 @@ export function bindSpacing(hooks: Hooks) {
   /** Every line of text on the page in screen pixels (and whether it is the selection's own), read in one pass; the comment pins as boxes. */
   function readText(el: Element, vw: number, vh: number) {
     const doc = el.ownerDocument, view = doc.defaultView, texts: Array<[number, number, number, number]> = [], own: Array<[number, number, number, number]> = [];
-    if (!doc.body) return { texts, own };
+    if (!doc.body || !doc.createRange().getClientRects) return { texts, own };
     const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT), range = doc.createRange();
     let node = walker.nextNode();
     for (let seen = 0; node && seen < 4000; node = walker.nextNode(), seen++) {
