@@ -34,7 +34,7 @@ export function designCommands(mac = isMac(), visibility?: Shortcut | null, keys
     command("Post comment", "Enter", canvas),
     ...(customChild ? [bound("First child", canvas, customChild)] : []),
     command(customChild ? "First child (alternative)" : "First child", "ArrowDown", canvas, { alt: true }),
-    command("Select the first element on the page", "ArrowDown", canvas, { alt: true }),
+    command("Select the first element on the page, also from a toolbar button", "ArrowDown", canvas, { alt: true }),
     command("Parent element (alternative)", "ArrowUp", canvas, { alt: true }),
     command("Exit Design mode", "Escape", canvas),
     command("Undo last preview", "z", canvas, mac ? { meta: true } : { ctrl: true }),

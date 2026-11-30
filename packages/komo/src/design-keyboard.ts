@@ -122,14 +122,18 @@ export function designKeyboard(options: {
         return false;
       }
     }
-    if (path.includes(options.host) || ownsKeyboard(event, inspect)) return false;
+    // Alt+↓ restarts a selection from Palette's own buttons too (where Escape leaves focus), but never inside fields, sliders or handles.
+    const start = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && key === "arrowdown";
+    const chrome = start && path[0] instanceof Element && path[0].matches("button") && path.includes(options.host)
+      && !path.some(node => isElement(node) && node.matches("[popover],[role=listbox],[role=menu],[role=slider],.design-geometry__handle,.design-spacing__handle,.design-geometry__frame,[data-field-property]"));
+    if (!chrome && (path.includes(options.host) || ownsKeyboard(event, inspect))) return false;
     const selected = options.selected();
     const eligible = (element: Element | null): element is DesignTarget => isDesignTarget(element)
       && element.isConnected && element !== element.ownerDocument.body && element !== element.ownerDocument.documentElement
       && !options.host.contains(element) && !element.matches("script,style,defs,title,desc,metadata,[hidden],[inert]")
       && getComputedStyle(element).display !== "none" && getComputedStyle(element).visibility !== "hidden";
     const doc = pageDocument(), focus = doc.activeElement;
-    const onSelection = !focus || focus === doc.body || focus === doc.documentElement || focus === selected;
+    const onSelection = chrome || !focus || focus === doc.body || focus === doc.documentElement || focus === selected;
     let next: Element | null = null;
     const sibling = matchesShortcut(event, keys.next) ? "nextElementSibling" : matchesShortcut(event, keys.prev) ? "previousElementSibling" : undefined;
     const alt = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;

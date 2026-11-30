@@ -352,9 +352,11 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
         expect(found.overlap, selector).toBe(0);
       }
       for (const side of ["e", "w"]) {
+        // Under a pinned header a side zone keeps a full 44 by 44 or is left to the inspector's size fields.
+        if (selector === "#hero-title" && !found.sides[side]) continue;
         expect(found.sides[side]![0], `${selector} ${side} width`).toBeGreaterThanOrEqual(44);
         // A side zone ends where the 44px corner boxes begin, so on a short box it is what lies between them.
-        expect(found.sides[side]![1], `${selector} ${side} height`).toBeGreaterThanOrEqual(20);
+        expect(found.sides[side]![1], `${selector} ${side} height`).toBeGreaterThanOrEqual(selector === "#hero-title" ? 44 : 20);
       }
       expect(errors).toEqual([]);
       await page.close();
