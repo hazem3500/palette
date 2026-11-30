@@ -770,7 +770,9 @@ export function bindGeometry(hooks: Hooks) {
     handle.addEventListener('focus', later);
     handle.addEventListener('blur', later);
   }
-  frame.addEventListener('blur', () => { if (gesture?.keyboard) finish(); });
+  // Focus on the selection shows its handles at once; a queued frame can miss the change.
+  frame.addEventListener('focus', state);
+  frame.addEventListener('blur', () => { if (gesture?.keyboard) finish(); state(); });
   rove.home(frame);
   // Capture before Design mode's document handler. On the canvas, M focuses the selection; there,
   // Alt + arrows move it between elements and Ctrl or ⌘ + arrows resize it from the bottom-right
@@ -791,7 +793,7 @@ export function bindGeometry(hooks: Hooks) {
     let run: (() => void) | undefined;
     if (!gesture && focused && event.key === 'Escape' && !('landed' in frame.dataset)) run = () => hooks.leave();
     else if (plain && event.key.toLowerCase() === 'm' && !focused && !typing && (!path.includes(hooks.options.host) || (isElement(path[0]) && path[0].classList.contains('design-inspector__target'))) && surface.hasAttribute('data-on') && !hooks.options.reservedKey?.(event))
-      run = () => frame.focus({ preventScroll: true });
+      run = () => { frame.focus({ preventScroll: true }); state(); };
     else if (focused && arrow && element && event.altKey && !event.ctrlKey && !event.metaKey && !gesture)
       run = () => move.key(element, arrow[0] + arrow[1] > 0, event.shiftKey);
     if (run) { event.preventDefault(); event.stopImmediatePropagation(); run(); return; }
