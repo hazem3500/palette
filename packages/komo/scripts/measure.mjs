@@ -279,7 +279,8 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,815 -> 9,862: a held spacing handle redraws the selection frame in the same frame (9,815 -> 9,862 measured, +47).
 // 9,862 -> 9,865: a tap outside a handle's box selects what is under it, and fewer reads per held move (9,862 -> 9,865 measured, +3).
 // 9,865 -> 9,892: focus lands on the inspector title after a pick, Home/End/Page keys on the frame width, a corner-proof Margins chip and a 44px Keyboard shortcuts tap area (9,865 -> 9,892 measured, +27).
-if (report.optionalDesignMode.gzip > 9_892)
+// 9,892 -> 9,893: the sheet's Margins and Padding chip as a header icon (+1 measured).
+if (report.optionalDesignMode.gzip > 9_893)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).

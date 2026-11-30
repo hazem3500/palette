@@ -63,7 +63,8 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 /* In the sheet's header the chip is an icon button like fold and close. */
 .design-inspector .design-inspector__heading>.design-spacing__route{position:relative;flex:none;min-width:28px;height:28px;min-height:0;padding:0;border-radius:7px;background:none;box-shadow:none;justify-content:center}
 .design-inspector .design-inspector__heading>.design-spacing__route>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-@media (pointer:coarse){.design-inspector .design-inspector__heading>.design-spacing__route{min-width:44px;height:44px}}
+/* A finger gets the full 44px height; the width stays at 28px so the element's name keeps its room. */
+@media (pointer:coarse){.design-inspector .design-inspector__heading>.design-spacing__route{height:44px}}
 @media (hover:hover) and (pointer:fine){.design-inspector .design-inspector__heading>.design-spacing__route:hover{background:#161616}}
 .design-spacing__handle{pointer-events:auto;touch-action:none;width:var(--hit);height:var(--hit)}
 .design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:var(--hue);box-shadow:0 0 0 1.5px #fff,0 1px 3px #0004}
