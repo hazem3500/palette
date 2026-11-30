@@ -74,8 +74,10 @@ const open = (page: Page) => page.evaluate(async () => {
     if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 || rect.left >= innerWidth) return false;
     return phone ? rect.top < innerHeight - 1 : rect.top < innerHeight && Number(getComputedStyle(dialog).opacity) > 0;
   };
-  const shown = await new Promise<number>((done) => { const check = () => visible() ? done(performance.now()) : requestAnimationFrame(check); check(); });
-  return shown - started;
+  await new Promise((done) => { const check = () => visible() ? done(performance.now()) : requestAnimationFrame(check); check(); });
+  // One more frame, so the time covers the paint that shows the thread.
+  await new Promise(requestAnimationFrame);
+  return performance.now() - started;
 });
 
 // From the click that places a pin until its composer is on screen, plus the
@@ -85,13 +87,20 @@ async function place(page: Page, selector: string) {
     (window as any).placed = new Promise<{ time: number; frames: number[] }>((done) => {
       window.addEventListener("pointerdown", () => {
         const started = performance.now(), root = document.body.lastElementChild!.shadowRoot!;
-        let time = -1, last = started;
+        let time = -1, last = started, seen = false;
         const frames: number[] = [];
         const check = (now = performance.now()) => {
           frames.push(now - last);
           last = now;
           const input = root.querySelector<HTMLElement>("textarea,[role=textbox]");
-          if (time < 0 && input && input.getBoundingClientRect().width && getComputedStyle(input).visibility !== "hidden") time = performance.now() - started;
+          const box = input?.getBoundingClientRect();
+          // The textbox must be on screen, not just laid out somewhere off it.
+          const onScreen = !!box && box.width > 0 && box.height > 0 && box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth && getComputedStyle(input!).visibility !== "hidden";
+          // Stop the timer on the frame after it appears, so it includes the paint.
+          if (time < 0 && onScreen) {
+            if (seen) time = now - started;
+            seen = true;
+          }
           if (now - started < (time < 0 ? 3000 : 400)) requestAnimationFrame(check);
           else done({ time, frames });
         };
@@ -130,14 +139,21 @@ const scroll = (page: Page) => page.evaluate(async () => {
   return { p95: frames[Math.floor(frames.length * 0.95)], drift: Math.max(...drift), hidden: hidden.length, rebuilt: !pin.isConnected };
 });
 
-it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts the host layout", { timeout: 90000 }, async () => {
+// Local runs without Chrome skip; CI must fail rather than pass without measuring anything.
+it.skipIf(!chrome && !process.env.CI)("opens fast, follows scroll at frame rate, and never shifts the host layout", { timeout: 90000 }, async () => {
+  expect(chrome, "Chrome is required in CI (set KOMO_E2E_CHROME)").toBeTruthy();
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     const phone = viewport.width < 600;
     const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
     await context.addInitScript(() => {
       (window as any).shift = 0;
+      (window as any).shifts = [];
+      // Count every shift, including ones right after the scripted clicks and key presses.
       new PerformanceObserver((list) => {
-        for (const entry of list.getEntries() as any[]) if (!entry.hadRecentInput) (window as any).shift += entry.value;
+        for (const entry of list.getEntries() as any[]) {
+          (window as any).shift += entry.value;
+          (window as any).shifts.push({ value: entry.value, at: Math.round(entry.startTime), recentInput: entry.hadRecentInput, nodes: (entry.sources ?? []).map((source: any) => source.node?.nodeName) });
+        }
       }).observe({ type: "layout-shift", buffered: true });
     });
     const page = await context.newPage();
@@ -194,17 +210,19 @@ it.skipIf(!chrome)("opens fast, follows scroll at frame rate, and never shifts t
     expect(placed.map(run => run.time), `every placement shows its composer at ${viewport.width}px`).not.toContain(-1);
     const times = placed.map(run => run.time).sort((a, b) => a - b);
     // The first placement pays the compositor's one-time layer setup (GPU swap, not script),
-    // so it is logged on its own; every later placement must hold 60 fps.
-    const first = Math.max(...placed[0].frames);
+    // so it is held to a looser cap (p95 under 33 ms, no worse than 30 fps); every later placement must hold 60 fps.
+    const firstFrames = [...placed[0].frames].sort((a, b) => a - b);
+    const first = firstFrames.at(-1)!;
+    expect(firstFrames[Math.floor(firstFrames.length * 0.95)], `frame p95 while placing the first pin at ${viewport.width}px`).toBeLessThan(33);
     const frames = placed.slice(1).flatMap(run => run.frames).sort((a, b) => a - b);
     const placing = frames[Math.floor(frames.length * 0.95)];
     expect(times[2], `pin placement at ${viewport.width}px`).toBeLessThan(100);
     // Same bar as scrolling: 20 ms rules out 40 fps.
     expect(placing, `frame p95 while placing pins at ${viewport.width}px`).toBeLessThan(20);
     await page.waitForTimeout(300);
-    const shift = await page.evaluate(() => (window as any).shift);
+    const { shift, shifts } = await page.evaluate(() => ({ shift: (window as any).shift as number, shifts: (window as any).shifts as unknown[] }));
     console.log(`budgets ${viewport.width}px: open median ${opens[2].toFixed(1)}ms, scroll p95 ${pins.p95.toFixed(1)}/${again.p95.toFixed(1)}ms, open-thread p95 ${openRun.p95.toFixed(1)}ms drift ${openRun.drift.toFixed(2)}px, placement median ${times[2].toFixed(1)}ms, placement frame p95 ${placing.toFixed(1)}ms (longest ${frames.at(-1)!.toFixed(1)}ms, first placement longest ${first.toFixed(1)}ms), drift ${pins.drift.toFixed(2)}px, layout shift ${shift}`);
-    expect(shift, `host layout shift at ${viewport.width}px`).toBe(0);
+    expect(shift, `host layout shift at ${viewport.width}px: ${JSON.stringify(shifts)}`).toBe(0);
     await context.close();
   }
 });
