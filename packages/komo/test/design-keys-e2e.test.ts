@@ -219,9 +219,10 @@ describe.skipIf(!chrome)("Design mode keys", () => {
         if (name === "text input") await page.keyboard.press("Escape");
         expect(await active(page)).toBe(false);
       }
-      // The selection comes back on the next entry.
+      // The selection comes back on the next entry, unless Escape from the focused selection already cleared it.
       await openDesign(page);
-      await expect.poll(() => target(page)).toContain("div#card");
+      if (name === "focused selection") await expect.poll(() => target(page)).toContain("Select an element");
+      else await expect.poll(() => target(page)).toContain("div#card");
       expect(page.errors).toEqual([]);
       await page.close();
     }, 30000);

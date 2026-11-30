@@ -140,6 +140,7 @@ export function designKeyboard(options: {
       event.preventDefault();
       event.stopImmediatePropagation();
     } else if (selected?.isConnected && onSelection && (matchesShortcut(event, keys.child) || alt && key === "arrowdown")) next = [...selected.children].find(eligible) ?? null;
+    else if (!selected?.isConnected && onSelection && alt && key === "arrowdown") next = [...doc.body.children].find(eligible) ?? null;
     else if (selected?.isConnected && (matchesShortcut(event, keys.parent) || alt && key === "arrowup")) next = selected.parentElement;
     else if (inspect) next = focus;
     if (!eligible(next)) return event.defaultPrevented;

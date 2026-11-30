@@ -2,7 +2,7 @@ import { handleKeys } from './design-handle-keys.js';
 import { clientPoint, isHTMLElement, onFrame, screenRect, toScreen } from './frame-target.js';
 import { changePreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import type { DesignTarget } from './design-target.js';
-import { touchZones } from './design-zones.js';
+import { readPinned, touchZones } from './design-zones.js';
 
 type Hooks = {
   signal: AbortSignal;
@@ -109,6 +109,8 @@ export function bindSpacing(hooks: Hooks) {
   let routeAt = 0;
   route.addEventListener('click', () => performance.now() - routeAt > 400 && route.dispatchEvent(new CustomEvent('palette-margin-sides', { bubbles: true, composed: true })));
   let seen: Rect | undefined;
+  // The resize areas, comment pins and fixed bars of the last touch pass: the chip keeps clear of them.
+  let avoid: Array<[number, number, number, number]> = [];
   root.append(style, surface);
   const rove = handleKeys(hooks);
 
@@ -169,29 +171,12 @@ export function bindSpacing(hooks: Hooks) {
     const box = pin.getBoundingClientRect();
     return [box.left - 6, box.top - 6, box.right + 6, box.bottom + 6] as [number, number, number, number];
   });
-  /** Fixed and sticky bars (a pinned header, a bottom bar) that a handle must not sit on, unless they hold the selection. */
-  function readPinned(el: Element, vw: number, vh: number) {
-    const doc = el.ownerDocument, view = doc.defaultView, found: Array<[number, number, number, number]> = [];
-    if (!doc.body || !view) return found;
-    let seen = 0;
-    for (const node of doc.body.querySelectorAll('*')) {
-      if (++seen > 2500) break;
-      if (hooks.options.host.contains(node) || node.contains(el) || el.contains(node)) continue;
-      const position = view.getComputedStyle(node).position;
-      if (position !== 'fixed' && position !== 'sticky') continue;
-      const box = toScreen(node.getBoundingClientRect(), view);
-      if (box.right - box.left < 1 || box.bottom - box.top < 1 || box.right < 0 || box.bottom < 0 || box.left > vw || box.top > vh) continue;
-      if ((box.right - box.left) * (box.bottom - box.top) > vw * vh * 0.6) continue;
-      found.push([box.left, box.top, box.right, box.bottom]);
-    }
-    return found;
-  }
   // What a placement reads off the page is read once per selection and again only after a scroll, a resize or a page change (never mid-drag).
   let obstacles: { el: Element; vw: number; vh: number; texts: Array<[number, number, number, number]>; own: Array<[number, number, number, number]>; pins: Array<[number, number, number, number]>; pinned: Array<[number, number, number, number]> } | undefined;
   const stale = () => { if (!drag) obstacles = undefined; };
   const obstaclesFor = (el: Element, vw: number, vh: number) => {
     if (drag && obstacles?.el === el) return obstacles;
-    if (!obstacles || obstacles.el !== el || obstacles.vw !== vw || obstacles.vh !== vh) obstacles = { el, vw, vh, ...readText(el, vw, vh), pins: readPins(), pinned: readPinned(el, vw, vh) };
+    if (!obstacles || obstacles.el !== el || obstacles.vw !== vw || obstacles.vh !== vh) obstacles = { el, vw, vh, ...readText(el, vw, vh), pins: readPins(), pinned: readPinned(el, hooks.options.host, vw, vh) };
     return obstacles;
   };
 
@@ -257,12 +242,24 @@ export function bindSpacing(hooks: Hooks) {
         const x = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
         // Mid-box on a card with room between its padding handles, else under or above it: the first spot clear of every handle shown.
         const roomy = box.bottom - box.top >= 160 && box.right - box.left >= w + 120;
-        const shown = handles.filter(h => !unplaced.has(h.node)).map(h => h.node.getBoundingClientRect());
-        const free = (top: number) => !shown.some(box => x - 4 < box.right && box.left < x + w + 4 && top - 4 < box.bottom && box.top < top + 48);
+        // The chip never sits on page text, a button or link, a comment pin or a pinned bar; with no clear spot the sheet's own margin fields stand in.
+        const page = obstaclesFor(hooks.selected()!, vw, vh), doc = hooks.selected()!.ownerDocument;
+        const clickable = [...doc.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,summary,[role=button],[role=link],[onclick]')]
+          .filter(node => !hooks.options.host.contains(node)).map(node => node.getBoundingClientRect())
+          .filter(r => r.width && r.height && r.bottom > 0 && r.top < vh).map(r => [r.left, r.top, r.right, r.bottom] as [number, number, number, number]);
+        const shown = [...handles.filter(h => !unplaced.has(h.node)).map(h => { const r = h.node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] as [number, number, number, number]; }), ...avoid, ...page.texts, ...page.own, ...clickable];
+        const free = (top: number) => !shown.some(box => x - 4 < box[2] && box[0] < x + w + 4 && top - 4 < box[3] && box[1] < top + 48);
         const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom + 24, box.top - 68, box.bottom + 80, box.top - 124, box.bottom + 140]
           .map(top => Math.min(Math.max(top, 8), vh - 52));
-        const y = spots.find(free) ?? spots[roomy ? 0 : 1];
-        route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+        const y = spots.find(free);
+        // With no clear spot on the page the chip rides in the sheet's header, where it covers nothing.
+        const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
+        if (y === undefined && header) { header.querySelector('.design-inspector__fold')?.before(route); route.style.transform = 'none'; }
+        else {
+          if (route.parentElement !== surface) surface.append(route);
+          if (y === undefined) route.hidden = true;
+          else route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+        }
       }
       rove.sync();
     }
@@ -345,6 +342,7 @@ export function bindSpacing(hooks: Hooks) {
       // Where the geometry layer draws its resize areas and their dots, as it does.
       const { zones: drawn } = touchZones(L, T, R, B, { left: 0, top: 0, right: vw, bottom: vh });
       const zones: Box[] = Object.values(drawn), placed: Box[] = [];
+      avoid = [...zones, ...pins, ...pinned];
       const dots: [number, number][] = Object.keys(drawn).map(name => {
         const x = name.includes('w') ? L : name.includes('e') ? R : (L + R) / 2, y = name.includes('n') ? T : name.includes('s') ? B : (T + B) / 2;
         return [x, y] as [number, number];
@@ -481,6 +479,7 @@ export function bindSpacing(hooks: Hooks) {
       node.setAttribute('aria-label', name);
       node.setAttribute('aria-valuemin', '0');
       node.setAttribute('aria-valuenow', String(now));
+      node.setAttribute('aria-valuemax', String(Math.max(now * 2, now + 100)));
       node.setAttribute('aria-valuetext', `${name} ${now}px`);
     }
     // One value at a time, the hovered or dragged handle's, beside it and outside the outline: never on the card's text.
@@ -658,6 +657,7 @@ export function bindSpacing(hooks: Hooks) {
       finish();
     }, {
       axis: horizontal ? 'x' : 'y',
+      sign: (side === 'top' || side === 'left' ? 1 : -1) * (kind === 'padding' ? 1 : -1) as 1 | -1,
       cross: () => `${node.getAttribute('aria-label')} moves with ${horizontal ? 'Left and Right' : 'Up and Down'}`,
     }, prop(kind, side));
     node.addEventListener('pointerdown', event => {

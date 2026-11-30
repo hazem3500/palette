@@ -5,7 +5,7 @@ import type { DesignTarget } from './design-target.js';
 import { bindMove, moveLines, moveReason, type MoveRecord } from './design-move.js';
 import { isMac, shortcutKeys } from './kbd.js';
 import { handleKeys } from './design-handle-keys.js';
-import { touchZones, type Zone } from './design-zones.js';
+import { clearOf, readPinned, touchZones, type Zone } from './design-zones.js';
 
 /** One previewed geometry change, as the proposal and DesignEdit record it. */
 export type GeometryChange = {
@@ -18,12 +18,14 @@ export type GeometryChange = {
   move?: MoveRecord;
   effects: string[];
 };
-type Entry = { element?: DesignTarget; kind?: string; property?: string; geometry?: GeometryChange[] };
+type Entry = { element?: DesignTarget; kind?: string; property?: string; spoken?: string; geometry?: GeometryChange[] };
 type Hooks = {
   signal: AbortSignal;
   options: Pick<import("./design-mode.js").DesignModeOptions, "root" | "bounds" | "host" | "targetAt" | "design" | "reservedKey" | "visibility">;
   selected(): DesignTarget | null;
   select(element: Element): void;
+  /** Clear the selection and put focus on a named Design mode control, never the page body. */
+  leave(): void;
   /** Select what a click at this point would, as Design mode's canvas does. */
   pick(x: number, y: number): void;
   /** The page shows its state without this session's edits (Before, or Design mode suspended). */
@@ -389,7 +391,7 @@ export function bindGeometry(hooks: Hooks) {
           hooks.track(element, property);
         }
       });
-      hooks.history.push({ element, geometry: current.changes, undo() {
+      hooks.history.push({ element, geometry: current.changes, spoken: [...values.keys()][0], undo() {
         changePreviewStyles(element, before.keys(), () => {
           restore();
           bindings.reverse().forEach(undo => undo?.());
@@ -575,6 +577,8 @@ export function bindGeometry(hooks: Hooks) {
     render();
   }
 
+  let bars: { el: Element; w: number; h: number; list: Zone[] } | undefined;
+  window.addEventListener('resize', () => { bars = undefined; }, { signal: controller.signal });
   function render() {
     move.sync();
     const element = hooks.selected();
@@ -623,6 +627,9 @@ export function bindGeometry(hooks: Hooks) {
     note.hidden = text.hidden && parent.hidden && snap.hidden;
     const rect = screenRect(box);
     const bounds = hooks.options.bounds?.(box) ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    // Fixed and sticky bars the page draws over the selection's edges: read per selection and again after a scroll or resize, as spacing does.
+    if (!gesture && (bars?.el !== element || bars.w !== innerWidth || bars.h !== innerHeight)) bars = undefined;
+    bars ??= { el: element, w: innerWidth, h: innerHeight, list: readPinned(element, hooks.options.host, innerWidth, innerHeight) };
     if (((reason || waiting) && still) || !visible || rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= bounds.top || rect.top >= bounds.bottom) return;
     surface.setAttribute('data-on', '');
     const info = boxInfo(element);
@@ -654,9 +661,19 @@ export function bindGeometry(hooks: Hooks) {
       const x = line(left, right, ex), y = line(top, bottom, ey);
       const edge = !ex || !ey;
       // A finger's 44px areas slide inward rather than run off the screen; a side zone too short between the corner zones is not drawn.
-      const zone: Zone | undefined = touch ? touch.zones[name] : ((([x0, x1], [y0, y1]) => [x0, y0, x1, y1] as Zone)(span(left, right, ex), span(top, bottom, ey)));
+      const raw: Zone | undefined = touch ? touch.zones[name] : ((([x0, x1], [y0, y1]) => [x0, y0, x1, y1] as Zone)(span(left, right, ex), span(top, bottom, ey)));
+      // A hit area under a pinned header or bar is trimmed to what shows, or dropped when the bar covers its middle.
+      const zone = raw && clearOf(raw, bars.list);
       const [x0, y0, x1, y1] = zone ?? [0, 0, 0, 0];
       handle.hidden = !zone || (edge ? !axes[ex ? 0 : 1] || !!info.ratio : !corners) || x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
+      if (edge) {
+        const now = Math.round(ex ? info.width : info.height), label = ex ? 'Width' : 'Height';
+        handle.setAttribute('aria-valuemin', '0');
+        handle.setAttribute('aria-valuenow', String(now));
+        const room = ex ? element.parentElement?.clientWidth : element.parentElement?.clientHeight;
+        handle.setAttribute('aria-valuemax', String(Math.max(Math.round(room ?? 0), now + 100)));
+        handle.setAttribute('aria-valuetext', `${label} ${now}px`);
+      }
       handle.toggleAttribute('data-small', tiny || (edge && corners && (ex ? bottom - top : right - left) < SMALL));
       Object.assign(handle.style, { left: px(x0), top: px(y0), width: px(x1 - x0), height: px(y1 - y0) });
       handle.style.setProperty('--x', px(x - SQUARE / 2 - x0));
@@ -682,7 +699,7 @@ export function bindGeometry(hooks: Hooks) {
       if (!gesture) return;
       apply(dx * gesture.sx, dy * gesture.sy);
       finish();
-    }, kind === 1 || kind === 2 ? { axis: kind === 1 ? 'x' : 'y', cross: () => `${NAMES[name]} resizes with ${kind === 1 ? 'Left and Right' : 'Up and Down'}` } : undefined, kind === 2 ? 'height' : 'width');
+    }, kind === 1 || kind === 2 ? { axis: kind === 1 ? 'x' : 'y', sign: (kind === 1 ? ex : ey) as 1 | -1, cross: () => `${NAMES[name]} resizes with ${kind === 1 ? 'Left and Right' : 'Up and Down'}` } : undefined, kind === 2 ? 'height' : 'width');
     handle.addEventListener('pointerdown', event => {
       if (event.button !== 0) return;
       event.preventDefault(); event.stopPropagation();
@@ -722,7 +739,7 @@ export function bindGeometry(hooks: Hooks) {
     }
     const element = hooks.selected();
     let run: (() => void) | undefined;
-    if (!gesture && focused && event.key === 'Escape' && !('landed' in frame.dataset)) run = () => frame.blur();
+    if (!gesture && focused && event.key === 'Escape' && !('landed' in frame.dataset)) run = () => hooks.leave();
     else if (plain && event.key.toLowerCase() === 'm' && !focused && !typing && !path.includes(hooks.options.host) && surface.hasAttribute('data-on') && !hooks.options.reservedKey?.(event))
       run = () => frame.focus({ preventScroll: true });
     else if (focused && arrow && element && event.altKey && !event.ctrlKey && !event.metaKey && !gesture)
@@ -753,6 +770,7 @@ export function bindGeometry(hooks: Hooks) {
   window.addEventListener('keyup', keyup, { capture: true, signal: controller.signal });
   onFrame('keyup', keyup, { capture: true, signal: controller.signal }, 'window');
   const scrolled = () => {
+    if (!gesture) bars = undefined;
     if (gesture?.pointer !== undefined) {
       const rect = screenRect(gesture.element);
       const shiftX = rect.left - gesture.rect.left, shiftY = rect.top - gesture.rect.top;

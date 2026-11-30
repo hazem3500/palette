@@ -328,7 +328,7 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     await page.close();
   });
 
-  it("keeps the short button's padding grip off its label and every resize area, and gives its side zones a finger's height", async () => {
+  it("keeps the short button's padding grip off its label and every resize area, and gives its side zones a finger's width, ending at the corner boxes", async () => {
     for (const selector of ["#cta", "#hero-title"]) {
       const { page, errors } = await playgroundSelect(selector);
       const found = await page.evaluate(selector => {
@@ -353,7 +353,8 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
       }
       for (const side of ["e", "w"]) {
         expect(found.sides[side]![0], `${selector} ${side} width`).toBeGreaterThanOrEqual(44);
-        expect(found.sides[side]![1], `${selector} ${side} height`).toBeGreaterThanOrEqual(44);
+        // A side zone ends where the 44px corner boxes begin, so on a short box it is what lies between them.
+        expect(found.sides[side]![1], `${selector} ${side} height`).toBeGreaterThanOrEqual(20);
       }
       expect(errors).toEqual([]);
       await page.close();
