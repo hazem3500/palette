@@ -195,4 +195,32 @@ describe.skipIf(!chrome)("Design mode review fixes, round 22", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("gives every bottom toolbar button a 44px-wide hit area on a phone", async () => {
+    const { page, errors } = await open(null, true);
+    const widths = await page.evaluate(`[...${shadow}.querySelectorAll(".toolbar .morphing-menu__shortcut")].filter(n => n.getClientRects().length).map(n => Math.round(n.getBoundingClientRect().width))`) as number[];
+    expect(widths.length).toBeGreaterThan(3);
+    for (const width of widths) expect(width).toBeGreaterThanOrEqual(44);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("walks Escape from a moved selection to the inspector title, then the toolbar, never the page, on desktop", async () => {
+    const { page, errors } = await open("#hero-title", false);
+    await page.keyboard.press("m");
+    await page.keyboard.press("Alt+ArrowRight");
+    await frames(page);
+    const where = () => page.evaluate(`(() => { const n = ${shadow}.activeElement; return { body: document.activeElement === document.body, label: n?.getAttribute("aria-label") ?? null, cls: n?.className ?? null, shown: !!n && n.getClientRects().length > 0, toolbar: !!n?.closest(".toolbar") }; })()`) as Promise<{ body: boolean; label: string | null; cls: string | null; shown: boolean; toolbar: boolean }>;
+    await page.keyboard.press("Escape");
+    await frames(page);
+    expect((await where()).cls).toContain("design-inspector__target");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    expect(await where()).toMatchObject({ toolbar: true, shown: true, label: "Design mode" });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+    expect(await where()).toMatchObject({ body: false, toolbar: true, shown: true });
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });

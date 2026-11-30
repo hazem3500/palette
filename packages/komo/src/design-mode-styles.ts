@@ -56,7 +56,8 @@ export const designModeStyles = `
 :host([data-sidebar="edge"]) [data-design-empty] > .design-inspector { position:relative; inset:auto; }
 /* The hidden toolbar docked in the sidebar would otherwise add its height. */
 :host([data-sidebar="edge"]) [data-design-empty]:not([data-morphing]) > .toolbar { position:absolute; }
-.design-inspector[data-empty] .design-inspector__identity { visibility:hidden; }
+.design-inspector[data-empty] .design-inspector__identity { opacity:0; pointer-events:none; }
+.design-inspector[data-empty] .design-inspector__identity:focus-within { opacity:1; }
 .design-inspector[data-empty] .design-inspector__controls { display:grid; place-items:center; }
 .design-inspector[data-empty] .design-inspector__bar:not([data-changes],[data-message]) { display:none; }
 /* One slim bar: a quiet Comment action, plus a change count and tools once something changed. */
