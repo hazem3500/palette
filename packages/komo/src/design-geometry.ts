@@ -700,7 +700,7 @@ export function bindGeometry(hooks: Hooks) {
     }
     const element = hooks.selected();
     let run: (() => void) | undefined;
-    if (!gesture && focused && event.key === 'Escape') run = () => frame.blur();
+    if (!gesture && focused && event.key === 'Escape' && !('landed' in frame.dataset)) run = () => frame.blur();
     else if (plain && event.key.toLowerCase() === 'm' && !focused && !typing && !path.includes(hooks.options.host) && surface.hasAttribute('data-on') && !hooks.options.reservedKey?.(event))
       run = () => frame.focus({ preventScroll: true });
     else if (focused && arrow && element && event.altKey && !event.ctrlKey && !event.metaKey && !gesture)

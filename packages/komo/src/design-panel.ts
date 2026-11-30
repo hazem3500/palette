@@ -278,10 +278,16 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
   // Enter keeps the edit. In the quick bar it also keeps the field, its value selected for the next one; in the
   // panel it lets go, so Escape and Enter go back to the canvas.
   // Letting go of a panel field lands on the selection frame, never on the page.
+  // A popup's own Escape reaches an unfocused field; focus stays where the popup puts it.
+  // The frame then stands in for the canvas, so the next Escape still leaves Design mode.
   const letGo = () => {
-    const frame = !control.closest(".design-quickbar") && (control.getRootNode() as ShadowRoot).querySelector?.<HTMLElement>(".design-geometry__frame");
-    if (frame && frame.getClientRects().length) frame.focus({ preventScroll: true });
-    else control.blur();
+    const root = control.getRootNode() as Document | ShadowRoot;
+    if (root.activeElement !== control) return;
+    const frame = !control.closest(".design-quickbar") && root.querySelector?.<HTMLElement>(".design-geometry__frame");
+    if (!frame || !frame.getClientRects().length) return control.blur();
+    frame.dataset.landed = "";
+    frame.addEventListener("blur", () => delete frame.dataset.landed, { once: true });
+    frame.focus({ preventScroll: true });
   };
   if (control instanceof HTMLInputElement)
     control.addEventListener("keydown", (event) => {

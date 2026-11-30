@@ -166,12 +166,13 @@ function focusKey(node: Element): string {
 export function keepFocus(container: HTMLElement, focused: Element, done: () => void, fallback: () => void): (fallback: boolean) => void {
   const root = container.getRootNode() as Document | ShadowRoot;
   const key = focusKey(focused);
-  const lost = () => !root.activeElement && (!document.activeElement || document.activeElement === document.body);
+  const lost = () => typeof document !== "undefined" && !root.activeElement && (!document.activeElement || document.activeElement === document.body);
   const finish = (fall: boolean) => {
     observer.disconnect();
     clearTimeout(timer);
     done();
-    if (fall && lost()) fallback();
+    // A container gone (closed, or a torn-down page) has nothing left to fall back to.
+    if (fall && container.isConnected && lost()) fallback();
   };
   const attempt = () => {
     if (!lost()) return finish(false);
