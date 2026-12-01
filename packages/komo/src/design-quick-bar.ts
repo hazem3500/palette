@@ -373,9 +373,10 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     if (!move && at && !wasHidden) {
       const x = clampX(at[0]), y = clampY(at[1]);
       const near = rect.left - CLEAR < x + width - 1 && x + 1 < rect.right + CLEAR && rect.top - CLEAR < y + height - 1 && y + 1 < rect.bottom + CLEAR;
-      if (!near) {
+      const blocked = clash(x, y);
+      if (!near && !(coarse?.matches && blocked)) {
         write(x, y);
-        return fade(clash(x, y));
+        return fade(blocked);
       }
       side = null;
     }
@@ -412,10 +413,11 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       const across = name === "above" || name === "below", dir = name === "above" || name === "left" ? -1 : 1;
       const [x, y] = aligned(name), span = across ? rect.width + width : rect.height + height, from = across ? rect.left - width : rect.top - height;
       let best: [number, number] | null = null, least = Infinity;
-      for (let out = 0; out <= Math.min(room[name], 48); out += 24) for (let along = 0; along <= span; along += 24) {
+      for (let out = 0; out <= Math.min(room[name], coarse?.matches ? 120 : 48); out += 24) for (let along = 0; along <= span; along += 24) {
         const spot: [number, number] = across ? [clampX(from + along), clampY(y + dir * out)] : [clampX(x + dir * out), clampY(from + along)];
         if (clash(...spot)) continue;
         const hidden = overlap(...spot);
+        if (!hidden) return spot;
         if (hidden < least) [best, least] = [spot, hidden];
       }
       return best;
