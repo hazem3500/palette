@@ -10,7 +10,6 @@
 // Previews and proposals write `var(--name)`, never the resolved value. Intended
 // for development builds; this module is a separate entry point, outside the core bundle.
 import type { DesignToken, DesignTokenType, TokenAdapter, TokenUsage } from "../design-system.js";
-import { cssParts } from "../css-value-parts.js";
 import { previewVariables } from "./variable-preview.js";
 
 export interface DiscoverCssTokensOptions {
@@ -65,7 +64,7 @@ const collect = (rules: CSSRuleList, into: Map<string, string>, scoped: Map<stri
   for (const rule of Array.from(rules)) {
     if ("selectorText" in rule && (rule as CSSStyleRule).style) {
       const { selectorText, style } = rule as CSSStyleRule;
-      const parts = cssParts(selectorText, true);
+      const parts = selectorText.split(",").map((part) => part.trim());
       const root = parts.some((part) => rootSelector.test(part));
       if (!root && !parts.some((part) => active.has(part))) continue;
       for (const name of Array.from(style)) if (name.startsWith("--")) (root ? into : scoped).set(name, style.getPropertyValue(name).trim());
@@ -127,7 +126,7 @@ export function discoverCssTokens(options: DiscoverCssTokensOptions = {}): Token
   function scan(theme: Record<string, string> = {}): Map<string, Found> {
     const names = new Map<string, string>();
     const scoped = new Map<string, string>();
-    const active = new Set(Object.values(theme).flatMap((id) => cssParts(scopes[id] ?? "", true)));
+    const active = new Set(Object.values(theme).flatMap((id) => scopes[id]?.split(/\s*,\s*/) ?? []));
     for (const sheet of Array.from(document.styleSheets)) {
       try {
         collect(sheet.cssRules, names, scoped, active);
