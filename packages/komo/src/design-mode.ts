@@ -433,7 +433,8 @@ export function createDesignMode(options: DesignModeOptions) {
     quick.render(element && fieldContext(element));
   }
   let viewportMoved = false;
-  function onViewport() {
+  function onViewport(event: Event) {
+    geometry?.viewportChanged(event.type === "scroll");
     viewportMoved = true;
     scheduleOutline();
   }
