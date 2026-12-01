@@ -9,7 +9,8 @@ import { resolveConfig, type PaletteConfig } from "./config.js";
 export type { PaletteConfig, KomoConfig } from "./config.js";
 import { adaptivePolling } from "./polling.js";
 import { pinDirection } from "./pin-direction.js";
-import { byAge, collisions, hitArea, pinStacks, stackWidth } from "./pin-stacks.js";
+import { pinHostControls } from "./pin-clearance.js";
+import { byAge, collisions, hitArea, pinStacks, stackWidth, type Box } from "./pin-stacks.js";
 import type { PinUnit } from "./pin-groups.js";
 import { drawHighlight, watchHighlight } from "./highlight.js";
 import { createFramePortals, preserveFrameStyles } from "./frame-portals.js";
@@ -3422,46 +3423,114 @@ export function initComments(options: CommentsOptions): CommentsController {
     };
     cover(false);
     const frame = surface?.matches("[data-on]:not([hidden])") ? surface.querySelector<HTMLElement>(".design-geometry__frame") : null;
-    const items = [...pins.children] as HTMLElement[];
+    const items = [...pins.querySelectorAll<HTMLElement>(":scope > :is(.pin, .pin-stack)")];
     const box = frame?.getClientRects().length ? frame.getBoundingClientRect() : null;
-    const resting = (item: HTMLElement) => item.style.getPropertyValue("--nudge") || item.style.getPropertyValue("--nudge-y");
-    if (!box && !items.some(resting)) return;
-    // Every resize and spacing handle's real hit area (a finger's is far larger than its drawn square) is kept clear, and so is the padding band for a pin that sits on screen,
-    // and a corner without one keeps a small square around it.
+    if (!box && !items.some(item => item.hasAttribute("data-pin-passive") || item.style.getPropertyValue("--nudge") || item.style.getPropertyValue("--nudge-y"))) return;
+    const phoneBox = box && matchMedia("(pointer:coarse)").matches ? box : null;
+    if (phoneBox && pinsScrolling) return;
+
     const reach = 10;
-    type Area = { left: number; right: number; top: number; bottom: number; band?: boolean };
+    type Area = Box & { band?: boolean };
     const areas: Area[] = !box ? [] : [...shadow.querySelectorAll<HTMLElement>(".design-geometry__handle, .design-spacing__handle, .design-spacing__band[data-kind=padding]")]
-      .filter((node) => node.getClientRects().length)
-      .map((node) => Object.assign(node.getBoundingClientRect().toJSON(), { band: node.matches(".design-spacing__band") }))
+      .filter(node => node.getClientRects().length)
+      .map(node => Object.assign(node.getBoundingClientRect().toJSON(), { band: node.matches(".design-spacing__band") }))
       .concat([[box.left, box.top], [box.right, box.top], [box.left, box.bottom], [box.right, box.bottom]].map(([x, y]) => new DOMRect(x - reach, y - reach, 2 * reach, 2 * reach)))
       .concat(under ? [under] : []);
     const across = box ? (box.left + box.right) / 2 : 0;
-    const shifts = items.map((item): [number, number] => {
-      // A pin already out under the sheet stays where it is.
+    const vw = innerWidth, vh = innerHeight;
+
+    const intersection = (a: Box, b: Box) =>
+      Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
+      Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+    const offset = (r: Box, x: number, y: number): Box =>
+      ({ left: r.left + x, right: r.right + x, top: r.top + y, bottom: r.bottom + y });
+    const onScreen = (r: Box) => r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh;
+    const fits = (r: Box) => r.left >= 0 && r.right <= vw && r.top >= 0 && r.bottom <= vh;
+
+    const rects = items.map(item => item.getBoundingClientRect());
+    const bases = rects.map((rect, index) => offset(rect,
+      -(parseFloat(items[index].style.getPropertyValue("--nudge")) || 0),
+      -(parseFloat(items[index].style.getPropertyValue("--nudge-y")) || 0)));
+    // Keep unplaced marks available, then reserve each placed pin's visible box.
+    const occupied = new Map<number, Box>();
+    if (phoneBox) bases.forEach((base, index) => {
+      if (!items[index].hasAttribute("data-covered") && onScreen(base)) occupied.set(index, base);
+    });
+    let touchObstacles: Box[] | null | undefined;
+    const shifts = items.map((item, index): [number, number, "passive"?] => {
       if (item.hasAttribute("data-covered")) return [0, 0];
-      const rect = item.getBoundingClientRect();
-      const nowX = parseFloat(item.style.getPropertyValue("--nudge")) || 0, nowY = parseFloat(item.style.getPropertyValue("--nudge-y")) || 0;
-      const base: Area = { left: rect.left - nowX, right: rect.right - nowX, top: rect.top - nowY, bottom: rect.bottom - nowY };
-      const overlap = (dx: number, dy: number) => areas.reduce((sum, o) => {
-        if (o.band && base.top < 0) return sum;
-        const w = Math.min(base.right + dx, o.right) - Math.max(base.left + dx, o.left), h = Math.min(base.bottom + dy, o.bottom) - Math.max(base.top + dy, o.top);
-        return w > 0.5 && h > 0.5 ? sum + w * h : sum;
-      }, 0);
-      if (!overlap(0, 0)) return [0, 0];
+      const base = bases[index];
+      const geometry = areas.filter(o => !o.band || base.top >= 0);
+      if (!geometry.some(o => intersection(base, o)) && !(phoneBox && intersection(base, phoneBox))) return [0, 0];
+      const distance = (dx: number, dy: number) => {
+        const inward = (base.left + base.right) / 2 < across ? dx > 0 : dx < 0;
+        return Math.abs(dx) + Math.abs(dy) * 1.5 + (inward ? 0.5 : 0);
+      };
+      if (phoneBox) {
+        occupied.delete(index);
+        if (touchObstacles === undefined) {
+          const controls = pinHostControls(pageDocument(), host);
+          touchObstacles = controls && [
+            ...controls.map(screenRect),
+            ...Array.from(shadow.querySelectorAll(".design-quickbar:not([hidden]),.design-spacing__route:not([hidden]),.toolbar,.pin-cluster > summary"), screenRect),
+          ].filter(r => r.width && r.height && onScreen(r));
+        }
+        const pageControls = touchObstacles;
+        if (pageControls) {
+          const blockers = [phoneBox, ...geometry, ...occupied.values(), ...pageControls];
+          // Each collision suggests stepping flush with one of its four sides.
+          const place = (pin: Box): [number, number] | undefined => {
+            const candidates: [number, number, number][] = [[0, 0, 0]];
+            const seen = new Set(["0,0"]);
+            const add = (x: number, y: number) => {
+              const key = `${x},${y}`;
+              if (seen.has(key)) return;
+              seen.add(key);
+              candidates.push([x, y, distance(x, y)]);
+            };
+            for (let tried = 0; candidates.length && tried < 96; tried++) {
+              candidates.sort((a, b) => b[2] - a[2]);
+              const [x, y] = candidates.pop()!;
+              const at = offset(pin, x, y);
+              if (!fits(at)) {
+                add(x + Math.ceil(Math.max(0, -at.left)) - Math.ceil(Math.max(0, at.right - vw)),
+                  y + Math.ceil(Math.max(0, -at.top)) - Math.ceil(Math.max(0, at.bottom - vh)));
+                continue;
+              }
+              const hit = blockers.find(o => intersection(at, o));
+              if (!hit) {
+                occupied.set(index, at);
+                return [x, y];
+              }
+              add(Math.floor(hit.left - pin.right), y);
+              add(Math.ceil(hit.right - pin.left), y);
+              add(x, Math.floor(hit.top - pin.bottom));
+              add(x, Math.ceil(hit.bottom - pin.top));
+            }
+          };
+          const compact = place(base);
+          if (compact) return compact;
+        }
+        return [0, 0, "passive"];
+      }
       const xs = new Set([0]), ys = new Set([0]);
-      for (const o of areas) { xs.add(o.left - base.right); xs.add(o.right - base.left); ys.add(o.bottom - base.top); }
+      for (const o of areas) {
+        xs.add(Math.floor(o.left - base.right));
+        xs.add(Math.ceil(o.right - base.left));
+        ys.add(Math.ceil(o.bottom - base.top));
+      }
       let best: [number, number] = [0, 0], cost = Infinity;
       for (const dx of xs) for (const dy of ys) {
-        if (base.left + dx < 0 || base.right + dx > innerWidth || base.top + dy < 0 || base.bottom + dy > innerHeight) continue;
-        // Fewest overlapped pixels first, then the shortest step, outward from the selection before inward.
-        const inward = (base.left + base.right) / 2 < across ? dx > 0 : dx < 0;
-        const total = overlap(dx, dy) * 1000 + Math.abs(dx) + Math.abs(dy) * 1.5 + (inward ? 0.5 : 0);
+        const at = offset(base, dx, dy);
+        if (!fits(at)) continue;
+        const total = distance(dx, dy) + geometry.reduce((sum, o) => sum + intersection(at, o), 0) * 1000;
         if (total < cost) { cost = total; best = [dx, dy]; }
       }
       return best;
     });
     items.forEach((item, index) => {
-      const [dx, dy] = shifts[index];
+      const [dx, dy, target] = shifts[index];
+      item.toggleAttribute("data-pin-passive", target === "passive");
       for (const [name, amount] of [["--nudge", dx], ["--nudge-y", dy]] as const) {
         const value = amount ? `${Math.round(amount)}px` : "";
         if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);

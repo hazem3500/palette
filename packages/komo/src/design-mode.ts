@@ -5,7 +5,7 @@ import { designModeStyles } from "./design-mode-styles.js";
 import { el, icon } from "./dom.js";
 import { isMac } from "./kbd.js";
 import { drawHighlight, watchHighlight } from "./highlight.js";
-import { handleHeld, onHandleRelease } from "./design-hold.js";
+import { handleHeld } from "./design-hold.js";
 import { clientPoint, isHTMLElement, onFrame, screenRect } from "./frame-target.js";
 import { componentAdapter } from "./component-adapters.js";
 import type { Control, PanelContext } from "./design-panel.js";
@@ -199,7 +199,7 @@ export function createDesignMode(options: DesignModeOptions) {
     geometry = module.bindGeometry({
       options, signal: listeners.signal, selected: () => selected,
       enabled: () => active && (decorating || typing()) && !showingBefore && !textTools?.element,
-      remember, track, history, update: updateActions, select,
+      remember, track: (element, property) => track(element, property, false), history, update: updateActions, select,
       leave() {
         clearSelection();
         focusCanvas();
@@ -246,7 +246,7 @@ export function createDesignMode(options: DesignModeOptions) {
     }
     if (!values.has(property)) values.set(property, token ?? { ...inlineStyleSnapshot(element, property), value, priority });
   }
-  function track(element: DesignTarget, property: string) {
+  function track(element: DesignTarget, property: string, redraw = true) {
     let values = changed.get(element);
     if (!values) changed.set(element, (values = new Map()));
     const value = element.style.getPropertyValue(property);
@@ -255,7 +255,7 @@ export function createDesignMode(options: DesignModeOptions) {
     if (value === (original?.value ?? "") && priority === (original?.priority ?? "")) values.delete(property);
     else values.set(property, value);
     if (!values.size) changed.delete(element);
-    renderOutlines();
+    if (redraw) renderOutlines();
   }
   /**
    * The bar shows a change count and its tools only once the selection has changes.
@@ -518,7 +518,11 @@ export function createDesignMode(options: DesignModeOptions) {
   let followed = false;
   function renderOutlines(retarget = false) {
     // While a handle is held only the selected box follows; the handles redraw themselves, and the rest waits for the release.
-    if (handleHeld()) return followed ? undefined : outlineFor(selected, "selected");
+    if (handleHeld()) {
+      if (!followed && !geometry?.ownsOutline()) outlineFor(selected, "selected");
+      return;
+    }
+    followed = false;
     geometry?.render();
     spacing?.render();
     outlineFor(selected ?? hovered ?? peek, selected || !hovered ? "selected" : "hover", retarget);
@@ -958,7 +962,6 @@ export function createDesignMode(options: DesignModeOptions) {
     if (live) live.textContent = (event as CustomEvent<string>).detail;
   }, { signal: listeners.signal });
   document.addEventListener("pointermove", onMove, { capture: true, signal: listeners.signal });
-  onHandleRelease(() => { followed = false; if (active) renderOutlines(); }, listeners.signal);
   document.addEventListener("pointerdown", onDown, { capture: true, signal: listeners.signal });
   document.addEventListener("click", onClick, { capture: true, signal: listeners.signal });
   document.addEventListener("keydown", onKey, { capture: true, signal: listeners.signal });
