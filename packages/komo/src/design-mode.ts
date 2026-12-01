@@ -704,9 +704,11 @@ export function createDesignMode(options: DesignModeOptions) {
   }
   function escape(event: KeyboardEvent) {
     if (!active || event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
-    if (event.defaultPrevented && !event.composedPath().includes(options.host)) return;
+    const path = event.composedPath();
+    if (event.defaultPrevented && !path.includes(options.host)) return;
+    if (path.some((node) => node instanceof Element && node.getRootNode() === options.root && node.matches(".frame-menu"))) return;
     // The quick bar steps out to the inspector heading instead (design-quick-bar.ts).
-    if (quick && event.composedPath().includes(quick.element)) return;
+    if (quick && path.includes(quick.element)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     // The selection comes back on the next entry, as do pending previews.

@@ -192,7 +192,8 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
   addEventListener("pointerdown", (event) => {
     if (!entry || event.button || bar.hasAttribute("data-armed") || !covers(event.clientX, event.clientY) || event.timeStamp - entry[2] < 16) return;
     // A picker or menu open over the bar keeps its own presses.
-    if ((event.composedPath()[0] as Element).closest?.(":popover-open")) return;
+    const popup = (event.composedPath()[0] as Element).closest?.(":popover-open,.frame-menu");
+    if (popup?.matches(":popover-open") || popup?.getRootNode() === options.mount) return;
     engage(true);
     const hit = [...bar.querySelectorAll<HTMLElement>(".design-field")].find((node) => {
       const box = node.getBoundingClientRect();
