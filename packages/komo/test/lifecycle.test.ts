@@ -384,10 +384,10 @@ it("dismisses the active Design overlay without intercepting host clicks", async
 
   // Design mode is a dynamic import; under load it takes more than a few ticks.
   await vi.waitFor(() =>
-    expect(root.querySelector(".design-inspector")?.getAttribute("aria-hidden")).toBe("false"),
+    expect(root.querySelector(".design-inspector")?.getAttribute("aria-hidden")).toBe("true"),
   );
   const inspector = root.querySelector<HTMLElement>(".design-inspector")!;
-  expect(inspector.getAttribute("aria-hidden")).toBe("false");
+  expect(inspector.getAttribute("aria-hidden")).toBe("true");
 
   const hostButton = document.createElement("button");
   document.body.append(hostButton);
@@ -431,7 +431,7 @@ it("dismisses the active Design overlay without intercepting host clicks", async
   expect(toolbar.style.display).not.toBe("none");
 });
 
-it("keeps the morphing sidebar as the shared surface when entering and leaving Design", async () => {
+it("reuses the Review sidebar when opening the inspector and can close it within Design", async () => {
   controller = initComments({ ...options, onboarding: undefined });
   const host = [...document.body.children].find((node) => node.shadowRoot) as HTMLElement;
   const root = host.shadowRoot!;
@@ -440,23 +440,28 @@ it("keeps the morphing sidebar as the shared surface when entering and leaving D
 
   // Design mode is a dynamic import; under load it takes more than a few ticks.
   await vi.waitFor(() =>
-    expect(root.querySelector(".design-inspector")?.getAttribute("aria-hidden")).toBe("false"),
+    expect(root.querySelector(".design-inspector")?.getAttribute("aria-hidden")).toBe("true"),
   );
   const sidebar = root.querySelector<HTMLElement>(".edge-sidebar, .sidebar") ??
     [...root.children].find((element) => element.querySelector(".design-inspector")) as HTMLElement;
   const inspector = root.querySelector<HTMLElement>(".design-inspector")!;
   expect(toolbar.dataset.hidden).not.toBe("true");
-  expect(toolbar.inert).toBe(true);
+  expect(toolbar.inert).toBeFalsy();
   expect(host.classList.contains("design-active")).toBe(true);
   expect(inspector.parentElement).toBe(sidebar);
+  expect(inspector.hidden).toBe(true);
+  root.querySelector<HTMLButtonElement>('[data-menu-item="comments"]')!.click();
+  expect(inspector.getAttribute("aria-hidden")).toBe("false");
   expect(sidebar.querySelector<HTMLElement>(".panel")?.inert).toBe(true);
   expect(sidebar.querySelector<HTMLElement>(".panel")?.hidden).toBe(true);
 
   inspector.querySelector<HTMLButtonElement>(".design-inspector__close")!.click();
   expect(root.querySelector<HTMLElement>(".design-inspector")?.getAttribute("aria-hidden")).toBe("true");
+  expect(host.classList.contains("design-active")).toBe(true);
+  root.querySelector<HTMLButtonElement>('[data-menu-item="design"]')!.click();
   expect(sidebar.querySelector<HTMLElement>(".panel")?.inert).toBe(false);
   expect(sidebar.querySelector<HTMLElement>(".panel")?.hidden).toBe(false);
-  expect(toolbar.inert).toBe(false);
+  expect(toolbar.inert).toBeFalsy();
   expect(host.classList.contains("design-active")).toBe(false);
   expect(toolbar.dataset.hidden).not.toBe("true");
 });
@@ -679,6 +684,9 @@ it("toggles Design mode with D, a configured key, and never while typing or disa
   expect(help.hidden).toBe(false);
   expect(help.getAttribute("aria-label")).toBe("Keyboard shortcuts");
   const sidebar = root.querySelector(".design-inspector")!.parentElement!;
+  expect(root.querySelector(".design-inspector")?.hasAttribute("hidden")).toBe(true);
+  expect(root.querySelector('[data-menu-item="design"]')?.getAttribute("aria-label")).toBe("Exit design mode");
+  root.querySelector<HTMLButtonElement>('[data-menu-item="comments"]')!.click();
   expect(sidebar.hasAttribute("data-design-empty")).toBe(true);
   expect(press({ key: "d" })).toBe(true);
   expect(host.classList.contains("design-active")).toBe(false);
@@ -1188,7 +1196,7 @@ it("frames body-level portals with the page and restores them exactly", async ()
   expect(watched.size).toBe(0);
 });
 
-it("keeps Frame view open while commenting, posting, resolving and in Design mode", async () => {
+it("keeps Review Frame while commenting and restores it after Design", async () => {
   const { host, shadow, press, open, capturing, pane, post } = await mountForComments("background", "framer", true);
   expect(host.dataset.sidebar).toBe("background");
   controller!.open();
@@ -1214,7 +1222,7 @@ it("keeps Frame view open while commenting, posting, resolving and in Design mod
 
   press("d");
   expect(host.classList.contains("design-active")).toBe(true);
-  expect(open()).toBe(true);
+  expect(open()).toBe(false);
   press("c");
   expect(host.classList.contains("design-active")).toBe(false);
   expect(open()).toBe(true);

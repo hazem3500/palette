@@ -273,7 +273,7 @@ describe.skipIf(!chrome)("geometry across layouts", () => {
         await pick(page, id);
         await drag(page, name, dx, dy);
       }
-      await page.locator(".design-inspector__close").click();
+      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
       await openDesign(page);
       await page.locator(".design-inspector__pending").getByRole("button", { name: "Copy changes", exact: true }).click();
       const text = await page.evaluate(() => navigator.clipboard.readText());

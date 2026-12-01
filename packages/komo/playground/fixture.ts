@@ -4,9 +4,11 @@ import { initPalette } from "../src/index.ts";
 
 const params = new URLSearchParams(location.search);
 const now = Date.now();
+const focus = params.has("focus");
+const worst = params.get("data") === "worst";
 const people = {
   alex: { id: "alex", name: "Alex Morgan", verified: true },
-  sam: { id: "sam", name: "Sam Lee", verified: true, accentColor: "#7c5cff" },
+  sam: { id: "sam", name: worst ? "Aleksandra Wiśniewska-Kowalczyk" : "Sam Lee", verified: true, accentColor: "#7c5cff" },
   taylor: { id: "taylor", name: "Taylor Reed", verified: true, accentColor: "#0ea371" },
 };
 const me = params.has("guest") ? null : people.alex;
@@ -42,6 +44,8 @@ const thread = (id: string, selector: string, comments: ReturnType<typeof commen
   comments,
   ...extra,
 });
+const metric = document.querySelector<HTMLElement>("#kpi-customers");
+if (worst && metric) metric.id = "enterprise-customer-retention-and-subscription-metrics";
 const threads: any[] = params.has("empty")
   ? []
   : [
@@ -105,6 +109,7 @@ if (!params.has("off")) (window as any).palette = initPalette({
   repo: "hazem3500/palette",
   branch: "main",
   restoreOpen: false,
+  ...(focus && { sidebar: "background" as const, frame: { mode: "iframe" as const, defaultMode: "transform" as const }, shortcuts: { design: "Shift+D", comments: "Shift+L" } }),
   pageRoot: document.querySelector<HTMLElement>("#app")!,
   pollInterval: 60000,
 });

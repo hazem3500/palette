@@ -401,7 +401,7 @@ describe.skipIf(!chrome)("structural move", () => {
       await drag(page, "three", "one", 0.5, 0.2);
       await pick(page, "today");
       await drag(page, "today", "month", 0.8, 0.5);
-      await page.locator(".design-inspector__close").click();
+      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
       await openDesign(page);
       await page.locator(".design-inspector__pending").getByRole("button", { name: "Discard all", exact: true }).click();
       await restored();
@@ -423,7 +423,7 @@ describe.skipIf(!chrome)("structural move", () => {
       await page.waitForTimeout(100);
       expect(await order(page, "toolbar")).toEqual(["Month", "Today*", "Week*"]);
       await page.keyboard.press("ControlOrMeta+z");
-      await page.locator(".design-inspector__close").click();
+      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
       await openDesign(page);
       await page.locator(".design-inspector__pending").getByRole("button", { name: "Copy changes", exact: true }).click();
       const text = await page.evaluate(() => navigator.clipboard.readText());
@@ -439,7 +439,7 @@ describe.skipIf(!chrome)("structural move", () => {
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await pick(page, "today");
       await drag(page, "today", "month", 0.8, 0.5);
-      await page.locator(".design-inspector__close").click();
+      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
       await openDesign(page);
       await page.locator(".design-inspector__pending").getByRole("button", { name: "Copy changes", exact: true }).click();
       const text = await page.evaluate(() => navigator.clipboard.readText());

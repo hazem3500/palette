@@ -296,8 +296,9 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
     await page.close();
   });
 
-  it("takes out a comment pin the folded sheet only partly covers, from sight, taps and the tab order", async () => {
+  it("takes out a comment pin the inspector sheet only partly covers, from sight, taps and the tab order", async () => {
     const { page, errors } = await playgroundSelect("#hero-title");
+    await expandSheet(page);
     await settle(page);
     const read = () => page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
@@ -317,11 +318,10 @@ describe.skipIf(!chrome)("canvas handle reach", () => {
         const box = pin.getBoundingClientRect(), hit = root.elementFromPoint(box.left + 17, box.top + 5);
         return { visibility: getComputedStyle(pin).visibility, focused: root.activeElement === pin, tappable: !!hit && pin.contains(hit), straddles: box.top < top && box.bottom > top };
       };
-      return { folded: sheet.hasAttribute("data-folded"), partial: make("partial-pin", top - 14), clear: make("clear-pin", 120) };
+      return { partial: make("partial-pin", top - 14), clear: make("clear-pin", 120) };
     });
     await expect.poll(async () => (await read()).partial.visibility).toBe("hidden");
     const result = await read();
-    expect(result.folded).toBe(true);
     expect(result.partial).toMatchObject({ visibility: "hidden", focused: false, tappable: false, straddles: true });
     expect(result.clear).toMatchObject({ visibility: "visible", focused: true });
     expect(errors).toEqual([]);

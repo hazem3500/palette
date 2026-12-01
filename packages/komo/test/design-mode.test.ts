@@ -41,6 +41,7 @@ describe("design mode preview inspector", () => {
       onExit: () => { exited++; },
     });
     controller.setActive(true);
+    controller.setInspectorOpen(true);
     await controller.ready;
   });
 
@@ -159,9 +160,9 @@ describe("design mode preview inspector", () => {
     color.dispatchEvent(new Event("focus"));
     color.value = "#ff0000";
     color.dispatchEvent(new Event("input", { bubbles: true }));
-    shadow.querySelector<HTMLButtonElement>('[aria-label="Exit design mode"]')!.click();
+    controller.clearSelection();
+    controller.setActive(false);
     expect(controller.active).toBe(false);
-    expect(exited).toBe(1);
     controller.setActive(true);
     expect(shadow.querySelector('.design-inspector__empty')).not.toBeNull();
     expect(button.style.color).toBe("rgb(255, 0, 0)");
@@ -216,7 +217,7 @@ describe("design mode preview inspector", () => {
     });
     reserved.preventDefault();
     shadow
-      .querySelector('[aria-label="Exit design mode"]')!
+      .querySelector('[aria-label="Close inspector"]')!
       .dispatchEvent(reserved);
     expect(controller.active).toBe(false);
     expect(exited).toBe(1);
@@ -247,6 +248,7 @@ describe("design mode preview inspector", () => {
     let route = "/one";
     controller = createDesignMode({ root: shadow, host, targetAt: () => replacement, page: () => route, onComment() {}, onExit() {} });
     controller.setActive(true);
+    controller.setInspectorOpen(true);
     await controller.ready;
     controller.select(replacement);
     controller.setActive(false);
@@ -877,28 +879,17 @@ describe("design mode preview inspector", () => {
     expect(commentProposals[0]).toMatch(/- color: .* → rgb\(255, 0, 0\)/);
   });
 
-  it("keeps the compact sheet folded on a pick and keeps the close control rightmost", () => {
-    controller.destroy();
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), media: query }));
-    vi.stubGlobal("scrollBy", vi.fn());
-    controller = createDesignMode({ root: shadow, host, targetAt: () => pointed, onComment: () => {}, onExit: () => { exited++; } });
-    controller.setActive(true);
+  it("keeps the inspector hidden on entry and closes it without leaving Design", () => {
+    controller.setInspectorOpen(false);
     const inspector = shadow.querySelector<HTMLElement>(".design-inspector")!;
-    const fold = shadow.querySelector<HTMLButtonElement>(".design-inspector__fold")!;
-    const heading = shadow.querySelector<HTMLElement>(".design-inspector__heading")!;
-    expect(heading.lastElementChild?.getAttribute("aria-label")).toBe("Exit design mode");
-    expect(heading.lastElementChild?.querySelector("svg")).not.toBeNull();
-    expect(inspector.hasAttribute("data-folded")).toBe(true);
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(inspector.getAttribute("aria-hidden")).toBe("true");
     pointer("pointerdown", button);
-    pointer("click", button);
-    // A pick keeps the sheet folded, leaving the quick edits; the fold opens the full inspector.
-    expect(inspector.hasAttribute("data-folded")).toBe(true);
-    fold.click();
-    expect(inspector.hasAttribute("data-folded")).toBe(false);
-    expect(fold.getAttribute("aria-label")).toBe("Collapse inspector");
-    fold.click();
-    expect(inspector.hasAttribute("data-folded")).toBe(true);
-    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(inspector.getAttribute("aria-hidden")).toBe("true");
+    controller.setInspectorOpen(true);
+    expect(inspector.getAttribute("aria-hidden")).toBe("false");
+    controller.setInspectorOpen(false);
+    expect(inspector.getAttribute("aria-hidden")).toBe("true");
+    expect(controller.active).toBe(true);
+    expect(controller.selected).toBe(button);
   });
 });
