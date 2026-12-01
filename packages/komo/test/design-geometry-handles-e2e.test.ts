@@ -329,7 +329,9 @@ describe.skipIf(!chrome)("Figma-style geometry handles", () => {
         const state = await layout(page, "card");
         const scale = state.rect.width / 240;
         expect(state.frame.border).toBe("1px");
-        expect(state.handles.length).toBe(8);
+        // At 100%, the fixture's card is partly past Frame's left edge.
+        if (zoom === "Fit") expect(state.handles.length).toBe(8);
+        else expect(state.handles.map(handle => handle.name)).toEqual(["e", "ne", "se"]);
         for (const handle of state.handles) expect(Math.min(...handle.hit), `${zoom} ${handle.name}`).toBeGreaterThanOrEqual(12);
         const baseline = await card.getAttribute("style");
         await drag(page, "e", 30, 0, "Alt", async () => {
