@@ -108,11 +108,6 @@ const specificity = (selector: string) => {
 const sources: Record<string, string[]> = {
   "background-color": ["background-color", "background"],
   "border-color": ["border-color", "border"],
-  padding: ["padding"],
-  margin: ["margin"],
-  gap: ["gap"],
-  "border-radius": ["border-radius"],
-  font: ["font"],
 };
 
 /** A `TokenAdapter` over the page's own CSS custom properties. */
@@ -126,8 +121,9 @@ export function discoverCssTokens(options: DiscoverCssTokensOptions = {}): Token
   function scan(theme: Record<string, string> = {}): Map<string, Found> {
     const names = new Map<string, string>();
     const scoped = new Map<string, string>();
-    const active = new Set(Object.values(theme).flatMap((id) => (scopes[id] ? [scopes[id]] : [])));
+    const active = new Set(Object.values(theme).flatMap((id) => scopes[id]?.split(/\s*,\s*/) ?? []));
     for (const sheet of Array.from(document.styleSheets)) {
+      if ((sheet.ownerNode as HTMLElement | null)?.dataset?.paletteTokenPreview !== undefined) continue;
       try {
         collect(sheet.cssRules, names, scoped, active);
       } catch {
