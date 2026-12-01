@@ -1193,11 +1193,11 @@ ${morphingMenuStyles}
 .account-layer .account .account-share input,
 .account-layer .account .account-share input:focus { appearance: auto; flex: none; width: 14px; height: 14px; min-width: 14px; min-height: 0; margin: 0; padding: 0; background: none; box-shadow: none; accent-color: var(--accent, #bda6ef); cursor: pointer; }
 .new-comment-composer .draft-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
-.draft-share { font-size: 12px; color: #a5a5a5; }
-.draft-share:has(:focus-visible) { color: #e6e6e6; }
+.draft-share { font-size: 12px; color: var(--p-dim); }
+.draft-share:has(:focus-visible) { color: var(--p-ink); }
 /* On desktop an unused reaction button waits for the pointer or keyboard. */
-@media (hover: hover) and (pointer: fine) { .draft-share:hover { color: #e6e6e6; } .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
-.new-comment-composer .draft-image { flex: none; min-height: 32px; color: #e6e6e6; background: #ffffff14; }
+@media (hover: hover) and (pointer: fine) { .draft-share:hover { color: var(--p-ink); } .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
+.new-comment-composer .draft-image { flex: none; min-height: 32px; color: var(--p-ink); background: var(--p-hover); }
 .message-text code { padding: 0 3px; border-radius: 3px; background: #8882; }
 .message-text pre { margin: 4px 0; padding: 8px; overflow: auto; border-radius: 6px; background: #8882; white-space: pre; }
 .message-text pre code { padding: 0; background: none; }
