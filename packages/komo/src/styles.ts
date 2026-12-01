@@ -143,16 +143,6 @@ small {
   z-index: 5;
   transition: opacity 150ms ease;
  cursor: grab; touch-action: none; }
-:host(.design-active) .toolbar {
-  opacity: 0;
-  pointer-events: none;
-  transition-delay: 400ms;
-}
-:host(.design-active[data-sidebar="mobile"]) .toolbar { transition-delay: 320ms; }
-@media (prefers-reduced-motion: reduce) {
-  :host(.design-active) .toolbar, :host(.design-active[data-sidebar="mobile"]) .toolbar { transition-duration: 0ms; transition-delay: 0ms; }
-}
-
 .catch {
   position: fixed;
   inset: 0;

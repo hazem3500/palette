@@ -315,7 +315,6 @@ export function initComments(options: CommentsOptions): CommentsController {
     hidden = options.showToolbar === false,
     toolbarDismissed = options.showToolbar === false,
     designActive = false,
-    designReturnToComments = false,
     designReturnScrollTop = 0,
     account = !!options.onboarding,
     pending = false,
@@ -346,6 +345,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   type DesignController = ReturnType<typeof import("./design-mode.js").createDesignMode>;
   let designController: DesignController | null = null;
   let designControllerPromise: Promise<DesignController | null> | null = null;
+  let queuedDesignPick: { target: Element; precise: boolean } | null = null;
   const optimistic = new OptimisticQueue<Thread[]>(
     [],
     (next) => {
@@ -1175,7 +1175,6 @@ export function initComments(options: CommentsOptions): CommentsController {
   let edgeMotions: ReturnType<typeof animate>[] = [];
   let edgeMorphGeneration = 0;
   let edgeMorphing = false;
-  let edgeSettle: (() => void) | undefined;
   let drawerHome: {
     left: number;
     top: number;
@@ -1655,7 +1654,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   syncEdgeMode();
   const presence = drawerPresence(
     toolbar,
-    () => expanded || mode || account || !!draft || !!selected,
+    () => designActive || expanded || mode || account || !!draft || !!selected,
     abort.signal,
     options.autoHideDrawer,
   );
@@ -2066,16 +2065,16 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   // Design mode frames the page beside the inspector so the panel never covers
   // what you pick. The floating layout returns on exit and isn't saved.
-  function syncDesignFrame() {
-    if (!designActive && designMoved) {
+  function syncDesignFrame(open = designActive && expanded) {
+    if (!open && designMoved) {
       designMoved = false;
       sidebarPlacement = savedSidebarPlacement;
       positionSidebar();
     }
-    if (designFrame === designActive || (designActive && (!canFrame || compactSidebar || sidebarMode !== "edge"))) return;
-    designFrame = designActive;
+    if (designFrame === open || (open && (!canFrame || compactSidebar || sidebarMode !== "edge"))) return;
+    designFrame = open;
     if (compactSidebar) sidebarMode = "edge";
-    else setSidebarMode(designActive ? "background" : "edge", true);
+    else setSidebarMode(open ? "background" : "edge", true);
   }
   // Frame view lives on the open sidebar. Commenting keeps it; the floating
   // sidebar (or one Design mode framed for a moment) still steps aside.
@@ -2085,9 +2084,8 @@ export function initComments(options: CommentsOptions): CommentsController {
     cancelPinMove();
     if (options.onboarding) return;
     if (designActive) {
-      designActive = false;
-      designController?.setActive(false);
-      syncDesignFrame();
+      setDesignMode(false);
+      if (!value) return;
     }
     commentMode = value;
     if (value) {
@@ -2132,50 +2130,57 @@ export function initComments(options: CommentsOptions): CommentsController {
     };
     requestAnimationFrame(settle);
   }
-  function restoreCommentsAfterDesign() {
-    if (!designReturnToComments) return;
-    designReturnToComments = false;
-    toggleExpanded(designReturnExpanded ?? true);
-    designReturnExpanded = null;
-    requestAnimationFrame(() => {
-      const list = sidebar.querySelector<HTMLElement>(".list");
-      if (list) list.scrollTop = designReturnScrollTop;
-      (shadow.querySelector<HTMLElement>('.dialog [aria-label="Comment actions"]') ?? shadow.querySelector<HTMLElement>('[data-menu-item="design"]'))?.focus({ preventScroll: true });
-    });
+  function setDesignInspector(open: boolean) {
+    if (!designActive || open === expanded) return;
+    if (open) syncDesignFrame(true);
+    toggleExpanded(open, true);
+    if (!open) syncDesignFrame();
+  }
+  function toggleReviewPanel() {
+    if (designActive) setDesignInspector(!expanded);
+    else toggleExpanded(!expanded);
   }
   function setDesignMode(value: boolean) {
-    if (options.onboarding || !!draft || (value && !designEnabled)) return;
+    if (options.onboarding || !!draft || value === designActive || (value && !designEnabled)) return;
+    const origin = shadow.activeElement as HTMLElement | null;
     if (value) {
-      designReturnExpanded = null;
-      if (!selected) designController?.setReturnAction(null);
-      // Keep the shared sidebar open. Its existing drawer morph is the outer
-      // surface transition for both Comments and Design; only the content view
-      // changes while the comment list and selection context stay mounted.
-      designReturnToComments = true;
-      if (expanded)
-        designReturnScrollTop = sidebar.querySelector<HTMLElement>(".list")?.scrollTop ?? 0;
-      setMode(false);
+      cancelThreadRequest();
+      cancelPinMove();
+      designReturnExpanded = expanded;
+      designReturnScrollTop = sidebar.querySelector<HTMLElement>(".list")?.scrollTop ?? 0;
+      designController?.setReturnAction(null);
       designActive = true;
-      designDragged = false;
-      syncDesignFrame();
-      if (!expanded) toggleExpanded(true);
-      account = false;
-      // Move focus out of the Comments view before render marks it hidden.
-      // The Design controller will move focus to its close control once its
-      // optional chunk has loaded.
-      if (sidebar.querySelector(".panel")?.contains(shadow.activeElement)) {
-        sidebar.focus({ preventScroll: true });
+      if (expanded) {
+        undockEdgeTabs();
+        toggleExpanded(false, true);
       }
+      mode = commentMode = account = hidden = designDragged = false;
+      if (designController) designController.setActive(true);
+      else void ensureDesignController();
+      render();
+      if (origin && shadow.activeElement !== origin) keepFocus(toolbar.querySelector('[data-menu-item="design"]') ?? origin, true);
+      return;
     }
-    designActive = value;
-    if (value) {
-      void ensureDesignController().then((controller) => controller?.setActive(designActive));
-    } else {
-      designController?.setActive(false);
-      syncDesignFrame();
-      restoreCommentsAfterDesign();
+    queuedDesignPick = null;
+    const reopen = designReturnExpanded;
+    if (!reopen || !inFrame()) setDesignInspector(false);
+    designActive = false;
+    designController?.setActive(false);
+    designController?.setReturnAction(null);
+    designReturnExpanded = null;
+    if (reopen) {
+      if (expanded) render();
+      else toggleExpanded(true, true);
+      const list = sidebar.querySelector<HTMLElement>(".list");
+      if (list) list.scrollTop = designReturnScrollTop;
+    } else render();
+    const back = selected && dialogs.querySelector<HTMLElement>('[aria-label="Comment actions"]');
+    if (back) back.focus({ preventScroll: true });
+    else if (origin) {
+      const button = toolbar.querySelector<HTMLElement>('[data-menu-item="design"]');
+      if (button) button.focus({ preventScroll: true });
+      else keepFocus(origin, true);
     }
-    render();
   }
   let mobileEnterFrame = 0;
   function syncResponsiveSidebar() {
@@ -2286,13 +2291,17 @@ export function initComments(options: CommentsOptions): CommentsController {
       true,
       options.frame?.scale === true,
     );
-    const useFrame = layout.framed;
+    // Keep an active viewport's document and edits when Design expands the canvas.
+    const canvasViewport = designActive && !expanded && !!viewport && wantsViewport();
+    const useFrame = layout.framed || canvasViewport;
     const scaled = options.frame?.scale === true;
     const area = { left: layout.left, top: layout.top, width: layout.visibleWidth, height: layout.height };
     const box = { left: area.left / zoom, top: area.top / zoom, width: area.width / zoom, height: area.height / zoom };
     // Keep the browser window's layout and start Design at CSS pixel scale.
     const windowSize = [innerWidth / zoom, innerHeight / zoom];
-    const view = scaled
+    const view = canvasViewport
+      ? frameView(box, windowSize, true)
+      : scaled
       ? { ...box, scale: 1, pan: false }
       : (frameControls?.view(box, windowSize) ?? frameView(box, windowSize, designActive));
     // At the window's own size the page in place already matches a real viewport, so the
@@ -2307,7 +2316,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     const inViewport = useFrame && !scaled && viewportShown;
     // The viewport iframe pans inside its own port, never the document.
     const pan = useFrame && !scaled && view.pan && !inViewport;
-    frameArea = useFrame && !scaled ? area : null;
+    frameArea = layout.framed && !scaled ? area : null;
     host.style.setProperty("--review-viewport-height", `${viewportHeight}px`);
     host.style.height = `${viewportHeight}px`;
     host.style.top = "";
@@ -2337,6 +2346,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         logical: frameBox.logical,
         scale: view.scale,
         pan: view.pan,
+        canvas: canvasViewport,
       });
     } else if (useFrame) {
       appliedScale = scaled ? layout.scale : view.scale;
@@ -2479,6 +2489,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   let dockedToolbarStyles: Pick<CSSStyleDeclaration, "left" | "top" | "bottom" | "transform"> | undefined;
   function dockEdgeTabs() {
+    if (designActive) return;
     if (toolbar.dataset.edgeTabs !== "true")
       dockedToolbarStyles = rememberStyles(toolbar, ["left", "top", "bottom", "transform"]);
     Object.assign(toolbar.style, { left: "", top: "", bottom: "", transform: "" });
@@ -2574,19 +2585,6 @@ export function initComments(options: CommentsOptions): CommentsController {
     clearEdgeRows();
     releaseEdgeBox();
   }
-  /** Lands the open morph at rest now, e.g. before the docked inspector measures a fold. */
-  function settleEdgeMorph() {
-    if (!edgeMorphing || !expanded || !edgeSettle) return;
-    for (const motion of edgeMotions) motion.stop();
-    edgeMotions = [];
-    edgeSettle();
-    const generation = ++edgeMorphGeneration;
-    clearEdgeRows();
-    // A stopped Motion value still renders its last frame once; release the box after it.
-    requestAnimationFrame(() => {
-      if (generation === edgeMorphGeneration && !edgeMorphing && expanded) releaseEdgeBox();
-    });
-  }
   function morphEdgeSidebar(
     opening: boolean,
     interrupted: boolean,
@@ -2632,7 +2630,6 @@ export function initComments(options: CommentsOptions): CommentsController {
       releaseEdgeBox();
       if (opening) sidebar.dataset.tipsReady = "";
     };
-    edgeSettle = opening ? finish : undefined;
     const reduced =
       restoring || reducedMotion();
     if (opening) {
@@ -2792,7 +2789,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     if (!value && !keepOpenState && (rememberedView || (threadRequest && !threadRequest.opened))) cancelThreadRequest();
     if (value !== expanded) cancelPinMove();
     // Opening the list is a request to see comments again.
-    if (value) revealComments();
+    if (value && !designActive) revealComments();
     stopLayoutMotion();
     const opening = value && !expanded;
     expanded = value;
@@ -2905,7 +2902,8 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   function dismissToolbar() {
     // Hide feedback without discarding pending Design previews.
-    designReturnToComments = false;
+    designReturnExpanded = null;
+    queuedDesignPick = null;
     designActive = false;
     designController?.setActive(false);
     syncDesignFrame();
@@ -3049,18 +3047,17 @@ export function initComments(options: CommentsOptions): CommentsController {
   // mode's groups first. More, the Design empty state and ? open it; ? closes it again.
   function openShortcutHelp() {
     void import("./shortcut-help.js").then(({ showShortcutHelp }) => showShortcutHelp(shadow, [
-      ...helpItems.map(({ label, shortcut, group }) => ({ label, shortcut, group: group === "Comments & view" ? "Comments" : "General" })),
+      ...helpItems.map(({ id, label, shortcut, group }) => ({ label: id === "design" ? "Design mode" : label, shortcut, group: group === "Comments & view" ? "Comments" : "General" })),
       { label: "Restore feedback", shortcut: shortcuts.restore, group: "General" },
     ], designEnabled, designActive ? "design" : commentMode ? "comment" : undefined, designKeys, canFrame));
   }
   function renderToolbar() {
-    toolbar.style.display = toolbarDismissed ? "none" : "";
+    toolbar.style.display = toolbarDismissed && !designActive ? "none" : "";
     presence.update();
-    const { dockCenter: viewportCenter } = reviewLayout(
-      innerWidth,
-      innerHeight,
-      expanded,
-    );
+    const layout = reviewLayout(innerWidth, innerHeight, expanded);
+    const viewportCenter = designActive && layout.desktop
+      ? (innerWidth - layout.right) / 2
+      : layout.dockCenter;
     if (compactSidebar) {
       undockEdgeTabs();
       Object.assign(toolbar.style, {
@@ -3074,7 +3071,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       // does not apply in edge mode. Skip while a morph owns left/top/size.
       if (!edgeMorphing) {
         delete toolbar.dataset.hidden;
-        if (expanded) dockEdgeTabs();
+        if (expanded && !designActive) dockEdgeTabs();
         else {
           undockEdgeTabs();
           if (toolbarPlacement) placeToolbar(toolbarPlacement);
@@ -3149,9 +3146,9 @@ export function initComments(options: CommentsOptions): CommentsController {
         ? [
             {
               id: "design",
-              label: "Design mode",
-        group: "Modes",
-        shortcut: shortcuts.design,
+              label: designActive ? "Exit design mode" : "Design mode",
+              group: "Modes",
+              shortcut: shortcuts.design,
               icon: glyph("design"),
               onSelect: () => setDesignMode(!designActive),
             },
@@ -3160,11 +3157,11 @@ export function initComments(options: CommentsOptions): CommentsController {
       {
         id: "comments",
         group: "Comments & view",
-        label: options.onboarding ? expanded ? "Close project panel" : "Project settings" : expanded ? "Close comments panel" : "All comments",
+        label: designActive ? expanded ? "Close inspector" : "Open inspector" : options.onboarding ? expanded ? "Close project panel" : "Project settings" : expanded ? "Close comments panel" : "All comments",
         shortcut: options.onboarding ? null : shortcuts.comments,
-        count: options.onboarding || expanded ? undefined : threads.filter(t => !t.resolved).length,
+        count: designActive || options.onboarding || expanded ? undefined : threads.filter(t => !t.resolved).length,
         icon: glyph("expand"),
-        onSelect: () => toggleExpanded(!expanded),
+        onSelect: toggleReviewPanel,
       },
       {
         id: "account",
@@ -3261,7 +3258,10 @@ export function initComments(options: CommentsOptions): CommentsController {
       options.onboarding ? defaultToolbarItems : toolbarItems,
       (id) => id === "more" || menu.some((item) => item.id === id),
     );
-    // An empty configuration hides the toolbar; shortcuts keep working.
+    // A configured toolbar can omit these controls. While designing, keep both ways off the canvas reachable.
+    if (designActive) for (const id of ["design", "comments"]) {
+      if (!bar.includes(id)) bar.push(id);
+    }
     if (!bar.length) toolbar.style.display = "none";
     toolbarRoot.render({
       items: menu,
@@ -3404,13 +3404,13 @@ export function initComments(options: CommentsOptions): CommentsController {
       nudgeSpacing = spacing;
       nudgeWatch.observe(spacing, { attributes: true, subtree: true, attributeFilter: ["style", "hidden"] });
     }
-    // A pin even partly under the phone's inspector sheet, folded or open, can't be tapped cleanly, so it is taken out instead of lingering.
-    const sheet = shadow.querySelector<HTMLElement>(".design-quickbar[data-mode=sheet]") && shadow.querySelector<HTMLElement>(".design-inspector[data-state=active]:not([hidden])");
+    // A pin partly under the phone inspector can't be tapped cleanly.
+    const sheet = compactSidebar ? shadow.querySelector<HTMLElement>(".design-inspector") : null;
     if (sheet && sheet !== nudgeSheet) {
       nudgeSheet = sheet;
-      nudgeWatch.observe(sheet, { attributes: true, attributeFilter: ["style", "hidden", "data-state", "data-folded"] });
+      nudgeWatch.observe(sheet, { attributes: true, attributeFilter: ["style", "hidden", "data-state"] });
     }
-    const under = sheet?.getClientRects().length ? sheet.getBoundingClientRect() : null;
+    const under = sheet?.dataset.state === "active" ? sheet.getBoundingClientRect() : null;
     // Judged on the pins' final boxes, so one the handle nudge moves into the sheet's footprint (grab strip included) is taken out too.
     const cover = (again: boolean) => {
       for (const item of pins.children as Iterable<HTMLElement>) {
@@ -3965,11 +3965,11 @@ export function initComments(options: CommentsOptions): CommentsController {
       renderList();
     }, 2000);
   }
-  let disposeHeaderTip: (() => void) | undefined;
-  // The sidebar's dark tooltip, shared by header tools and list card actions.
+  // Cards still need the tooltip when the comments panel is closed.
   let sidebarTip: { show(target: HTMLElement): void; hide(): void } | undefined;
   /** Give a sidebar control the dark tooltip in place of a native title. */
   const tipFor = (node: HTMLElement) => {
+    sidebarTip ??= createSidebarTip();
     node.removeAttribute("title");
     node.addEventListener("pointerenter", (event) => {
       if (event.pointerType === "mouse") sidebarTip?.show(node);
@@ -3978,6 +3978,35 @@ export function initComments(options: CommentsOptions): CommentsController {
     for (const type of ["pointerleave", "blur", "pointerdown"])
       node.addEventListener(type, () => sidebarTip?.hide());
   };
+  function createSidebarTip() {
+    const tip = el("div", "morphing-menu__tooltip sidebar-tooltip");
+    tip.setAttribute("aria-hidden", "true");
+    shadow.append(tip);
+    let tipTimer = 0;
+    let tipWarmUntil = 0;
+    const hideTip = () => {
+      clearTimeout(tipTimer);
+      if (!tip.dataset.open) return;
+      delete tip.dataset.open;
+      tipWarmUntil = Date.now() + 300;
+    };
+    abort.signal.addEventListener("abort", () => { clearTimeout(tipTimer); tip.remove(); });
+    const showTip = (target: HTMLElement) => {
+      clearTimeout(tipTimer);
+      const reveal = () => {
+        if (!target.isConnected) return;
+        const box = target.getBoundingClientRect();
+        tip.textContent = target.ariaLabel;
+        const half = tip.offsetWidth / 2;
+        tip.style.left = `${Math.max(8 + half, Math.min(innerWidth - 8 - half, box.left + box.width / 2))}px`;
+        tip.style.top = `${box.bottom + 8}px`;
+        tip.dataset.open = "true";
+      };
+      if (tip.dataset.open || Date.now() < tipWarmUntil) reveal();
+      else tipTimer = setTimeout(reveal, 400);
+    };
+    return { show: showTip, hide: hideTip };
+  }
   const dismissedTips = new Set<string>();
   const dismissedTipsKey = "palette:dismissed-tips";
   const tips: [string, string][] = [
@@ -4174,7 +4203,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   function renderList() {
     if (options.onboarding) {
-      disposeHeaderTip?.();
+      sidebarTip?.hide();
       sidebar.replaceChildren();
       if (options.onboarding.inProject) return;
       if (expanded) {
@@ -4211,8 +4240,10 @@ export function initComments(options: CommentsOptions): CommentsController {
       ? (shadow.activeElement as HTMLInputElement).selectionStart
       : null;
     if (!expanded && !edgeSidebar && !compactSidebar) {
-      disposeHeaderTip?.();
-      sidebar.replaceChildren();
+      sidebarTip?.hide();
+      for (const child of [...sidebar.children]) {
+        if (!child.matches(".design-inspector")) child.remove();
+      }
       return;
     }
     let panel = sidebar.querySelector<HTMLElement>(".panel");
@@ -4321,41 +4352,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       searchInner.append(searchRow);
       searchPanel.append(searchInner);
       head.append(title, searchPanel);
-      // Header icon tooltips reuse the toolbar's tooltip surface. It lives at
-      // the shadow root so the sidebar's park/peek transforms can't offset it.
-      const tip = el("div", "morphing-menu__tooltip sidebar-tooltip");
-      tip.setAttribute("aria-hidden", "true");
-      shadow.append(tip);
-      let tipTimer = 0;
-      let tipWarmUntil = 0;
-      const hideTip = () => {
-        clearTimeout(tipTimer);
-        if (!tip.dataset.open) return;
-        delete tip.dataset.open;
-        tipWarmUntil = Date.now() + 300;
-      };
-      disposeHeaderTip = () => {
-        clearTimeout(tipTimer);
-        tip.remove();
-        disposeHeaderTip = undefined;
-        sidebarTip = undefined;
-      };
-      const showTip = (target: HTMLElement) => {
-        clearTimeout(tipTimer);
-        const reveal = () => {
-          if (!target.isConnected) return;
-          const box = target.getBoundingClientRect();
-          tip.textContent = target.ariaLabel;
-          const half = tip.offsetWidth / 2;
-          tip.style.left = `${Math.max(8 + half, Math.min(innerWidth - 8 - half, box.left + box.width / 2))}px`;
-          tip.style.top = `${box.bottom + 8}px`;
-          tip.dataset.open = "true";
-        };
-        if (tip.dataset.open || Date.now() < tipWarmUntil) reveal();
-        else tipTimer = setTimeout(reveal, 400);
-      };
       tools.querySelectorAll("button").forEach(tipFor);
-      sidebarTip = { show: showTip, hide: hideTip };
       panel.append(head);
       sidebar.append(panel);
     }
@@ -6586,6 +6583,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     positionNotice();
   }
   function openAccount() {
+    if (designActive) setDesignMode(false);
     cancelThreadRequest();
     cancelPinMove();
     clearTimeout(accountOpenTimer);
@@ -6654,7 +6652,8 @@ export function initComments(options: CommentsOptions): CommentsController {
             design: options.design,
             sourceHref: sourceLink,
             page,
-            settle: settleEdgeMorph,
+            onInspectorChange: setDesignInspector,
+            focusToolbar: () => toolbar.querySelector<HTMLElement>('[data-menu-item="design"]')?.focus({ preventScroll: true }),
             bounds: element => framed && inFramePage(element) ? heldFrameRect() : undefined,
             flip() {
               if (!edgeSidebar || !expanded || designDragged || edgeMorphing) return;
@@ -6671,49 +6670,41 @@ export function initComments(options: CommentsOptions): CommentsController {
               return pickable(target) ? target : null;
             },
             onComment(element, proposal) {
-              designReturnToComments = false;
-              // The comment list beside the composer is a distraction, and the
-              // compact sheet would cover it, as in setMode(). Frame view stays.
-              if (expanded && !inFrame()) toggleExpanded(false);
+              const center = (target: Element) => {
+                const rect = screenRect(target);
+                return {
+                  x: (Math.max(rect.left, 0) + Math.min(rect.right, innerWidth)) / 2,
+                  y: (Math.max(rect.top, 0) + Math.min(rect.bottom, innerHeight)) / 2,
+                };
+              };
+              const anchor = viewportShown
+                ? captureAnchor(commentAnchorTarget(element, framedRoot(), options.anchorTarget), center(element), center(element), options.source)
+                : undefined;
               setDesignMode(false);
               draftText = "";
               draftProposal = proposal ?? "";
               draftTags = [];
-              // The centre of the element's visible part on screen, so a page-wide proposal (on body) pins in view.
-              const rect = screenRect(element);
-              const center = {
-                x: (Math.max(rect.left, 0) + Math.min(rect.right, innerWidth)) / 2,
-                y: (Math.max(rect.top, 0) + Math.min(rect.bottom, innerHeight)) / 2,
-              };
-              composeAt(element, center, center, true);
+              const target = anchor ? resolveAnchor(anchor) ?? framedRoot() : element;
+              const point = center(target);
+              composeAt(target, point, point, true, anchor);
             },
-            onExit() {
-              const origin = shadow.activeElement as HTMLElement | null;
-              designActive = false;
-              designController?.setReturnAction(null);
-              syncDesignFrame();
-              renderToolbar();
-              restoreCommentsAfterDesign();
-              if (origin) keepFocus(origin);
-            },
+            onExit: () => setDesignMode(false),
           });
-          // The inspector opens once its controls and selection keys have loaded, so an
-          // Enter or Space pressed on the open inspector is never dropped. A slow network
-          // delays it by 2s at most; the controls then fill in as they arrive.
-          return Promise.race([controller.ready, new Promise(resolve => setTimeout(resolve, 2e3))]).then(() => {
-            if (destroyed) {
-              controller.destroy();
-              return null;
-            }
-            designController = controller;
-            controller.setActive(designActive);
-            return controller;
-          });
+          if (destroyed) {
+            controller.destroy();
+            return null;
+          }
+          designController = controller;
+          controller.setActive(designActive);
+          render();
+          const queued = queuedDesignPick;
+          queuedDesignPick = null;
+          if (designActive && queued?.target.ownerDocument === pageDocument())
+            controller.pick(queued.target, queued.precise);
+          return controller;
         })
         .catch(() => {
-          designActive = false;
-          syncDesignFrame();
-          renderToolbar();
+          setDesignMode(false);
           return null;
         })
         .finally(() => { designControllerPromise = null; });
@@ -6738,9 +6729,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       notify("Design is unavailable: this comment’s element isn’t visible on this page.");
       return;
     }
-    const returnExpanded = expanded;
     setDesignMode(true);
-    designReturnExpanded = returnExpanded;
     const controller = await ensureDesignController();
     if (!controller || !designActive || destroyed || selected !== thread.id || !here(thread)) return;
     if (!target.isConnected || resolveAnchor(thread.anchor) !== target) {
@@ -6946,7 +6935,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       !account &&
       isCompactReview(innerWidth, innerHeight);
     host.classList.toggle("mobile-composing", composingMobile);
-    host.classList.toggle("mobile-sheet", !!selected && !composingMobile && isCompactReview(innerWidth, innerHeight));
+    host.classList.toggle("mobile-sheet", !designActive && !!selected && !composingMobile && isCompactReview(innerWidth, innerHeight));
     sidebar.inert = compactSidebar
       ? !expanded || account
       : edgeSidebar
@@ -6960,7 +6949,6 @@ export function initComments(options: CommentsOptions): CommentsController {
     hints.replaceChildren();
 
     renderToolbar();
-    toolbar.inert = designActive;
     renderPins();
     renderList();
     renderDialog();
@@ -6979,7 +6967,9 @@ export function initComments(options: CommentsOptions): CommentsController {
       commentsPanel.setAttribute("aria-hidden", String(designActive));
       commentsPanel.hidden = designActive;
     }
-    if (designActive) designController?.mountPanel(sidebar);
+    if (designActive) {
+      designController?.setInspectorOpen(expanded);
+    }
     const head = sidebar.querySelector<HTMLElement>(".design-inspector__heading");
     if (head && !head.dataset.drag) {
       head.dataset.drag = "";
@@ -7038,6 +7028,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     start: { x: number; y: number },
     end = start,
     beside = false,
+    existingAnchor?: Anchor,
   ) {
     cancelThreadRequest();
     revealComments();
@@ -7061,16 +7052,16 @@ export function initComments(options: CommentsOptions): CommentsController {
       start = clamp(start);
       end = clamp(end);
       element = overlay;
-    } else {
+    } else if (!existingAnchor) {
       element = commentAnchorTarget(element, framedRoot(), options.anchorTarget);
     }
-    const anchor = draft = captureAnchor(element, start, end, options.source, !!overlay && area);
+    const anchor = draft = existingAnchor ?? captureAnchor(element, start, end, options.source, !!overlay && area);
     if (overlay) draftOverlays.set(anchor, { target: element, bounds: {
       left: Math.min(start.x, end.x), top: Math.min(start.y, end.y),
       right: Math.max(start.x, end.x), bottom: Math.max(start.y, end.y),
     } });
     // The viewport iframe's anchor is already in its own document coordinates.
-    if (framed && !viewportShown) {
+    if (!existingAnchor && framed && !viewportShown) {
       // Store document coordinates, not the scaled frame's.
       const frame = surface.getBoundingClientRect(),
         scale = appliedScale * htmlZoom();
@@ -7263,7 +7254,13 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (active === pageFrame()) active = pageDocument().activeElement;
       const typing = textEntry(target) || textEntry(active) || event.isComposing;
       if (event.key === "Escape") {
-        if (designActive) return;
+        if (designActive) {
+          if (!designController && !typing) {
+            event.preventDefault();
+            setDesignMode(false);
+          }
+          return;
+        }
         if (picked.size) {
           event.preventDefault();
           return clearPicks();
@@ -7302,7 +7299,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         setDesignMode(!designActive);
       } else if (matchesShortcut(event, shortcuts.comments)) {
         event.preventDefault();
-        toggleExpanded(!expanded);
+        toggleReviewPanel();
       } else if (!designActive && matchesShortcut(event, shortcuts.visibility)) {
         event.preventDefault();
         setCommentsHidden(!commentsHidden);
@@ -7573,6 +7570,25 @@ export function initComments(options: CommentsOptions): CommentsController {
     addEventListener(event, () => polling?.wake(), {
       signal: abort.signal,
     });
+  if (designEnabled) {
+    // Design owns the canvas as soon as its shortcut is active, even on a cold load.
+    const capturePick = (event: MouseEvent) => {
+      if (!designActive || designController || event.button !== 0 || event.composedPath().includes(host)) return;
+      if (event.type === "pointerdown") {
+        const { x, y } = clientPoint(event);
+        const target = siteElementAt(x, y);
+        queuedDesignPick = pickable(target) ? { target, precise: event.metaKey || event.ctrlKey } : null;
+        if (!queuedDesignPick) return;
+      }
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    const capture = { capture: true, signal: abort.signal };
+    for (const type of ["pointerdown", "click"] as const) {
+      document.addEventListener(type, capturePick, capture);
+      onFrame(type, capturePick, capture);
+    }
+  }
   host.addEventListener("click", () => polling?.wake(false), {
     signal: abort.signal,
   });
@@ -7634,7 +7650,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       designModule?.resetDesignPreviews();
       api.cancelReads();
       stopLayoutMotion();
-      disposeHeaderTip?.();
+      sidebarTip?.hide();
       cancelAnimationFrame(mobileEnterFrame);
       clearTimeout(mutationTimer);
       clearTimeout(pinScrollTimer);

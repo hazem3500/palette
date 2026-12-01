@@ -273,8 +273,13 @@ describe.skipIf(!chrome)("geometry across layouts", () => {
         await pick(page, id);
         await drag(page, name, dx, dy);
       }
-      await page.locator(".design-inspector__close").click();
+      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
       await openDesign(page);
+      // Re-entry restores the selection. Escape from the focused selection reveals all three edits.
+      const selection = page.locator(".design-geometry__frame");
+      await selection.waitFor();
+      await selection.focus();
+      await page.keyboard.press("Escape");
       await page.locator(".design-inspector__pending").getByRole("button", { name: "Copy changes", exact: true }).click();
       const text = await page.evaluate(() => navigator.clipboard.readText());
       expect(text).toMatch(/Proposed geometry changes \(preview only\)\nTarget: #badge\nLayout: position: relative\n- Resize \(size\) width: [\d.]+px → [\d.]+px/);

@@ -64,7 +64,7 @@ afterAll(async () => {
 
 const light = "rgb(240, 240, 240)", orange = "rgb(255, 128, 0)";
 
-/** A press on empty canvas (the page root's blank area, or outside the page) deselects; re-entry brings the selection back. */
+/** Click a blank part of the canvas to show the pending edits for the entire page. */
 async function deselect(page: import("playwright-core").Page) {
   const point = await page.evaluate(() => {
     for (let y = innerHeight - 4; y > 0; y -= 24) for (let x = 4; x < innerWidth; x += 24) {
@@ -157,6 +157,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("pending token a
     await page.screenshot({ path: join(tmpdir(), `komo-pending-edits-${mode}.png`) });
 
     // Before/After flips the element and the tokens, and the field follows.
+    await page.getByRole("button", { name: "Add comment", exact: true }).click({ trial: true });
     await tool("Before").click();
     expect([await background(), await cssWidth(), await field("width").inputValue()]).toEqual([light, "240px", "240"]);
     await tool("After").click();
@@ -214,9 +215,12 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("pending token a
     await editSurface();
     await card.click();
     await narrow();
-    // Escape on a resize handle cancels the gesture, so leave with the close button.
+    expect([await background(), await cssWidth(), await count.textContent()]).toEqual([orange, "200px", "2 changes"]);
     await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
+    await expect.poll(async () => [await background(), await cssWidth()]).toEqual([light, "240px"]);
     await openDesign(page);
+    await expect.poll(async () => [await background(), await cssWidth(), await count.textContent()]).toEqual([orange, "200px", "2 changes"]);
+    await deselect(page);
     const pending = page.locator(".design-inspector__pending");
     expect(await pending.locator("h3").textContent()).toBe("2 unsaved changes");
     await page.screenshot({ path: join(tmpdir(), `komo-pending-edits-${mode}-pending.png`) });

@@ -9,6 +9,7 @@ export const designModeStyles = `
 .design-outline[data-kind="hover"] { outline-style:dashed; opacity:.8; }
 .design-outline--prospective[data-kind="hover"] { opacity:.55; }
 /* The inspector replaces the Comments view inside Palette's shared sidebar surface. */
+:host(.design-active) .toolbar { z-index:10; }
 .design-inspector {
   position:absolute; inset:0; z-index:9;
   display:flex; flex-direction:column; overflow:hidden; color:#e9e6e1;
@@ -21,7 +22,6 @@ export const designModeStyles = `
 .design-inspector__grab { display:none; }
 /* Frame docks the inspector in the sidebar column beside the scaled page. */
 :host([data-sidebar="background"]) .design-inspector { position:fixed; inset:0 0 0 auto; width:380px; border-radius:0; }
-:host([data-sidebar="background"]) .design-inspector[data-folded] { bottom:auto; }
 /* The floating inspector drags by its heading, like the comment sidebar's grip. */
 :host([data-sidebar="edge"]) .design-inspector__heading { cursor:grab; touch-action:none; padding-top:22px; }
 /* The sidebar's own grip stays visible above the inspector, as it is above Comments. */
@@ -37,25 +37,15 @@ export const designModeStyles = `
 .design-inspector__parent::after { content:'/'; margin-left:6px; color:#555; }
 .design-inspector__target { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; }
 .design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
-.design-inspector__back,.design-inspector__close,.design-inspector__fold,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
-.design-inspector__back svg,.design-inspector__close svg,.design-inspector__fold svg,.design-inspector__actions svg { width:16px; height:16px; }
+.design-inspector__back,.design-inspector__close,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
+.design-inspector__back svg,.design-inspector__close svg,.design-inspector__actions svg { width:16px; height:16px; }
 .design-inspector__back svg { rotate:90deg; }
 .design-inspector__back[hidden] { display:none; }
-@media (hover:hover) and (pointer:fine) { .design-inspector__back:hover,.design-inspector__parent:hover,.design-inspector__close:hover,.design-inspector__fold:hover,.design-inspector__actions button:hover:not(:disabled) { background:#161616; color:#eee; } }
-.design-inspector:not([data-ready]) .design-inspector__fold { display:none; }
-.design-inspector__fold svg { transition:rotate .25s var(--ease-smooth-out); }
-.design-inspector[data-folded] .design-inspector__fold svg { rotate:180deg; }
-.design-inspector[data-folded] > :not(.design-inspector__heading,.design-quickbar) { display:none; }
-/* Slimmed, the docked panel keeps only its heading; the sidebar and its toolbar shrink to fit. */
-:host([data-sidebar="edge"]) .edge-sidebar[data-design-folded]:not([data-morphing]) { height:auto !important; }
-:host([data-sidebar="edge"]) [data-design-folded] > .design-inspector { position:relative; inset:auto; }
-:host([data-sidebar="edge"]) [data-design-folded]:not([data-morphing]) > .toolbar { position:absolute; }
+@media (hover:hover) and (pointer:fine) { .design-inspector__back:hover,.design-inspector__parent:hover,.design-inspector__close:hover,.design-inspector__actions button:hover:not(:disabled) { background:#161616; color:#eee; } }
 .design-inspector__controls { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 /* Empty state: the floating sidebar fits a compact, centered hint instead of an empty column. */
 :host([data-sidebar="edge"]) .edge-sidebar[data-design-empty]:not([data-morphing]) { height:auto !important; }
 :host([data-sidebar="edge"]) [data-design-empty] > .design-inspector { position:relative; inset:auto; }
-/* The hidden toolbar docked in the sidebar would otherwise add its height. */
-:host([data-sidebar="edge"]) [data-design-empty]:not([data-morphing]) > .toolbar { position:absolute; }
 .design-inspector[data-empty]:not([data-tokens]) .design-inspector__identity { opacity:0; pointer-events:none; }
 .design-inspector[data-empty]:not([data-tokens]) .design-inspector__identity:focus-within { opacity:1; }
 .design-inspector[data-empty] .design-inspector__controls { display:grid; place-items:center; }
@@ -71,12 +61,12 @@ export const designModeStyles = `
 @media (pointer:coarse) { .design-inspector__actions button:last-child { min-height:44px; min-width:44px; } }
 @container (max-width:419px) { .design-inspector__actions { flex-basis:calc(100% + 6px); margin-left:-6px; } .design-inspector__actions button:last-child { margin-left:auto; } }
 .design-inspector :focus-visible { outline:2px solid var(--accent,#bda6ef); outline-offset:2px; }
-@media (max-width:520px) {
+@media (max-width:760px), (max-width:1000px) and (max-height:500px) {
   /* The element's own name wins the narrow heading. */
   .design-inspector__parent { display:none; }
-  /* A content-sized bottom sheet; folding it leaves only the heading over the page. */
+  /* Leave the toolbar reachable beneath the sheet. */
   .design-inspector {
-    position:fixed; inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px));
+    position:fixed; inset:auto 12px calc(76px + env(safe-area-inset-bottom,0px));
     max-height:min(58dvh,560px);
     border-radius:24px; box-shadow:0 -1px 0 #ffffff24,0 16px 48px #0005;
     transition:translate 320ms cubic-bezier(.22,1,.36,1),scale 320ms cubic-bezier(.22,1,.36,1),opacity 150ms ease,transform .25s var(--ease-smooth-out);
@@ -92,6 +82,6 @@ export const designModeStyles = `
 }
 @media (max-width:520px) and (pointer:coarse) { .design-inspector .design-field { height:44px; } }
 @media (prefers-reduced-motion:reduce) {
-  .design-outline,.design-inspector,.design-inspector__fold svg,.design-inspector__status { transition:none; animation:none; }
+  .design-outline,.design-inspector,.design-inspector__status { transition:none; animation:none; }
 }
 `;

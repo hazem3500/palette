@@ -77,6 +77,7 @@ export interface FrameViewportPlacement {
   logical: number[];
   scale: number;
   pan: boolean;
+  canvas?: boolean;
 }
 export interface FrameViewport {
   readonly iframe: HTMLIFrameElement;
@@ -103,7 +104,7 @@ export interface FrameViewportOptions {
   changed(): void;
 }
 
-const css = `.frame-stage{position:fixed;inset:0;z-index:0;background:#080808;pointer-events:auto}.frame-port{position:absolute;overflow:clip;border-radius:12px;overscroll-behavior:contain}.frame-port[data-pan]{overflow:auto;scrollbar-width:thin;scrollbar-color:#5a5a5a transparent}.frame-stage[data-loading]{visibility:hidden;pointer-events:none}.frame-port iframe{display:block;border:0;transform-origin:0 0;color-scheme:normal}`;
+const css = `.frame-stage{position:fixed;inset:0;z-index:0;background:#080808;pointer-events:auto}.frame-port{position:absolute;overflow:clip;border-radius:12px;overscroll-behavior:contain}.frame-port[data-canvas]{border-radius:0}.frame-port[data-pan]{overflow:auto;scrollbar-width:thin;scrollbar-color:#5a5a5a transparent}.frame-stage[data-loading]{visibility:hidden;pointer-events:none}.frame-port iframe{display:block;border:0;transform-origin:0 0;color-scheme:normal}`;
 
 /** Why a URL that didn't load as a same-origin document can't be framed. */
 export async function frameFailure(url: string): Promise<string> {
@@ -212,7 +213,7 @@ export function openFrameViewport(options: FrameViewportOptions): FrameViewport 
   return {
     iframe,
     port,
-    place({ left, top, width, height, logical, scale, pan }) {
+    place({ left, top, width, height, logical, scale, pan, canvas }) {
       Object.assign(port.style, {
         left: `${left}px`,
         top: `${top}px`,
@@ -222,6 +223,7 @@ export function openFrameViewport(options: FrameViewportOptions): FrameViewport 
       // Leaving 100% resets the pan, so the next 100% starts at the frame's top-left.
       if (!pan) port.scrollTo(0, 0);
       port.toggleAttribute("data-pan", pan);
+      port.toggleAttribute("data-canvas", !!canvas);
       Object.assign(iframe.style, {
         width: `${logical[0]}px`,
         height: `${logical[1]}px`,
