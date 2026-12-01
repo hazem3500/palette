@@ -2380,8 +2380,9 @@ ${collapsed} .avatar img { display: none; }
 .pins > .pin[data-pin-reach] { overflow: visible; }
 .pins > .pin[data-pin-reach]::before {
   content: ""; display: block; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%;
-  width: max(100%, 44px); height: max(100%, 44px); background: transparent; pointer-events: auto; animation: none;
+  width: max(100%, 44px); height: max(100%, 44px); background: transparent; pointer-events: inherit; animation: none;
 }
+.pins[data-scroll] > .pin[data-pin-reach]::before, .pins > [data-pin-passive], .pins > [data-pin-passive] .pin { pointer-events: none; }
 .pin-stack { position: fixed; width: max-content; display: flex; flex-wrap: wrap-reverse; align-items: flex-end; min-width: 24px; min-height: 24px; max-width: 232px; padding: 2px; pointer-events: auto; z-index: 2; --face: 20px; --gap: -12px; }
 .pins[data-size="dot"] .pin-stack { --face: 12px; --gap: -7px; --ini: none; }
 .pins ${fanned} { --face: 34px; --gap: 4px; --fs: 11px; --img: block; --ini: none; --chip: none; --more: grid; --tail: 5px; --delay: 0s; z-index: 4; }
