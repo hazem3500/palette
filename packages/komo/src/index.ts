@@ -7585,7 +7585,7 @@ export function initComments(options: CommentsOptions): CommentsController {
       event.stopImmediatePropagation();
     };
     const capture = { capture: true, signal: abort.signal };
-    for (const type of ["pointerdown", "click"]) {
+    for (const type of ["pointerdown", "click"] as const) {
       document.addEventListener(type, capturePick, capture);
       onFrame(type, capturePick, capture);
     }
