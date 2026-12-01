@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { openDesign, waitForInspector } from "./design-e2e.js";
 
 // The Tokens view in real Chrome: page-wide edits through discoverCssTokens'
 // injected stylesheet, per theme option, Before/After, Undo, Reset, a page
@@ -15,6 +15,11 @@ const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin
   .find((path): path is string => !!path && existsSync(path));
 let directory: string, origin: string;
 let server: Server, browser: Browser;
+
+const scopes = {
+  light: ":root, .light, .focus.light:is(.light), .light .focus, .focus .light, .focus",
+  dark: ".dark:root, .dark, .focus.dark:is(.dark), .dark .focus, .focus .dark",
+};
 
 beforeAll(async () => {
   if (!chrome) return;
@@ -35,7 +40,7 @@ beforeAll(async () => {
       const mode=new URLSearchParams(location.search).get('mode');
       if(mode==='floating')document.body.append(document.createElement('aside'));
       const theme=classTheme({id:'mode',options:[{id:'light'},{id:'dark',class:'dark'}]});
-      window.palette=initPalette({endpoint:location.origin,project:'tokens',repo:'example/review',branch:'fixture',pageRoot:mode==='floating'?undefined:document.querySelector('main'),sidebar:mode==='floating'?'edge':'background',frame:{scale:mode==='scaled'},restoreOpen:false,pollInterval:60000,design:{tokens:discoverCssTokens({scopes:{dark:'.dark'}}),themes:[theme]}});
+      window.palette=initPalette({endpoint:location.origin,project:'tokens',repo:'example/review',branch:'fixture',pageRoot:mode==='floating'?undefined:document.querySelector('main'),sidebar:mode==='floating'?'edge':'background',frame:{scale:mode==='scaled'},restoreOpen:false,pollInterval:60000,design:{tokens:discoverCssTokens({scopes:${JSON.stringify(scopes)}}),themes:[theme]}});
     `, resolveDir: process.cwd(), loader: "ts" },
     outdir: directory, entryNames: "entry", bundle: true, splitting: true, format: "esm", platform: "browser", target: "es2022",
   });
@@ -54,7 +59,7 @@ beforeAll(async () => {
     } catch { response.statusCode = 404; response.end(); }
   }).listen(0);
   origin = `http://localhost:${(server.address() as { port: number }).port}`;
-  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox"] });
+  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox", "--disable-blink-features=EyeDropperAPI"] });
 });
 
 afterAll(async () => {
@@ -97,6 +102,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("Tokens view in 
     };
 
     await openDesign(page);
+  await waitForInspector(page);
     const open = page.getByRole("button", { name: "Edit tokens", exact: true });
     await open.waitFor();
     await page.screenshot({ path: join(tmpdir(), `palette-token-page-${mode}-empty.png`) });
@@ -128,12 +134,18 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("Tokens view in 
     await expect.poll(look).toEqual({ background: "rgb(19, 18, 19)", color: "rgb(230, 230, 230)" });
     await expect.poll(() => row("text").locator("i").textContent()).toBe("#e6e6e6");
     expect(await row("surface").getAttribute("data-changed")).toBeNull();
+    await custom("surface", "#cf19cf");
+    expect(await look()).toEqual({ background: "rgb(207, 25, 207)", color: "rgb(230, 230, 230)" });
+    expect(await variable("--color-surface")).toBe("207 25 207");
     await custom("text", "#f5f5f5");
     expect((await look()).color).toBe("rgb(245, 245, 245)");
     await page.screenshot({ path: join(tmpdir(), `palette-token-page-${mode}-dark.png`) });
     await theme("Light");
     await expect.poll(look).toEqual({ background: "rgb(255, 128, 0)", color: "rgb(68, 68, 68)" });
-    expect(await count.textContent()).toBe("3 changes");
+    expect(await count.textContent()).toBe("4 changes");
+    await theme("Dark");
+    await expect.poll(look).toEqual({ background: "rgb(207, 25, 207)", color: "rgb(245, 245, 245)" });
+    await theme("Light");
 
     // Before/After and B flip the whole preview.
     await bar.getByRole("button", { name: "Before", exact: true }).click();
@@ -150,6 +162,8 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("Tokens view in 
 
     // Undo is chronological; a row's reset leaves no undo step.
     await bar.getByRole("button", { name: "Undo", exact: true }).click();
+    expect(await count.textContent()).toBe("3 changes");
+    await bar.getByRole("button", { name: "Undo", exact: true }).click();
     expect(await count.textContent()).toBe("2 changes");
     await theme("Dark");
     await expect.poll(look).toEqual({ background: "rgb(19, 18, 19)", color: "rgb(230, 230, 230)" });
@@ -163,8 +177,13 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("Tokens view in 
     await custom("surface", "#ff8000");
     await custom("card", "12px");
     expect(await page.locator("#card").evaluate(node => getComputedStyle(node).borderTopLeftRadius)).toBe("12px");
+    await theme("Dark");
+    await custom("surface", "#cf19cf");
+    expect((await look()).background).toBe("rgb(207, 25, 207)");
     await bar.getByRole("button", { name: "Reset all", exact: true }).click();
-    expect(await look()).toEqual(light);
+    await expect.poll(look).toEqual({ background: "rgb(19, 18, 19)", color: "rgb(230, 230, 230)" });
+    await theme("Light");
+    await expect.poll(look).toEqual(light);
     expect(await page.locator("style[data-palette-token-preview]").count()).toBe(0);
 
     // The comment is about the page: no element target, pinned in view.
@@ -208,6 +227,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("Tokens view in 
     // Destroy leaves the page exactly as it was.
     await page.keyboard.press("Escape");
     await openDesign(page);
+  await waitForInspector(page);
     await page.getByRole("button", { name: "Edit tokens", exact: true }).click();
     await custom("surface", "#00ff00");
     expect((await look()).background).toBe("rgb(0, 255, 0)");
@@ -226,6 +246,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("Tokens view in 
     await page.goto(`${origin}/?mode=${mode}`);
     await page.waitForFunction(() => !!(window as any).palette);
     await openDesign(page);
+  await waitForInspector(page);
     await page.getByRole("button", { name: "Edit tokens", exact: true }).click();
     const rows = page.locator(".design-token-row");
     await rows.nth(2).waitFor();

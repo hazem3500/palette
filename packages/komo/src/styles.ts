@@ -143,16 +143,6 @@ small {
   z-index: 5;
   transition: opacity 150ms ease;
  cursor: grab; touch-action: none; }
-:host(.design-active) .toolbar {
-  opacity: 0;
-  pointer-events: none;
-  transition-delay: 400ms;
-}
-:host(.design-active[data-sidebar="mobile"]) .toolbar { transition-delay: 320ms; }
-@media (prefers-reduced-motion: reduce) {
-  :host(.design-active) .toolbar, :host(.design-active[data-sidebar="mobile"]) .toolbar { transition-duration: 0ms; transition-delay: 0ms; }
-}
-
 .catch {
   position: fixed;
   inset: 0;
@@ -472,6 +462,17 @@ ${morphingMenuStyles}
 }
 .toolbar .morphing-menu__row {
   justify-content: flex-start;
+}
+.morphing-menu__panel {
+  --menu-scroll-thumb: color-mix(in oklab, currentColor 32%, transparent);
+  scrollbar-color: var(--menu-scroll-thumb) transparent;
+}
+.morphing-menu__panel[aria-hidden="true"] { scrollbar-width: none; }
+@supports not (scrollbar-color: red transparent) {
+  .morphing-menu__panel::-webkit-scrollbar { width: 6px; }
+  .morphing-menu__panel::-webkit-scrollbar-track { background: transparent; }
+  .morphing-menu__panel::-webkit-scrollbar-thumb { background: var(--menu-scroll-thumb); border-radius: 999px; }
+  .morphing-menu__panel[aria-hidden="true"]::-webkit-scrollbar { display: none; }
 }
 .toolbar .morphing-menu__shortcut {
   padding: 0;
@@ -1193,11 +1194,11 @@ ${morphingMenuStyles}
 .account-layer .account .account-share input,
 .account-layer .account .account-share input:focus { appearance: auto; flex: none; width: 14px; height: 14px; min-width: 14px; min-height: 0; margin: 0; padding: 0; background: none; box-shadow: none; accent-color: var(--accent, #bda6ef); cursor: pointer; }
 .new-comment-composer .draft-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
-.draft-share { font-size: 12px; color: #a5a5a5; }
-.draft-share:has(:focus-visible) { color: #e6e6e6; }
+.draft-share { font-size: 12px; color: var(--p-dim); }
+.draft-share:has(:focus-visible) { color: var(--p-ink); }
 /* On desktop an unused reaction button waits for the pointer or keyboard. */
-@media (hover: hover) and (pointer: fine) { .draft-share:hover { color: #e6e6e6; } .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
-.new-comment-composer .draft-image { flex: none; min-height: 32px; color: #e6e6e6; background: #ffffff14; }
+@media (hover: hover) and (pointer: fine) { .draft-share:hover { color: var(--p-ink); } .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
+.new-comment-composer .draft-image { flex: none; min-height: 32px; color: var(--p-ink); background: var(--p-hover); }
 .message-text code { padding: 0 3px; border-radius: 3px; background: #8882; }
 .message-text pre { margin: 4px 0; padding: 8px; overflow: auto; border-radius: 6px; background: #8882; white-space: pre; }
 .message-text pre code { padding: 0; background: none; }

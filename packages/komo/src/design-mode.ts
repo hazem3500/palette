@@ -1,3 +1,4 @@
+import { isCompactReview } from "./review-layout.js";
 import { isDesignTarget, pickDesignTarget, type DesignTarget } from "./design-target.js";
 import { previewMessage, changePreviewStyles, createStyleEdits, inlineStyleSnapshot, removeEmptyStyle, restoreStyle, type StyleEdit, type StyleOriginal } from "./design-preview.js";
 import { designModeStyles } from "./design-mode-styles.js";
@@ -31,8 +32,8 @@ export interface DesignModeOptions {
   /** Configured Before/After and selection keys. */
   keys?: import("./shortcuts.js").DesignKeys;
   page?(): string;
-  /** Ends the sidebar's own open morph, so a fold eases to the panel's resting height. */
-  settle?(): void;
+  onInspectorChange?(open: boolean): void;
+  focusToolbar?(): void;
   bounds?(element: Element): { left: number; top: number; right: number; bottom: number } | undefined;
   /** Link for a component's repository-relative source, e.g. through `sourceUrl`. */
   sourceHref?(path: string, line?: number): string | undefined;
@@ -65,7 +66,7 @@ export function createDesignMode(options: DesignModeOptions) {
   const quickReady = ready.then(() => panelModule && import("./design-quick-bar.js")).then((module) => {
     if (!module || listeners.signal.aborted) return;
     style.textContent += module.quickBarStyles;
-    quick = module.createQuickBar({ mount: options.root, host: options.host, signal: listeners.signal, open: openPanel, leave: focusCanvas, setFolded: (value) => setFolded(value, true) });
+    quick = module.createQuickBar({ mount: options.root, host: options.host, signal: listeners.signal, open: openPanel, leave: focusCanvas, close: closePanel });
     renderQuick();
     renderOutlines(true);
   }, () => {});
@@ -93,18 +94,14 @@ export function createDesignMode(options: DesignModeOptions) {
   title.tabIndex = -1;
   const subtitle = el("small");
   const close = action("design-inspector__close");
-  close.setAttribute("aria-label", "Exit design mode");
+  close.setAttribute("aria-label", "Close inspector");
   close.append(icon("close"));
-  // Folds the inspector to its heading: on compact screens the sheet shows the quick bar, elsewhere
-  // the docked panel slims to a header.
-  const fold = action("design-inspector__fold");
-  fold.append(icon("chevron"));
   const identity = el("div", "design-inspector__identity");
   identity.append(parent, title, subtitle);
   const grab = action("design-inspector__grab");
-  grab.ariaLabel = "Expand or fold inspector";
+  grab.ariaLabel = "Dismiss inspector sheet";
   grab.tabIndex = -1;
-  heading.append(grab, back, identity, fold, close);
+  heading.append(grab, back, identity, close);
   // Design mode opens with focus on the heading, not a ringed Close; Tab moves on through its buttons.
   heading.tabIndex = -1;
 
@@ -159,6 +156,7 @@ export function createDesignMode(options: DesignModeOptions) {
   // Editing in the panel quiets the canvas, except that a panel text field, and the selection frame it lets go
   // onto, keep the selection outlined and its frame ready; popups, their search, Before and hover stay quiet.
   const typing = () => !!options.root.activeElement?.matches(".design-field>input:not([type=color]),.design-geometry__frame");
+  let inspectorOpen = false;
   let closeTimer = 0;
   let selected: DesignTarget | null = null;
   let hovered: DesignTarget | null = null;
@@ -204,8 +202,7 @@ export function createDesignMode(options: DesignModeOptions) {
       remember, track: (element, property) => track(element, property, false), history, update: updateActions, select,
       leave() {
         clearSelection();
-        const target = [title, views?.empty.querySelector<HTMLElement>("button,a"), fold, close].find((node) => node?.getClientRects().length);
-        target?.focus({ preventScroll: true });
+        focusCanvas();
       },
       tokens: () => reactPanelModule, panel: () => controls,
       before: () => showingBefore,
@@ -342,8 +339,6 @@ export function createDesignMode(options: DesignModeOptions) {
     styleEdits.commit(control, selected, property, final);
     updateActions();
   }
-  /** The inspector's title names the selection; focus lands there when its control is gone. */
-  const focusSelection = () => title.focus({ preventScroll: true });
   let refocus: ((fallback: boolean) => void) | undefined;
   let keepFocus: typeof import("./design-keyboard.js")["keepFocus"] | undefined;
   let drawn: DesignTarget | null = null;
@@ -356,11 +351,10 @@ export function createDesignMode(options: DesignModeOptions) {
     cancelPreview();
     controls.replaceChildren();
     // Undo, Reset, Before/After and theme switches redraw; focus returns to the same control, else the selection.
-    if (keep) refocus = keep(controls, focused, () => { refocus = undefined; }, () => { if (active && selected) focusSelection(); });
+    if (keep) refocus = keep(controls, focused, () => { refocus = undefined; }, () => { if (active && selected) focusCanvas(); });
     syncEmpty();
     if (!selected) {
       if (views) controls.append(views.empty);
-      // Compact screens fold the sheet to its heading, so the title stays there.
       title.textContent = "Select an element";
       subtitle.textContent = "";
       parent.hidden = true;
@@ -438,8 +432,6 @@ export function createDesignMode(options: DesignModeOptions) {
     quickFor = element;
     quick.render(element && fieldContext(element));
   }
-  const quickMode = () => compact() ? "sheet" : "float";
-  /** Scrolling and window resizes move the quick bar with the selection; edits leave it in place. */
   let viewportMoved = false;
   function onViewport() {
     viewportMoved = true;
@@ -447,23 +439,22 @@ export function createDesignMode(options: DesignModeOptions) {
   }
   function placeQuick(retarget: boolean) {
     if (!quick) return;
-    const mode = quickMode();
-    // On the compact sheet the bar is the folded inspector; beside the selection it hides with the handles.
-    const shown = active && selected?.isConnected && (mode === "sheet" ? panel.hasAttribute("data-folded") : (decorating || controls.contains(options.root.activeElement) || quick.element.contains(options.root.activeElement)) && !showingBefore && !textTools?.element);
-    if (!shown) return quick.hide();
-    quick.open.hidden = !panel.hasAttribute("data-folded");
-    quick.place(screenRect(selected!), retarget || viewportMoved, mode, (node) => pendingSlot.before(node), () => panel.hidden ? null : panel.getBoundingClientRect());
+    const focused = options.root.activeElement;
+    if (!active || !selected?.isConnected || inspectorOpen && compact() || showingBefore || textTools?.element ||
+        !(decorating || controls.contains(focused) || quick.element.contains(focused))) return quick.hide();
+    quick.open.hidden = inspectorOpen;
+    quick.place(screenRect(selected), retarget || viewportMoved, () => inspectorOpen ? panel.getBoundingClientRect() : null);
     viewportMoved = false;
   }
-  /** A second Escape leaves the quick bar for the inspector's heading; focus never drops to the page or onto Close. */
   function focusCanvas() {
-    if (title.getClientRects().length) return focusSelection();
-    const frame = options.root.querySelector<HTMLElement>(".design-geometry__frame");
-    if (frame?.getClientRects().length) frame.focus({ preventScroll: true });
+    if (inspectorOpen) return title.focus({ preventScroll: true });
+    const frame = selected && options.root.querySelector<HTMLElement>(".design-geometry__frame");
+    if (frame && frame.getClientRects().length) frame.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
+    else options.focusToolbar?.();
   }
   /** The Margin or Padding fields one side at a time, for a handle the phone canvas has no room to draw. */
   function openSides(label: "Margin" | "Padding", property: string) {
-    setFolded(false, true);
+    openPanel();
     const body = options.root.querySelector<HTMLElement>(`.design-box[aria-label="${label}"] .design-box__body`);
     if (body?.dataset.linked === "true") body.parentElement?.querySelector<HTMLElement>(".design-box__link")?.click();
     const field = options.root.querySelector<HTMLElement>(`[data-field-property="${property}"] input`);
@@ -473,13 +464,15 @@ export function createDesignMode(options: DesignModeOptions) {
   options.root.addEventListener("palette-margin-sides", () => openSides("Margin", "margin-left"), { signal: listeners.signal });
   options.root.addEventListener("palette-padding-sides", () => openSides("Padding", "padding-left"), { signal: listeners.signal });
   function openPanel() {
-    setFolded(false, true);
-    focusSelection();
+    options.onInspectorChange?.(true);
+  }
+  function closePanel() {
+    options.onInspectorChange?.(false);
   }
   /** With nothing selected, the inspector drops its footer and the sidebar fits the empty state. */
   function syncEmpty() {
     panel.toggleAttribute("data-empty", (comment.hidden = !selected));
-    panel.parentElement?.toggleAttribute("data-design-empty", active && !selected);
+    panel.parentElement?.toggleAttribute("data-design-empty", inspectorOpen && !selected);
     views?.update(!!selected);
   }
   function hasChanges(element: DesignTarget) {
@@ -508,7 +501,7 @@ export function createDesignMode(options: DesignModeOptions) {
     marker.dataset.kind = kind;
     // Flip once per target, only when it sits under the panel and would be clear on the other side.
     // Resizes, edits and Before/After redraw the outline but never move the panel.
-    if (retarget && (element !== flipFor || kind !== flipKind)) {
+    if (inspectorOpen && retarget && (element !== flipFor || kind !== flipKind)) {
       flipFor = element;
       flipKind = kind;
       clearTimeout(flipTimer);
@@ -580,33 +573,12 @@ export function createDesignMode(options: DesignModeOptions) {
     renderOutlines(true);
     updateActions();
   }
-  const compact = () => media("(max-width:520px)");
-  // The docked panel stays slim once the person folds it; only their own fold or Open panel changes that.
-  let slim = false;
-  function setFolded(value: boolean, chosen = false) {
-    if (!compact()) {
-      if (chosen) slim = value;
-      value = slim;
-    }
-    const changed = value !== panel.hasAttribute("data-folded");
-    const flip = () => {
-      if (changed) options.settle?.();
-      panel.toggleAttribute("data-folded", value);
-      panel.parentElement?.toggleAttribute("data-design-folded", active && value && !compact());
-    };
-    // Desktop folds and unfolds ease the panel's height instead of snapping.
-    if (changed && !compact() && active && quick) quick.fold(panel, flip);
-    else flip();
-    for (const button of [fold, grab]) button.setAttribute("aria-expanded", String(!panel.hasAttribute("data-folded")));
-    fold.setAttribute("aria-label", panel.hasAttribute("data-folded") ? "Expand inspector" : "Collapse inspector");
-    placeQuick(false);
-    // The opened sheet covers more of the page; bring the selection into the room above it.
-    if (changed && !value && selected) reveal(selected);
-  }
+  const compact = () => isCompactReview(innerWidth, innerHeight);
   /** On compact screens the inspector is a bottom sheet; keep the selection above it. */
   function reveal(element: DesignTarget) {
-    if (!compact()) return;
+    if (!inspectorOpen || !compact()) return;
     requestAnimationFrame(() => {
+      if (!inspectorOpen || selected !== element || !element.isConnected) return;
       const rect = screenRect(element);
       // A sheet still gliding into place reads its resting top.
       const limit = Math.min(panel.getBoundingClientRect().top, innerHeight - 12 - panel.offsetHeight) - 12;
@@ -705,9 +677,8 @@ export function createDesignMode(options: DesignModeOptions) {
     const focused = options.root.activeElement ?? document.activeElement;
     if (isHTMLElement(focused)) focused.blur();
     refocus?.(false);
-    // A picked element has no focus of its own, so Tab would start from the page's top: park it on the
-    // inspector's title once the press has settled (so it shows no ring) and Tab reaches the editing controls next.
-    setTimeout(() => { if (active && selected && !options.root.activeElement && title.getClientRects().length) title.focus({ preventScroll: true, focusVisible: false } as FocusOptions); }, 0);
+    // A pick gives keyboard users a starting point for the next Tab or F2.
+    setTimeout(() => { if (active && selected && !textTools?.element && !options.root.activeElement) focusCanvas(); }, 0);
   }
   function onClick(event: MouseEvent) {
     if (!active || event.composedPath().includes(options.host)) return;
@@ -723,7 +694,8 @@ export function createDesignMode(options: DesignModeOptions) {
   function onKey(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229) return;
     if (textTools?.handleKey(event)) {
-      editText.focus({ preventScroll: true });
+      if (inspectorOpen) editText.focus({ preventScroll: true });
+      else focusCanvas();
       return;
     }
     if (active && keyboard?.(event)) return;
@@ -736,13 +708,14 @@ export function createDesignMode(options: DesignModeOptions) {
     if (quick && event.composedPath().includes(quick.element)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    // One press leaves; the selection comes back on the next entry, as do pending previews.
+    // The selection comes back on the next entry, as do pending previews.
     resume = selected && [selected, page()];
     clearSelection();
     setActive(false);
     options.onExit();
   }
   function setActive(value: boolean) {
+    if (value === active) return;
     if (!value) {
       refocus?.(false);
       cancelPreview();
@@ -761,51 +734,55 @@ export function createDesignMode(options: DesignModeOptions) {
     if (value && selected && (selectionPage !== page() || (!selected.isConnected && !retainSelection()))) clearSelection();
     if (value && !active && !selected && resume?.[0].isConnected && resume[1] === page()) select(resume[0]);
     if (value) resume = null;
-    clearTimeout(closeTimer);
-    closeTimer = 0;
     active = value;
-    syncEmpty();
     if (value) {
-      panel.hidden = false;
-      panel.setAttribute("aria-hidden", "false");
-      requestAnimationFrame(() => {
-        if (active) panel.dataset.state = "active";
-      });
+      decorating = true;
       renderControls();
-      // Compact screens open on the folded sheet: its heading, plus the quick bar once something is picked.
-      setFolded(true);
       renderOutlines();
-      heading.focus({ preventScroll: true });
     } else {
+      setInspectorOpen(false);
       hovered = null;
       outline.hidden = prospective.hidden = true;
       quick?.hide();
-      panel.parentElement?.removeAttribute("data-design-folded");
-      panel.setAttribute("aria-hidden", "true");
-      panel.dataset.state = "closing";
-      if (calm()) {
-        panel.hidden = true;
-        delete panel.dataset.state;
-      } else {
-        closeTimer = window.setTimeout(() => {
-          closeTimer = 0;
-          if (!active) {
-            panel.hidden = true;
-            delete panel.dataset.state;
-          }
-        }, 250);
-      }
     }
   }
 
-  fold.addEventListener("click", () => setFolded(!panel.hasAttribute("data-folded"), true));
+  function setInspectorOpen(open: boolean) {
+    if (inspectorOpen === open) return;
+    inspectorOpen = open;
+    clearTimeout(closeTimer);
+    clearTimeout(flipTimer);
+    flipFor = null;
+    panel.inert = !open;
+    panel.setAttribute("aria-hidden", String(!open));
+    syncEmpty();
+    if (open) {
+      panel.hidden = false;
+      panel.style.transform = "";
+      requestAnimationFrame(() => {
+        if (inspectorOpen) panel.dataset.state = "active";
+      });
+      heading.focus({ preventScroll: true });
+      if (selected) reveal(selected);
+    } else {
+      panel.dataset.state = "closing";
+      const hide = () => {
+        panel.hidden = true;
+        delete panel.dataset.state;
+      };
+      if (calm()) hide();
+      else closeTimer = window.setTimeout(hide, 250);
+      if (active) {
+        decorating = true;
+        renderOutlines(true);
+        focusCanvas();
+      }
+    }
+    scheduleOutline();
+  }
+
   parent.addEventListener("click", () => select(selected?.parentElement ?? null));
-  close.addEventListener("click", () => {
-    if (textTools?.element) finishTextEdit();
-    clearSelection();
-    setActive(false);
-    options.onExit();
-  });
+  close.addEventListener("click", closePanel);
   function resetAll() {
     cancelPreview();
     showBefore(false, false);
@@ -898,7 +875,7 @@ export function createDesignMode(options: DesignModeOptions) {
     // A redrawn field gets its focus back (refocus); a control still shown keeps it. Otherwise focus
     // goes to Undo, or to the selection once nothing is left to undo, never to Exit.
     const now = options.root.activeElement;
-    if (!refocus && (!now || now === undo || !now.getClientRects().length)) undo.disabled ? focusSelection() : undo.focus({ preventScroll: true });
+    if (!refocus && (!now || now === undo || !now.getClientRects().length)) undo.disabled ? focusCanvas() : undo.focus({ preventScroll: true });
   });
   redo.addEventListener("click", () => {
     const next = future.pop();
@@ -916,7 +893,7 @@ export function createDesignMode(options: DesignModeOptions) {
     // As for Undo: a redrawn field gets its focus back, a control still shown keeps it; otherwise
     // Redo, or the selection once nothing is left to redo, never Exit.
     const now = options.root.activeElement;
-    if (!refocus && (!now || now === redo || !now.getClientRects().length)) redo.disabled ? focusSelection() : redo.focus({ preventScroll: true });
+    if (!refocus && (!now || now === redo || !now.getClientRects().length)) redo.disabled ? focusCanvas() : redo.focus({ preventScroll: true });
   });
   function resetElement(element: DesignTarget) {
     if (textTools?.isEditing(isHTMLElement(element) ? element : null)) finishTextEdit(true);
@@ -945,7 +922,7 @@ export function createDesignMode(options: DesignModeOptions) {
     renderControls();
     renderOutlines();
     updateActions();
-    if (!refocus) focusSelection();
+    if (!refocus) focusCanvas();
   });
   copy.addEventListener("click", () => {
     const element = selected;
@@ -1040,6 +1017,13 @@ export function createDesignMode(options: DesignModeOptions) {
   return {
     setActive,
     select,
+    pick(target: Element, precise: boolean) {
+      const element = pickDesignTarget(target, precise);
+      if (element?.isConnected) {
+        choose(element);
+        reveal(element);
+      }
+    },
     clearSelection,
     setReturnAction(action: { label: string; run(): void } | null) {
       returnAction = action;
@@ -1049,15 +1033,7 @@ export function createDesignMode(options: DesignModeOptions) {
         back.title = action.label;
       }
     },
-    mountPanel(parent: HTMLElement) {
-      if (panel.parentElement !== parent) {
-        panel.parentElement?.removeAttribute("data-design-empty");
-        panel.parentElement?.removeAttribute("data-design-folded");
-        parent.append(panel);
-        syncEmpty();
-        setFolded(panel.hasAttribute("data-folded"));
-      }
-    },
+    setInspectorOpen,
     get active() { return active; },
     get selected() { return selected; },
     /** Previews that a reload would drop. */

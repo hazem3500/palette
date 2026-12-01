@@ -15,9 +15,9 @@ export const variableOf = (token?: Variable) => {
  * Preview `changes` until the returned cleanup removes the stylesheet, which
  * restores the page exactly. A change without a theme sets the variable on
  * :root. One with a theme key ("dark", "docs+dark") uses the `scopes` selector
- * of each option in the key ({ dark: ".dark" }), on one element, and excludes
- * every other scoped option, so an edit made in light never reaches dark. A
- * themed change with no scope to use applies only while `theme` is its key.
+ * of each option in the key ({ dark: ".dark" }), on one element. Inactive
+ * edits and fallbacks exclude other scopes. An active, fully scoped edit
+ * can match even when another option also scopes the same element.
  * Declarations are !important, so they win over the page's own values.
  */
 export function previewVariables(
@@ -38,7 +38,8 @@ export function previewVariables(
     if (!value || /[{};<]/.test(value)) continue;
     const parts = change.theme?.split("+") ?? [];
     const own = parts.flatMap((part) => (scopes[part] ? [`:is(${scopes[part]})`] : []));
-    const others = change.theme ? Object.entries(scopes).filter(([id]) => !parts.includes(id)).map(([, selector]) => `:not(${selector})`) : [];
+    const activeScoped = change.theme && change.theme === theme && own.length === parts.length;
+    const others = change.theme && !activeScoped ? Object.entries(scopes).filter(([id]) => !parts.includes(id)).map(([, selector]) => `:not(${selector})`) : [];
     if (change.theme && !own.length && !others.length && change.theme !== theme) continue;
     rules.push(`${own.join("") || ":root"}${others.join("")}{${name}:${value}!important}`);
   }

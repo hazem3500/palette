@@ -38,24 +38,23 @@ const FINE = 16, COARSE = 44, STEP = 4;
 // A resize dot keeps this much clear around it on a phone.
 const HALO = 12;
 
-const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f24822;--sp-ink:#fff;position:fixed;inset:0;pointer-events:none;z-index:2;contain:layout style}
-:host(.light) .design-spacing{--sp-pad:#2e8b3a;--sp-mar:#c2650d}
+const styles = `.design-spacing{--sp-pad:#c3b4eb;--sp-mar:#abb5ca;--sp-guide:#a89ad0;--sp-edge:#1c1c1c;position:fixed;inset:0;pointer-events:none;z-index:2;contain:layout style}
+:host(.light) .design-spacing{--sp-pad:#7658af;--sp-mar:#586782;--sp-guide:#7658af;--sp-edge:#fff}
 .design-spacing[hidden],.design-spacing [hidden]{display:none}
 .design-spacing__route[hidden]{display:none}
 :host(.design-active[data-palette-overlays-hidden]) .design-spacing{visibility:hidden}
 .design-spacing>*{position:fixed;left:0;top:0;box-sizing:border-box;transform-origin:0 0;will-change:transform}
 .design-spacing__band{width:1px;height:1px}
-.design-spacing__band[data-kind=padding]{background:color-mix(in oklab,var(--sp-pad) 34%,transparent)}
-.design-spacing__band[data-kind=margin]{background:color-mix(in oklab,var(--sp-mar) 30%,transparent)}
+.design-spacing__band[data-kind=padding]{background:color-mix(in oklab,var(--sp-pad) 16%,transparent)}
+.design-spacing__band[data-kind=margin]{background:color-mix(in oklab,var(--sp-mar) 12%,transparent)}
 .design-spacing__link{width:1px;height:1px;background:var(--sp-mar);opacity:.7}.design-spacing__link[data-kind=padding]{background:var(--sp-pad)}
-.design-spacing__line{width:1px;height:1px;background:var(--sp-red)}
+.design-spacing__line{width:1px;height:1px;background:var(--sp-guide)}
 .design-spacing__label{box-sizing:border-box;min-width:var(--w,0);text-align:center;padding:1px 5px;border-radius:4px;font:600 10px/14px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;background:#1c1c1ce6;color:#fff;box-shadow:0 0 0 1px #ffffff40}
 :host(.light) .design-spacing__label{background:#fffffff2;color:#1c1c1c;box-shadow:0 0 0 1px #00000026}
-.design-spacing__label[data-kind=padding]{color:#b8e6b8}.design-spacing__label[data-kind=margin]{color:#ffd0a0}
-:host(.light) .design-spacing__label[data-kind=padding]{color:#1f6a29}:host(.light) .design-spacing__label[data-kind=margin]{color:#8f4a06}
-.design-spacing__label[data-kind=measure]{background:var(--sp-red);color:var(--sp-ink);box-shadow:none}
-.design-spacing__route{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-width:44px;min-height:44px;padding:0 14px 0 12px;border:0;border-radius:22px;background:#1c1c1cf2;box-shadow:0 0 0 1px #ffffff26,0 4px 14px #0000004d;color:#eee;font:500 12px system-ui,sans-serif;white-space:nowrap;--hue:var(--sp-mar,#e8913a)}
-.design-spacing__route[data-kind=padding]{--hue:var(--sp-pad,#5fae5f)}
+.design-spacing__label[data-kind=padding]{color:var(--sp-pad)}.design-spacing__label[data-kind=margin]{color:var(--sp-mar)}
+.design-spacing__label[data-kind=measure]{box-shadow:0 0 0 1px var(--sp-guide)}
+.design-spacing__route{pointer-events:auto;display:inline-flex;align-items:center;gap:6px;min-width:44px;min-height:44px;padding:0 14px 0 12px;border:0;border-radius:22px;background:#1c1c1cf2;box-shadow:0 0 0 1px #ffffff26,0 4px 14px #0000004d;color:#eee;font:500 12px system-ui,sans-serif;white-space:nowrap;--hue:var(--sp-mar,#abb5ca)}
+.design-spacing__route[data-kind=padding]{--hue:var(--sp-pad,#c3b4eb)}
 .design-spacing__route>*{pointer-events:none}
 /* The pill's rounded corners press the chip too, so every point of its 44px box is its own. */
 .design-spacing__route::after{content:'';position:absolute;inset:0}
@@ -69,9 +68,9 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 @media (pointer:coarse){.design-inspector .design-inspector__heading>.design-spacing__route{height:44px}.design-inspector .design-inspector__heading>.design-spacing__route::before{content:'';position:absolute;inset:0 0 0 -16px}.design-inspector .design-inspector__heading>.design-spacing__route~.design-spacing__route::before{left:-2px}}
 @media (hover:hover) and (pointer:fine){.design-inspector .design-inspector__heading>.design-spacing__route:hover{background:#161616}}
 .design-spacing__handle{pointer-events:auto;touch-action:none;width:var(--hit);height:var(--hit)}
-.design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:3px;background:var(--hue);box-shadow:0 0 0 1.5px #fff,0 1px 3px #0004}
-.design-spacing__handle[data-side=top]::after,.design-spacing__handle[data-side=bottom]::after{width:18px;height:5px}
-.design-spacing__handle[data-side=left]::after,.design-spacing__handle[data-side=right]::after{width:5px;height:18px}
+.design-spacing__handle::after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:2px;background:var(--hue);box-shadow:0 0 0 1px var(--sp-edge)}
+.design-spacing__handle[data-side=top]::after,.design-spacing__handle[data-side=bottom]::after{width:14px;height:3px}
+.design-spacing__handle[data-side=left]::after,.design-spacing__handle[data-side=right]::after{width:3px;height:14px}
 .design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin]:is([data-side=top],[data-side=bottom]){height:8px}.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin]:is([data-side=left],[data-side=right]){width:8px}
 .design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=bottom]{margin-top:8px}.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=right]{margin-left:8px}
 .design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=top]::after{top:100%}.design-spacing:not([data-touch]) .design-spacing__handle[data-kind=margin][data-side=left]::after{left:100%}
@@ -79,8 +78,8 @@ const styles = `.design-spacing{--sp-pad:#5fae5f;--sp-mar:#e8913a;--sp-red:#f248
 .design-spacing__handle[data-kind=padding]{--hue:var(--sp-pad)}.design-spacing__handle[data-kind=margin]{--hue:var(--sp-mar)}
 .design-spacing__handle[data-side=top],.design-spacing__handle[data-side=bottom]{cursor:ns-resize}
 .design-spacing__handle[data-side=left],.design-spacing__handle[data-side=right]{cursor:ew-resize}
-.design-spacing__handle[data-all]::after{width:14px;height:14px}
-.design-spacing__handle:focus-visible{outline:none}.design-spacing__handle:focus-visible::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}.design-spacing__handle[data-active]::after{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--hue)}
+.design-spacing__handle[data-all]::after{width:9px;height:9px}
+.design-spacing__handle:focus-visible{outline:none}.design-spacing__handle:is(:focus-visible,[data-active])::after{box-shadow:0 0 0 2px var(--sp-edge),0 0 0 4px var(--hue)}
 .design-spacing[data-dragging] .design-spacing__line,.design-spacing[data-dragging] .design-spacing__label[data-kind=measure]{display:none}
 .design-spacing[data-dragging] .design-spacing__handle:not([data-active]){opacity:.35}`;
 
@@ -283,7 +282,7 @@ export function bindSpacing(hooks: Hooks) {
         route.hidden = !wanted[kind];
         if (!wanted[kind] || !box) continue;
         const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
-        const x = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
+        const centre = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
         // Mid-box on a card with room between its padding handles, else under or above it: the first spot clear of every handle shown.
         const roomy = box.bottom - box.top >= 160 && box.right - box.left >= w + 120;
         // A chip never sits on page text, a button or link, a comment pin or a pinned bar; with no clear spot the sheet's own fields stand in.
@@ -297,13 +296,13 @@ export function bindSpacing(hooks: Hooks) {
           const hit = doc === document ? doc.elementsFromPoint(px, py).find(node => !hooks.options.host.contains(node)) : undefined;
           return !hit || doc !== document || hit.contains(hooks.selected()!) || hooks.selected()!.contains(hit);
         };
-        const free = (top: number) => !shown.some(other => x - 4 < other[2] && other[0] < x + w + 4 && top - 4 < other[3] && other[1] < top + 48)
+        const free = (x: number, top: number) => !shown.some(other => x - 4 < other[2] && other[0] < x + w + 4 && top - 4 < other[3] && other[1] < top + 48)
           && [[x + 4, top + 4], [x + w - 4, top + 4], [x + w / 2, top + 24], [x + 4, top + 44], [x + w - 4, top + 44]].every(([px, py]) => own(px, py));
         const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom - 56, box.bottom + 8, box.top - 56]
           .map(top => Math.min(Math.max(top, 8), vh - 52));
         // A spot also has to be the chip's own on every point of it: the sheet, a pin or a handle drawn above it rules it out.
         if (route.parentElement !== surface) surface.append(route);
-        const reachable = (top: number) => {
+        const reachable = (x: number, top: number) => {
           route.style.transform = `translate(${Math.round(x)}px,${Math.round(top)}px)`;
           const scope = hooks.options.root;
           if (!('elementFromPoint' in scope)) return true;
@@ -311,14 +310,20 @@ export function bindSpacing(hooks: Hooks) {
           return [[.08, .12], [.92, .12], [.5, .12], [.08, .5], [.5, .5], [.92, .5], [.08, .88], [.5, .88], [.92, .88]]
             .every(([fx, fy]) => scope.elementFromPoint(at.left + at.width * fx, at.top + at.height * fy) === route);
         };
-        const y = spots.find(top => free(top) && reachable(top));
-        // With no clear spot on the page a chip becomes an icon button in the sheet's header, beside fold and close.
-        const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
-        if (y === undefined && header) { if (route.parentElement !== header) header.insertBefore(route, header.querySelector('.design-inspector__fold')); route.style.transform = 'none'; }
-        else {
-          if (route.parentElement !== surface) surface.append(route);
-          if (y === undefined) route.hidden = true;
-          else { route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; kept.push([x, y, x + w, y + 44]); }
+        // When the canvas has no local spot, keep the fields one tap away.
+        const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector[aria-hidden="false"] .design-inspector__heading');
+        const local = spots.find(top => free(centre, top) && reachable(centre, top));
+        if (local !== undefined) kept.push([centre, local, centre + w, local + 44]);
+        else if (header) {
+          header.insertBefore(route, header.querySelector('.design-inspector__close'));
+          route.style.transform = 'none';
+        } else {
+          const toolbar = hooks.options.root.querySelector('.toolbar')?.getBoundingClientRect();
+          const bottom = (toolbar?.top || vh - 8) - 48;
+          const xs = kind === 'margin' ? [8, vw - w - 8] : [vw - w - 8, 8];
+          const fallback = xs.find(x => reachable(x, bottom));
+          route.hidden = fallback === undefined;
+          if (fallback !== undefined) kept.push([fallback, bottom, fallback + w, bottom + 44]);
         }
       }
       // Mid-hold the handles stay put, so their tab stops need no re-read.

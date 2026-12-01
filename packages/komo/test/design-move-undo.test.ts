@@ -117,7 +117,7 @@ describe("overlay peek with the configured visibility key", () => {
     document.body.innerHTML = '<main><div id="target"></div></main><aside id="host" class="design-active"></aside>';
     const host = document.querySelector<HTMLElement>("#host")!;
     const root = host.attachShadow({ mode: "open" });
-    root.innerHTML = '<div class="design-inspector"><div class="design-inspector__heading"><button class="design-inspector__fold"></button></div><div class="controls"></div></div>';
+    root.innerHTML = '<div class="design-inspector"><div class="design-inspector__heading"><button class="design-inspector__close"></button></div><div class="controls"></div></div>';
     const shortcuts = resolveShortcuts({ visibility });
     bindGeometry({
       signal: cleanup.signal, history: [], selected: () => document.querySelector<DesignTarget>("#target"), select: () => {}, pick: () => {}, before: () => false, enabled: () => true,

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e.js";
+import { openDesign, waitForInspector } from "./design-e2e.js";
 import { frameZoom } from "./frame-e2e.js";
 
 // The Tokens view's Custom editors for typography, shadow and dimension tokens, and its row tooltip.
@@ -77,6 +77,7 @@ async function tokensView(zoom: string, viewport = { width: 1280, height: 860 })
   await tab.goto(origin);
   await tab.waitForFunction(() => !!(window as any).palette);
   await openDesign(tab);
+  await waitForInspector(tab);
   await settle(tab);
   if (await tab.locator(".frame-size-trigger").count()) { await frameZoom(tab, zoom); await settle(tab); }
   await tab.getByRole("button", { name: "Edit tokens", exact: true }).click();

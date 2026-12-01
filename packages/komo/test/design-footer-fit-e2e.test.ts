@@ -86,7 +86,6 @@ describe.skipIf(!chrome).each(["light", "dark"])("Design footer on a %s page", t
     await page.goto(`${origin}/?theme=${theme}&${query}`);
     await page.waitForFunction(() => !!(window as any).palette);
     await openDesign(page);
-    await page.locator(".design-inspector__empty").waitFor();
     await page.locator("#card").click();
     await expandSheet(page);
     const field = page.locator('.design-inspector [data-property="width"]');

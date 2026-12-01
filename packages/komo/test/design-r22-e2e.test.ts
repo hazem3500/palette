@@ -48,7 +48,7 @@ afterAll(async () => {
 const frames = (page: Page) => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
 const shadow = `[...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector")).shadowRoot`;
 
-async function open(selector: string | null, phone: boolean, setup?: () => void) {
+async function open(selector: string | null, phone: boolean, setup?: () => void, inspector = !phone) {
   const page = await browser.newPage(phone
     ? { viewport: { width: 390, height: 844 }, reducedMotion: "reduce", hasTouch: true, isMobile: true }
     : { viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
@@ -58,6 +58,7 @@ async function open(selector: string | null, phone: boolean, setup?: () => void)
   await page.goto(`${origin}/playground`);
   await page.waitForFunction(() => !!(window as any).palette);
   await openDesign(page);
+  if (inspector) await expandSheet(page);
   await page.evaluate(() => scrollTo(0, 0));
   if (setup) { await page.evaluate(setup); await frames(page); }
   if (selector) {
@@ -73,7 +74,7 @@ const active = (page: Page) => page.evaluate(`(() => { const n = ${shadow}.activ
 describe.skipIf(!chrome)("Design mode review fixes, round 22", () => {
   for (const phone of [false, true]) {
     it(`${phone ? "taps" : "clicks"} an element and Tab reaches the inspector's controls next, with no focus ring`, async () => {
-      const { page, errors } = await open("#hero-title", phone);
+      const { page, errors } = await open("#hero-title", phone, undefined, true);
       const first = await active(page);
       expect(first, first).toMatch(/^inspector\|.*\|false$/);
       await page.keyboard.press("Tab");
@@ -98,7 +99,6 @@ describe.skipIf(!chrome)("Design mode review fixes, round 22", () => {
   });
 
   it("gives the Margins chip a spot where every point of it is its own, on a phone", async () => {
-    // The title sits low in the view, so the spots under and inside it fall behind the folded sheet.
     const { page, errors } = await open("#hero-title", true, () => { scrollBy(0, document.querySelector("#hero-title")!.getBoundingClientRect().top - 540); });
     await page.waitForTimeout(500);
     const result = await page.evaluate(`(() => {
@@ -149,12 +149,17 @@ describe.skipIf(!chrome)("Design mode review fixes, round 22", () => {
   });
 
   it("keeps focus on the Design mode button when a second Escape closes the comments list, on a phone", async () => {
-    const { page, errors } = await open("#hero-title", true);
-    await page.keyboard.press("m");
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Escape");
+    const { page, errors } = await open(null, true);
+    await page.keyboard.press("d");
+    await page.keyboard.press("l");
+    await page.getByRole("button", { name: "Close comments panel", exact: true }).waitFor();
+    await openDesign(page);
+    await page.locator("#hero-title").tap();
     await frames(page);
+    await page.keyboard.press("Escape");
+    expect(await active(page)).toMatch(/^chrome\|Exit design mode\|/);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Close comments panel", exact: true }).waitFor();
     const label = `(() => ${shadow}.activeElement?.getAttribute("aria-label") ?? null)()`;
     const first = await page.evaluate(label);
     expect(first).toMatch(/design mode/i);
@@ -168,10 +173,7 @@ describe.skipIf(!chrome)("Design mode review fixes, round 22", () => {
   });
 
   it("gives the Margins chip and the Snap button 44px hit areas on a phone without touching the header buttons", async () => {
-    const { page, errors } = await open("#hero-title", true);
-    await page.keyboard.press("m");
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    const { page, errors } = await open("#hero-title", true, undefined, true);
     const chip = await page.evaluate(`(() => {
       const root = ${shadow}, node = root.querySelector('.design-spacing__route[data-kind="margin"]');
       const r = node.getBoundingClientRect(), look = getComputedStyle(node), before = getComputedStyle(node, "::before");

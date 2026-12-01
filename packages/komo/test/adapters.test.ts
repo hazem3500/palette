@@ -209,11 +209,40 @@ describe("tailwindTokens", () => {
       { path: "color.bg.surface", value: "#ff8000", theme: "dark" },
       { path: "color.bg.raised", value: "#0f0f0f", alias: "color.bg.surface", theme: "light" },
       { path: "radius.md", value: "8px" },
-    ]);
+    ], "light");
     const sheet = document.querySelector("style[data-palette-token-preview]");
     expect(sheet?.textContent).toBe(":is(.dark){--color-surface:255 128 0!important}:root:not(.dark){--color-raised:var(--color-surface)!important}");
     cleanup();
     expect(document.querySelector("style[data-palette-token-preview]")).toBeNull();
+  });
+
+  it("uses every active scope in the viewport document and retains fallback exclusions", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    try {
+      const page = frame.contentDocument!;
+      const target = { document: page, root: page.documentElement };
+      const adapter = tailwindTokens({ tokens: [
+        { path: "color.bg.primary", type: "color", class: "bg-primary", properties: ["background-color"], value: "#ffffff", cssVariable: "--background-primary" },
+      ] }, { scopes: { light: ":root, .light", dark: ".dark", docs: ".docs" } });
+      const changes = [
+        { path: "color.bg.primary", value: "#cf19cf", theme: "docs+dark" },
+        { path: "color.bg.primary", value: "#ff8000", theme: "docs+light" },
+        { path: "color.bg.primary", value: "#334455", theme: "app+dark" },
+      ];
+      const style = () => page.querySelector("style[data-palette-token-preview]");
+      const cleanup = adapter.previewValues!(changes, "docs+dark", target);
+      expect(document.querySelector("style[data-palette-token-preview]")).toBeNull();
+      expect(style()?.textContent).toContain(":is(.docs):is(.dark){--background-primary:#cf19cf!important}");
+      expect(style()?.textContent).toContain(":is(.docs):is(:root, .light):not(.dark){--background-primary:#ff8000!important}");
+      cleanup();
+      expect(style()).toBeNull();
+
+      const restore = adapter.previewValues!(changes, "app+dark", target);
+      expect(style()?.textContent).toContain(":is(.dark):not(:root, .light):not(.docs){--background-primary:#334455!important}");
+      restore();
+    } finally {
+      frame.remove();
+    }
   });
 });
 

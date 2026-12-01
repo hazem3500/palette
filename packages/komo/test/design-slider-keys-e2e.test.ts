@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDesign } from "./design-e2e";
+import { openDesign, waitForInspector } from "./design-e2e";
 
 // Handles are standard sliders: arrows adjust, Tab walks them, undo keeps focus; a pin never sits under the folded sheet; hidden margin handles have a route to the fields.
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
@@ -110,8 +110,9 @@ describe.skipIf(!chrome)("Design mode slider keys", () => {
     await page.close();
   });
 
-  it("hides a comment pin that crosses the folded phone sheet, grab strip included", async () => {
+  it("hides a comment pin that crosses the open phone inspector, grab strip included", async () => {
     const { page, errors } = await open("#hero-title", true);
+    await waitForInspector(page);
     const state = () => page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
       const sheet = root.querySelector<HTMLElement>(".design-inspector")!.getBoundingClientRect();
@@ -188,9 +189,9 @@ describe.skipIf(!chrome)("Design mode slider keys", () => {
     const state = await page.evaluate(() => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
       const node = root.activeElement as HTMLElement | null;
-      return { field: node?.closest("[data-field-property]")?.getAttribute("data-field-property"), folded: root.querySelector(".design-inspector")!.hasAttribute("data-folded") };
+      return { field: node?.closest("[data-field-property]")?.getAttribute("data-field-property"), inspectorOpen: root.querySelector(".design-inspector")!.getAttribute("aria-hidden") === "false" };
     });
-    expect(state).toEqual({ field: "margin-left", folded: false });
+    expect(state).toEqual({ field: "margin-left", inspectorOpen: true });
     expect(errors).toEqual([]);
     await page.close();
   });

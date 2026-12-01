@@ -101,10 +101,16 @@ async function mount(threads: unknown[] = [], sidebarMode: "background" | "edge"
   const press = (key: string, target: EventTarget = document.body) =>
     target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }));
   const inspector = () => shadow.querySelector<HTMLElement>(".design-inspector");
+  const openInspector = async () => {
+    await vi.waitFor(() => expect(inspector()).not.toBeNull());
+    if (inspector()?.getAttribute("aria-hidden") === "false") return;
+    shadow.querySelector<HTMLButtonElement>('[data-menu-item="comments"][aria-label="Open inspector"]')!.click();
+    await vi.waitFor(() => expect(inspector()?.getAttribute("aria-hidden")).toBe("false"));
+  };
   /** Enter Design mode, select `element` and preview a width and background on it. */
   const edit = async (element: HTMLElement) => {
     if (!host.classList.contains("design-active")) press("d");
-    await vi.waitFor(() => expect(inspector()?.getAttribute("aria-hidden")).toBe("false"));
+    await openInspector();
     pointed = element;
     const down = new Event("pointerdown", { bubbles: true, cancelable: true, composed: true });
     Object.defineProperties(down, { clientX: { value: 20 }, clientY: { value: 60 }, button: { value: 0 } });
@@ -129,7 +135,7 @@ async function mount(threads: unknown[] = [], sidebarMode: "background" | "edge"
     root.querySelector('.design-toggle button[aria-pressed="true"]')?.textContent;
   const toggle = (label: "Before" | "After") =>
     [...shadow.querySelectorAll<HTMLButtonElement>(".design-toggle button")].find((button) => button.textContent === label)!.click();
-  return { host, shadow, press, edit, comment, pressed, toggle };
+  return { host, shadow, press, openInspector, edit, comment, pressed, toggle };
 }
 
 const restored = (element: HTMLElement) => {
@@ -166,12 +172,12 @@ describe("Design mode preview cleanup", () => {
   });
 
   it("keeps pending edits recoverable through a one-press exit, and brings the selection back", async () => {
-    const { press, edit, shadow } = await mount();
+    const { press, openInspector, edit, shadow } = await mount();
     await edit(link("Timer"));
     press("Escape");
     restored(link("Timer"));
     press("d");
-    await vi.waitFor(() => expect(shadow.querySelector(".design-inspector")?.getAttribute("aria-hidden")).toBe("false"));
+    await openInspector();
     expect(link("Timer").style.width).toBe("166px");
     expect(shadow.querySelector(".design-inspector__empty")).toBeNull();
     // A press on empty canvas deselects, which shows the pending previews again.
@@ -186,7 +192,7 @@ describe("Design mode preview cleanup", () => {
   });
 
   it("previews the draft with its own switch and resets it when the draft is cancelled", async () => {
-    const { shadow, edit, comment, pressed, toggle, press } = await mount();
+    const { shadow, edit, comment, pressed, toggle, press, openInspector } = await mount();
     const timer = link("Timer");
     await edit(timer);
     await comment();
@@ -201,7 +207,7 @@ describe("Design mode preview cleanup", () => {
     await vi.waitFor(() => expect(shadow.querySelector(".draft-proposal")).toBeNull());
     await vi.waitFor(() => restored(timer));
     press("d");
-    await vi.waitFor(() => expect(shadow.querySelector(".design-inspector")?.getAttribute("aria-hidden")).toBe("false"));
+    await openInspector();
     restored(timer);
     expect(shadow.querySelector<HTMLButtonElement>('.design-inspector [aria-label="Undo"]')!.disabled).toBe(true);
   });

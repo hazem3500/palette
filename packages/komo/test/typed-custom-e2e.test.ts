@@ -81,6 +81,7 @@ describe.skipIf(!chrome).each(["floating", "reflow", "scaled"])("typed Custom in
     const advanced = async () => { const details = page.locator(".palette-typed__advanced"); if (!await details.evaluate(node => (node as HTMLDetailsElement).open)) await details.locator("summary").click(); };
     expect(await page.getByRole("button", { name: "Apply custom", exact: true }).count()).toBe(0);
     const radiusTrigger = page.locator('.design-inspector__controls [data-field-property="border-radius"] select[data-picker]');
+    await radiusTrigger.evaluate(node => node.scrollIntoView({ block: "center" }));
     await radiusTrigger.click();
     await page.locator('.palette-tokens [role="listbox"]').waitFor();
     if (evidence) await page.screenshot({ path: join(evidence, `tokens-${mode}-${width}.png`) });
