@@ -1,12 +1,12 @@
 import { clientPoint, isElement, isHTMLElement, isSVGElement, onFrame, screenRect } from './frame-target.js';
-import { afterHandleRelease, handleHeld, viewBounds } from './design-hold.js';
+import { afterHandleRelease, viewBounds } from './design-hold.js';
 import { previewMessage, changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import { STILL } from './host-motion.js';
 import type { DesignTarget } from './design-target.js';
 import { bindMove, moveLines, moveReason, type MoveRecord } from './design-move.js';
 import { isMac, shortcutKeys } from './kbd.js';
 import { handleKeys } from './design-handle-keys.js';
-import { clearOf, clearTouchZones, readPinned, readPins, touchZones, type Zone } from './design-zones.js';
+import { clearOf, clearTouchZones, readPinned, touchZones, type Zone } from './design-zones.js';
 
 /** One previewed geometry change, as the proposal and DesignEdit record it. */
 export type GeometryChange = {
@@ -277,7 +277,7 @@ export function bindGeometry(hooks: Hooks) {
   const surface = document.createElement('div');
   surface.className = 'design-geometry';
   const style = document.createElement('style');
-  style.textContent = `.design-geometry{--palette-sel:var(--palette-selection,var(--komo-selection,#0c93f5));position:fixed;inset:0;contain:layout;pointer-events:none;z-index:2}.design-geometry[hidden],.design-geometry [hidden],.design-geometry-note[hidden],.design-geometry-note [hidden]{display:none}.design-geometry:not([data-on])>*{display:none}.design-outline[data-kind=selected]:has(~.design-geometry[data-on]:not([hidden])){outline:0}:host(.design-active[data-palette-overlays-hidden]) :is(.design-geometry,.design-outline,.pins){visibility:hidden}.design-geometry>*{position:fixed;box-sizing:border-box}.design-geometry__frame{border:1px solid var(--palette-sel);outline:0}.design-geometry__frame:focus-visible{box-shadow:0 0 0 2px color-mix(in oklab,var(--palette-sel) 35%,transparent)}.design-geometry__frame,.design-geometry__handle{transition:opacity .12s ease}.design-geometry__handle{opacity:0;pointer-events:auto;touch-action:none}.design-geometry:is([data-near],[data-active],[data-focus]) .design-geometry__handle{opacity:1}.design-geometry[data-quiet] .design-geometry__handle{opacity:0;pointer-events:none}.design-geometry[data-quiet] .design-geometry__frame{opacity:.4}.design-geometry[data-preview] .design-geometry__frame{opacity:0}.design-geometry__handle::before{content:'';position:absolute;left:var(--x);top:var(--y);width:${SQUARE}px;height:${SQUARE}px;box-sizing:border-box;border-radius:1px;background:#fff;border:1px solid var(--palette-sel);box-shadow:0 1px 2px #0000001f}.design-geometry__handle:hover::before,.design-geometry__handle[data-active]::before{background:var(--palette-sel)}.design-geometry__handle:focus-visible{outline:none}.design-geometry__handle:focus-visible::before{background:var(--palette-sel);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--palette-sel)}.design-geometry__handle[data-small]:focus-visible::before{display:block}.design-geometry__handle[data-small]::before{display:none}[data-handle=n],[data-handle=s]{cursor:ns-resize}[data-handle=e],[data-handle=w]{cursor:ew-resize}[data-handle=nw],[data-handle=se]{cursor:nwse-resize}[data-handle=ne],[data-handle=sw]{cursor:nesw-resize}.design-geometry__guide{background:var(--palette-selection,var(--komo-selection,#0c93f5))}.design-geometry__readout{translate:-50% 0;padding:2px 6px;border-radius:4px;background:var(--palette-sel);color:#fff;font:500 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 3px #0003}.design-geometry[data-dragging] :is(.design-geometry__handle,.design-geometry__guide){display:none}.design-geometry__line{background:var(--palette-sel);border-radius:1px}.design-geometry__drop{border:2px dashed var(--palette-sel);border-radius:4px}.design-geometry__chip{translate:none}@media (prefers-reduced-motion:reduce){.design-geometry__frame,.design-geometry__handle{transition:none}}@media (pointer:coarse){.design-geometry{z-index:1}.design-geometry[data-on]:not([data-quiet],[data-dragging]) .design-geometry__handle{opacity:1}.design-geometry-note button{min-height:44px;min-width:44px}}.design-geometry-note{display:grid;gap:8px;padding:0 12px 12px;color:#a19d97;font-size:11px;line-height:1.45}.design-geometry-note p{margin:0}.design-geometry-note div{display:flex;flex-wrap:wrap;gap:6px}.design-geometry-note button{position:relative;height:24px;padding:0 8px;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font-size:11px}.design-geometry-note button:hover{background:#ffffff1a}.design-geometry-note button[aria-pressed=true]{background:color-mix(in oklab,var(--accent,#bda6ef) 32%,transparent)}.design-inspector__eye{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:7px;color:#909090}.design-inspector__eye:hover{background:#161616;color:#eee}.design-inspector__eye svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}.design-geometry-wait{order:1;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#e7c27d;opacity:.7}`;
+  style.textContent = `.design-geometry{--palette-sel:var(--palette-selection,var(--komo-selection,#0c93f5));position:fixed;inset:0;contain:layout;pointer-events:none;z-index:2}.design-geometry[hidden],.design-geometry [hidden],.design-geometry-note[hidden],.design-geometry-note [hidden]{display:none}.design-geometry:not([data-on])>*{display:none}.design-outline[data-kind=selected]:has(~.design-geometry[data-on]:not([hidden])){outline:0}:host(.design-active[data-palette-overlays-hidden]) :is(.design-geometry,.design-outline,.pins){visibility:hidden}.design-geometry>*{position:fixed;box-sizing:border-box}.design-geometry__frame{border:1px solid var(--palette-sel);outline:0}.design-geometry__frame:focus-visible{box-shadow:0 0 0 2px color-mix(in oklab,var(--palette-sel) 35%,transparent)}.design-geometry__frame,.design-geometry__handle{transition:opacity .12s ease}.design-geometry__handle{opacity:0;pointer-events:auto;touch-action:none}.design-geometry:is([data-near],[data-active],[data-focus]) .design-geometry__handle{opacity:1}.design-geometry[data-quiet] .design-geometry__handle{opacity:0;pointer-events:none}.design-geometry[data-quiet] .design-geometry__frame{opacity:.4}.design-geometry[data-preview] .design-geometry__frame{opacity:0}.design-geometry__handle::before{content:'';position:absolute;left:var(--x);top:var(--y);width:${SQUARE}px;height:${SQUARE}px;box-sizing:border-box;border-radius:1px;background:#fff;border:1px solid var(--palette-sel);box-shadow:0 1px 2px #0000001f}.design-geometry__handle:hover::before,.design-geometry__handle[data-active]::before{background:var(--palette-sel)}.design-geometry__handle:focus-visible{outline:none}.design-geometry__handle:focus-visible::before{background:var(--palette-sel);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--palette-sel)}.design-geometry__handle[data-small]:focus-visible::before{display:block}.design-geometry__handle[data-small]::before{display:none}[data-handle=n],[data-handle=s]{cursor:ns-resize}[data-handle=e],[data-handle=w]{cursor:ew-resize}[data-handle=nw],[data-handle=se]{cursor:nwse-resize}[data-handle=ne],[data-handle=sw]{cursor:nesw-resize}.design-geometry__guide{background:var(--palette-selection,var(--komo-selection,#0c93f5))}.design-geometry__readout{translate:-50% 0;padding:2px 6px;border-radius:4px;background:var(--palette-sel);color:#fff;font:500 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 3px #0003}.design-geometry[data-dragging] :is(.design-geometry__handle,.design-geometry__guide){display:none}.design-geometry__line{background:var(--palette-sel);border-radius:1px}.design-geometry__drop{border:2px dashed var(--palette-sel);border-radius:4px}.design-geometry__chip{translate:none}@media (prefers-reduced-motion:reduce){.design-geometry__frame,.design-geometry__handle{transition:none}}@media (pointer:coarse){.design-geometry{z-index:1}.design-geometry[data-on]:not([data-quiet],[data-dragging]) .design-geometry__handle{opacity:1}.design-geometry-note button{min-height:44px;min-width:44px}}.design-geometry-note{display:grid;gap:8px;padding:0 12px 12px;color:#a19d97;font-size:11px;line-height:1.45}.design-geometry-note div{display:flex;flex-wrap:wrap;gap:6px}.design-geometry-note button{position:relative;height:24px;padding:0 8px;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font-size:11px}.design-geometry-note button:hover{background:#ffffff1a}.design-geometry-note button[aria-pressed=true]{background:color-mix(in oklab,var(--accent,#bda6ef) 32%,transparent)}.design-inspector__eye{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:7px;color:#909090}.design-inspector__eye:hover{background:#161616;color:#eee}.design-inspector__eye svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}.design-geometry-wait{order:1;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#e7c27d;opacity:.7}`;
   const frame = node('div', 'design-geometry__frame', surface);
   frame.setAttribute('aria-keyshortcuts', 'F2');
   frame.setAttribute('aria-description', 'F2 edits fill, radius, font size and gap');
@@ -682,7 +682,7 @@ export function bindGeometry(hooks: Hooks) {
     lay(screenRect(box), here, true);
   }
 
-  type Seen = { element: DesignTarget; box: Element; reason: string | null; moved: boolean; waiting: boolean; still: string | null | undefined; visible: boolean; info?: ReturnType<typeof boxInfo>; pins?: Zone[] };
+  type Seen = { element: DesignTarget; box: Element; reason: string | null; moved: boolean; waiting: boolean; still: string | null | undefined; visible: boolean; info?: ReturnType<typeof boxInfo> };
   let last: Seen | undefined;
   // One query list serves every frame; it tracks the pointer type itself.
   let coarse: MediaQueryList | undefined;
@@ -720,9 +720,9 @@ export function bindGeometry(hooks: Hooks) {
     const tiny = right - left < TINY || bottom - top < TINY, fat = (coarse ??= globalThis.matchMedia?.('(pointer:coarse)'))?.matches, thick = OUT + IN;
     const touch = fat ? touchZones(left, top, right, bottom, bounds) : undefined;
     const line = (low: number, high: number, side: number) => side < 0 ? low + 0.5 : side > 0 ? high - 0.5 : whole((low + high) / 2) + 0.5;
-    // A finger's areas keep a full 44px: clear of pinned bars and comment pins, moved off them or dropped.
+    // Reserve the resize zones first so the pin placement pass can keep them clear.
     const clear = touch && clearTouchZones(touch.zones, Object.fromEntries(handles.map(({ name, ex, ey }) => [name, [line(left, right, ex), line(top, bottom, ey)] as [number, number]])),
-      [...bars.list, ...(seen.pins = full ? readPins(hooks.options.root) : seen.pins ?? [])], bounds);
+      bars.list, bounds);
     const inward = tiny ? 0 : IN, reach = thick - inward;
     const corners = axes[0] && axes[1];
     const span = (low: number, high: number, side: number): [number, number] => side < 0 ? [low - reach, low + inward] : side > 0 ? [high - inward, high + reach]
@@ -864,7 +864,7 @@ export function bindGeometry(hooks: Hooks) {
     point = clientPoint(event);
     if (gesture?.pointer !== undefined) return;
     over = event.composedPath();
-    if (gesture || !handleHeld()) later(); else afterHandleRelease(later);
+    afterHandleRelease(later);
   };
   for (const [type, listener] of [['scroll', scrolled], ['pointermove', moved], ['focusin', later], ['focusout', later]] as const) {
     const options = { capture: true, passive: type !== 'focusin' && type !== 'focusout', signal: controller.signal };
@@ -881,7 +881,7 @@ export function bindGeometry(hooks: Hooks) {
   hooks.signal.addEventListener('abort', () => { finish(true); controller.abort(); clearTimeout(waitTimer); cancelAnimationFrame(pending); peek(false); surface.remove(); style.remove(); note.remove(); eye.remove(); wait.remove(); }, { once: true });
   return {
     render, follow, cancel: () => finish(true),
-    ownsOutline: () => gesture?.pointer !== undefined && !!outline,
+    ownsOutline: () => gesture?.pointer !== undefined,
     /** The geometry section for this element's proposal, from the gestures still in history. */
     proposal: (element: DesignTarget) => { move.detach(); return geometryProposal(recorded(element)); },
     /** True while a structural move hides the element; its `display` row is not a style proposal. */

@@ -9,6 +9,7 @@ import { resolveConfig, type PaletteConfig } from "./config.js";
 export type { PaletteConfig, KomoConfig } from "./config.js";
 import { adaptivePolling } from "./polling.js";
 import { pinDirection } from "./pin-direction.js";
+import { COARSE } from "./design-zones.js";
 import { byAge, collisions, hitArea, pinStacks, stackWidth } from "./pin-stacks.js";
 import type { PinUnit } from "./pin-groups.js";
 import { drawHighlight, watchHighlight } from "./highlight.js";
@@ -3422,7 +3423,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     };
     cover(false);
     const frame = surface?.matches("[data-on]:not([hidden])") ? surface.querySelector<HTMLElement>(".design-geometry__frame") : null;
-    const items = [...pins.children] as HTMLElement[];
+    const items = [...pins.querySelectorAll<HTMLElement>(":scope > :is(.pin, .pin-stack)")];
     const box = frame?.getClientRects().length ? frame.getBoundingClientRect() : null;
     const resting = (item: HTMLElement) => item.style.getPropertyValue("--nudge") || item.style.getPropertyValue("--nudge-y");
     if (!box && !items.some(resting)) return;
@@ -3437,42 +3438,64 @@ export function initComments(options: CommentsOptions): CommentsController {
       .concat(under ? [under] : []);
     const across = box ? (box.left + box.right) / 2 : 0;
     const phoneBox = box && matchMedia("(pointer:coarse)").matches ? box : null;
-    const shifts = items.map((item): [number, number] => {
+    const vw = innerWidth, vh = innerHeight;
+    let touchObstacles: Area[] | undefined;
+    const shifts = items.map((item): [number, number, boolean?] => {
       // A pin already out under the sheet stays where it is.
       if (item.hasAttribute("data-covered")) return [0, 0];
       const rect = item.getBoundingClientRect();
       const nowX = parseFloat(item.style.getPropertyValue("--nudge")) || 0, nowY = parseFloat(item.style.getPropertyValue("--nudge-y")) || 0;
       const base: Area = { left: rect.left - nowX, right: rect.right - nowX, top: rect.top - nowY, bottom: rect.bottom - nowY };
-      const intersection = (o: Area, dx: number, dy: number) => {
-        const w = Math.min(base.right + dx, o.right) - Math.max(base.left + dx, o.left), h = Math.min(base.bottom + dy, o.bottom) - Math.max(base.top + dy, o.top);
-        return w > 0.5 && h > 0.5 ? w * h : 0;
+      const intersection = (pin: Area, o: Area, dx: number, dy: number) => {
+        const w = Math.min(pin.right + dx, o.right) - Math.max(pin.left + dx, o.left);
+        const h = Math.min(pin.bottom + dy, o.bottom) - Math.max(pin.top + dy, o.top);
+        return w > 0 && h > 0 ? w * h : 0;
       };
       const overlap = (dx: number, dy: number) => areas.reduce((sum, o) =>
-        o.band && base.top < 0 ? sum : sum + intersection(o, dx, dy), 0);
-      const onSelection = (dx: number, dy: number) => phoneBox ? intersection(phoneBox, dx, dy) : 0;
-      if (!overlap(0, 0) && !onSelection(0, 0)) return [0, 0];
-      const xs = new Set([0]), ys = new Set([0]);
-      for (const o of areas) { xs.add(o.left - base.right); xs.add(o.right - base.left); ys.add(o.bottom - base.top); }
-      if (phoneBox) {
-        xs.add(phoneBox.left - base.right);
-        xs.add(phoneBox.right - base.left);
-        ys.add(phoneBox.top - base.bottom);
-        ys.add(phoneBox.bottom - base.top);
-        for (const o of areas) ys.add(o.top - base.bottom);
+        o.band && base.top < 0 ? sum : sum + intersection(base, o, dx, dy), 0);
+      if (!overlap(0, 0) && !(phoneBox && intersection(base, phoneBox, 0, 0))) return [0, 0];
+      function place(pin: Area, blocked: Area[], mustClear: boolean): [number, number] | undefined {
+        const xs = new Set([0]), ys = new Set([0]);
+        for (const o of phoneBox ? [...areas, phoneBox] : areas) {
+          xs.add(Math.floor(o.left - pin.right));
+          xs.add(Math.ceil(o.right - pin.left));
+          if (phoneBox) ys.add(Math.floor(o.top - pin.bottom));
+          ys.add(Math.ceil(o.bottom - pin.top));
+        }
+        let best: [number, number] | undefined, cost = Infinity;
+        for (const dx of xs) for (const dy of ys) {
+          if (pin.left + dx < 0 || pin.right + dx > vw || pin.top + dy < 0 || pin.bottom + dy > vh) continue;
+          const inward = (base.left + base.right) / 2 < across ? dx > 0 : dx < 0;
+          const distance = Math.abs(dx) + Math.abs(dy) * 1.5 + (inward ? 0.5 : 0);
+          if (distance >= cost) continue;
+          const onSelection = phoneBox && intersection(pin, phoneBox, dx, dy);
+          if (mustClear && (onSelection || blocked.some(o => intersection(pin, o, dx, dy)))) continue;
+          const total = mustClear ? distance : distance + overlap(dx, dy) * 1000
+            + (onSelection ? vw + vh * 1.5 : 0);
+          if (total < cost) { cost = total; best = [dx, dy]; }
+        }
+        return best;
       }
-      let best: [number, number] = [0, 0], cost = Infinity;
-      for (const dx of xs) for (const dy of ys) {
-        if (base.left + dx < 0 || base.right + dx > innerWidth || base.top + dy < 0 || base.bottom + dy > innerHeight) continue;
-        // Fewest overlapped pixels first, then the shortest step, outward from the selection before inward.
-        const inward = (base.left + base.right) / 2 < across ? dx > 0 : dx < 0;
-        const total = overlap(dx, dy) * 1000 + (onSelection(dx, dy) ? innerWidth + innerHeight * 1.5 : 0)
-          + Math.abs(dx) + Math.abs(dy) * 1.5 + (inward ? 0.5 : 0);
-        if (total < cost) { cost = total; best = [dx, dy]; }
+      if (phoneBox && item.matches(".pin")) {
+        touchObstacles ??= [...pageDocument().querySelectorAll("a[href],button,input,select,textarea,summary,[role=button],[role=link],[onclick]"),
+          ...shadow.querySelectorAll(".design-quickbar:not([hidden]),.design-spacing__route:not([hidden]),.toolbar")]
+          .filter(node => node.getClientRects().length)
+          .map(screenRect)
+          .filter(r => r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh);
+        const x = Math.max(0, COARSE - rect.width) / 2, y = Math.max(0, COARSE - rect.height) / 2;
+        const reach = { left: base.left - x, right: base.right + x, top: base.top - y, bottom: base.bottom + y };
+        const otherPins = items.filter(pin => pin !== item && !pin.hasAttribute("data-covered")).map(pin => pin.getBoundingClientRect());
+        const blocked = [...areas, ...touchObstacles, ...otherPins];
+        const spot = place(reach, blocked, true);
+        if (spot) return [...spot, true];
+        const compact = place(base, blocked, true);
+        if (compact) return compact;
       }
-      return best;
+      return place(base, areas, false) ?? [0, 0];
     });
     items.forEach((item, index) => {
-      const [dx, dy] = shifts[index];
+      const [dx, dy, reach] = shifts[index];
+      item.toggleAttribute("data-pin-reach", !!reach);
       for (const [name, amount] of [["--nudge", dx], ["--nudge-y", dy]] as const) {
         const value = amount ? `${Math.round(amount)}px` : "";
         if (item.style.getPropertyValue(name) !== value) item.style.setProperty(name, value);
