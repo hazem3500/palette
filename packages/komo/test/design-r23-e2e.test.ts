@@ -84,14 +84,17 @@ const inRoot = <T,>(page: Page, run: string) => page.evaluate(`(() => { const ro
 describe.skipIf(!chrome)("Design mode visual fixes", () => {
   it("keeps Design controls within reach after changing Frame zoom with the inspector open", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
+    page.setDefaultTimeout(5000);
     const bar = page.locator(".design-quickbar");
     const stage = page.locator(".frame-scale");
     const active = () => inRoot<string>(page, 'root => root.activeElement?.className');
     const layers = page.locator(".design-geometry, .design-spacing");
     try {
       await page.goto(`${origin}/playground`);
+      await page.waitForFunction(() => !!(window as any).palette);
       await page.keyboard.press("d");
-      await page.locator("#kpi-revenue").click({ position: { x: 150, y: 20 } });
+      await page.locator("#kpi-revenue").click({ position: { x: 12, y: 6 } });
+      await expect.poll(() => page.locator(".design-inspector__target").textContent()).toMatch(/#kpi-revenue$/);
       await page.getByRole("button", { name: "Open the full inspector" }).click();
       await expect.poll(active).toBe("design-inspector__heading");
       await expect.poll(() => stage.textContent()).toBe("100%");
@@ -110,6 +113,7 @@ describe.skipIf(!chrome)("Design mode visual fixes", () => {
       expect(await inRoot<boolean>(page, 'root => !!root.activeElement?.closest(".design-quickbar")')).toBe(true);
 
       await page.setViewportSize({ width: 770, height: 800 });
+      await frames(page);
       await inspector.getByRole("button", { name: "Select parent section" }).click();
       await frames(page);
       await bar.waitFor({ state: "hidden" });
