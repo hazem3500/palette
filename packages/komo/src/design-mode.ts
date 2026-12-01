@@ -18,7 +18,6 @@ export interface DesignModeOptions {
   panelRoot?: HTMLElement;
   host: HTMLElement;
   targetAt(x: number, y: number): Element | null;
-  nativePinTap?(event: PointerEvent): Element | undefined;
   onComment(element: Element, proposal?: string): void;
   onExit(): void;
   /** Opens Palette's shortcut help; the empty state links to it and `?` opens it. */
@@ -653,12 +652,9 @@ export function createDesignMode(options: DesignModeOptions) {
     if (hovered) decorating = true;
     renderOutlines(!selected);
   }
-  let nativeTap: Element | undefined;
   function onDown(event: PointerEvent) {
     if (!active || event.button !== 0) return;
     const path = event.composedPath();
-    nativeTap = event.pointerType === "touch" ? options.nativePinTap?.(event) : undefined;
-    if (nativeTap) return;
     // The backdrop around Frame's viewport is canvas too.
     if (path.includes(options.host)) return void (isHTMLElement(path[0]) && path[0].matches(".frame-stage") && clearSelection());
     const point = clientPoint(event);
@@ -685,18 +681,7 @@ export function createDesignMode(options: DesignModeOptions) {
     setTimeout(() => { if (active && selected && !textTools?.element && !options.root.activeElement) focusCanvas(); }, 0);
   }
   function onClick(event: MouseEvent) {
-    const path = event.composedPath();
-    if (!active || path.includes(options.host)) return;
-    if (nativeTap) {
-      const target = nativeTap;
-      const associated = target.localName === "label" && (target as HTMLLabelElement).control;
-      if (path.includes(target) || (associated && path.includes(associated))) {
-        // A label's default action can dispatch a second click on its associated input.
-        setTimeout(() => { if (nativeTap === target) nativeTap = undefined; }, 0);
-        return;
-      }
-      nativeTap = undefined;
-    }
+    if (!active || event.composedPath().includes(options.host)) return;
     // Cancelling pointerdown alone does not cancel a link's click navigation.
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -707,7 +692,6 @@ export function createDesignMode(options: DesignModeOptions) {
   }
   let keyboard: ((event: KeyboardEvent) => boolean) | undefined;
   function onKey(event: KeyboardEvent) {
-    nativeTap = undefined;
     if (event.isComposing || event.keyCode === 229) return;
     if (textTools?.handleKey(event)) {
       if (inspectorOpen) editText.focus({ preventScroll: true });

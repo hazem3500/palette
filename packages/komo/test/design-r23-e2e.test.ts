@@ -164,16 +164,28 @@ describe.skipIf(!chrome)("Design mode visual fixes", () => {
         const handle = root.querySelector(".design-geometry__handle[data-handle=ne]");
         const h = handle.getBoundingClientRect();
         const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        const corners = [[x - 21, y - 21], [x + 21, y - 21], [x - 21, y + 21], [x + 21, y + 21]];
         return r.width === 34 && r.height === 34
-          && (y + 22 <= box.top || y - 22 >= box.bottom || x + 22 <= box.left || x - 22 >= box.right)
-          && corners.every(([x, y]) => root.elementFromPoint(x, y) === pin)
+          && (r.bottom <= box.top || r.top >= box.bottom || r.right <= box.left || r.left >= box.right)
+          && root.elementFromPoint(x, y) === pin && root.elementFromPoint(r.left - 3, y) !== pin
           && !handle.hidden && h.width >= 44 && h.height >= 44
           && root.elementFromPoint(Math.min(innerWidth - 1, h.left + h.width / 2), h.top + h.height / 2) === handle;
       }`)).toBe(true);
       const mark = (await page.locator(".test-pin").boundingBox())!;
-      await page.touchscreen.tap(mark.x - 4, mark.y + mark.height / 2);
+      await page.touchscreen.tap(mark.x + mark.width / 2, mark.y + mark.height / 2);
       await expect.poll(() => page.locator(".test-pin").getAttribute("data-tapped")).toBe("");
+
+      const outside = { x: mark.x - 3, y: mark.y + mark.height / 2 };
+      await page.locator(".test-pin").evaluate(pin => pin.removeAttribute("data-tapped"));
+      await page.evaluate(async ({ x, y }) => {
+        const button = document.createElement("button");
+        button.id = "moving-host-action";
+        Object.assign(button.style, { position: "fixed", left: "0", top: "0", width: "40px", height: "30px", zIndex: "10" });
+        document.body.append(button);
+        await button.animate([{ transform: "none" }, { transform: `translate(${x - 30}px, ${y - 15}px)` }], { duration: 30, fill: "forwards" }).finished;
+      }, outside);
+      expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, outside)).toBe("moving-host-action");
+      await page.touchscreen.tap(outside.x, outside.y);
+      expect(await page.locator(".test-pin").getAttribute("data-tapped")).toBeNull();
       expect(errors).toEqual([]);
     } finally { await page.close(); }
   });
@@ -214,7 +226,9 @@ describe.skipIf(!chrome)("Design mode visual fixes", () => {
         const { x, y } = (await page.locator(".test-pin").boundingBox())!;
         return [x, y];
       }).not.toEqual(resting);
-      // The old pin's invisible left edge covered this point.
+      // Design still picks the page element here. Browse lets its native action run.
+      expect(await page.evaluate(() => document.elementFromPoint(333, 27)?.id)).toBe("host-probe");
+      await page.keyboard.press("v");
       await page.touchscreen.tap(333, 27);
       if (control === "label") expect(await page.locator("#host-checkbox").isChecked()).toBe(true);
       else expect(await page.locator("#host-probe").getAttribute("data-tapped")).toBe("");
@@ -222,7 +236,7 @@ describe.skipIf(!chrome)("Design mode visual fixes", () => {
     } finally { await page.close(); }
   });
 
-  it("reserves each displaced pin's final 44px hit area", async () => {
+  it("keeps displaced pins separately tappable", async () => {
     const { page, errors } = await open("#hero-title", true);
     try {
       await inRoot(page, `root => {
@@ -234,24 +248,23 @@ describe.skipIf(!chrome)("Design mode visual fixes", () => {
           root.querySelector(".pins").append(pin);
         }
       }`);
-      const readPins = () => inRoot<{ x: number; y: number; ownsCorners: boolean }[]>(page, `root =>
+      const readPins = () => inRoot<{ x: number; y: number; ownsCenter: boolean }[]>(page, `root =>
         [...root.querySelectorAll(".test-pin")].map(pin => {
           const r = pin.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-          const ownsCorners = [-21, 21].every(dx => [-21, 21].every(dy => root.elementFromPoint(x + dx, y + dy) === pin));
-          return { x, y, ownsCorners };
+          return { x, y, ownsCenter: root.elementFromPoint(x, y) === pin };
         })`);
       await expect.poll(async () => {
         const [a, b] = await readPins();
-        return a.ownsCorners && b.ownsCorners && (Math.abs(a.x - b.x) >= 44 || Math.abs(a.y - b.y) >= 44);
+        return a.ownsCenter && b.ownsCenter && (Math.abs(a.x - b.x) >= 34 || Math.abs(a.y - b.y) >= 34);
       }).toBe(true);
       const [a, b] = await readPins();
-      for (const pin of [a, b]) await page.touchscreen.tap(pin.x - 21, pin.y);
+      for (const pin of [a, b]) await page.touchscreen.tap(pin.x, pin.y);
       expect(await page.locator(".test-pin[data-tapped]").count()).toBe(2);
       expect(errors).toEqual([]);
     } finally { await page.close(); }
   });
 
-  it("uses the smaller pin target when page controls leave less than 44px", async () => {
+  it("keeps a pin reachable in a narrow gap between page controls", async () => {
     const { page, errors } = await open("#hero-title", true);
     try {
       await inRoot(page, `root => {

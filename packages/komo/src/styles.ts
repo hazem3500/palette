@@ -2374,15 +2374,10 @@ ${collapsed}[data-pointer="right"] .avatar { border-radius: var(--pin-dot, 50% 5
 ${collapsed}[data-read] .avatar { opacity: var(--pin-read, 1); }
 ${collapsed} .avatar img { display: none; }
 .pins[data-size="compact"] > ${collapsedPin} .avatar::after { content: attr(data-initial); font-size: 10px; font-weight: 650; line-height: 1; }
-.pins[data-size="dot"][data-breathe] > ${collapsedPin}:not([data-read], [data-pin-reach])::before { content: ""; position: absolute; inset: calc(50% - var(--pin-face) / 2); border-radius: 50%; background: var(--reviewer-accent, #c8b5f4); opacity: 0; pointer-events: none; animation: palette-pin-breathe 1800ms cubic-bezier(.22,1,.36,1) var(--pin-breathe-delay, 0ms) infinite; }
+.pins[data-size="dot"][data-breathe] > ${collapsedPin}:not([data-read])::before { content: ""; position: absolute; inset: calc(50% - var(--pin-face) / 2); border-radius: 50%; background: var(--reviewer-accent, #c8b5f4); opacity: 0; pointer-events: none; animation: palette-pin-breathe 1800ms cubic-bezier(.22,1,.36,1) var(--pin-breathe-delay, 0ms) infinite; }
 @keyframes palette-pin-breathe { 0% { opacity: .28; } 75%, 100% { opacity: 0; transform: scale(2.3); } }
 @media (prefers-reduced-motion: reduce) { .pins[data-size] > .pin, .pins[data-size] > .pin .avatar { transition: none; } .pins > .pin::before { display: none; } }
-.pins > .pin[data-pin-reach] { overflow: visible; }
-.pins > .pin[data-pin-reach]::before {
-  content: ""; display: block; position: absolute; inset: 50% auto auto 50%; translate: -50% -50%;
-  width: max(100%, 44px); height: max(100%, 44px); background: transparent; pointer-events: inherit; animation: none;
-}
-.pins[data-scroll] > .pin[data-pin-reach]::before, .pins > [data-pin-passive], .pins > [data-pin-passive] .pin { pointer-events: none; }
+.pins > [data-pin-passive], .pins > [data-pin-passive] .pin { pointer-events: none; }
 .pin-stack { position: fixed; width: max-content; display: flex; flex-wrap: wrap-reverse; align-items: flex-end; min-width: 24px; min-height: 24px; max-width: 232px; padding: 2px; pointer-events: auto; z-index: 2; --face: 20px; --gap: -12px; }
 .pins[data-size="dot"] .pin-stack { --face: 12px; --gap: -7px; --ini: none; }
 .pins ${fanned} { --face: 34px; --gap: 4px; --fs: 11px; --img: block; --ini: none; --chip: none; --more: grid; --tail: 5px; --delay: 0s; z-index: 4; }

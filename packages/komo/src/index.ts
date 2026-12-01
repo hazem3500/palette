@@ -10,7 +10,6 @@ export type { PaletteConfig, KomoConfig } from "./config.js";
 import { adaptivePolling } from "./polling.js";
 import { pinDirection } from "./pin-direction.js";
 import { pinHostControls } from "./pin-clearance.js";
-import { COARSE } from "./design-zones.js";
 import { byAge, collisions, hitArea, pinStacks, stackWidth, type Box } from "./pin-stacks.js";
 import type { PinUnit } from "./pin-groups.js";
 import { drawHighlight, watchHighlight } from "./highlight.js";
@@ -3385,7 +3384,6 @@ export function initComments(options: CommentsOptions): CommentsController {
   let pinTracks: [HTMLElement, Anchor, { x: number; y: number }, string[]][] = [];
   const track = (node: HTMLElement, anchor: Anchor, at: { x: number; y: number }) =>
     pinTracks.push([node, anchor, at, node.style.translate.split(" ").filter(Boolean).map((part) => (part === "0" ? "0px" : part))]);
-  let nativePinTaps: { control: Element; box: Box }[] = [];
   // A pin over a selection's corner handle steps sideways, away from it, so the handle stays reachable
   // and the pin never rises into the quick bar. Reads rects once per pass; runs only with a selection outlined.
   let nudgeFrame = 0;
@@ -3398,7 +3396,6 @@ export function initComments(options: CommentsOptions): CommentsController {
   nudgeWatch.observe(pins, { childList: true });
   abort.signal.addEventListener("abort", () => nudgeWatch.disconnect());
   function nudgePins() {
-    nativePinTaps = [];
     const surface = shadow.querySelector(".design-geometry"), spacing = shadow.querySelector(".design-spacing");
     if (surface && surface !== nudgeGeometry) {
       nudgeGeometry = surface;
@@ -3454,15 +3451,15 @@ export function initComments(options: CommentsOptions): CommentsController {
     const bases = rects.map((rect, index) => offset(rect,
       -(parseFloat(items[index].style.getPropertyValue("--nudge")) || 0),
       -(parseFloat(items[index].style.getPropertyValue("--nudge-y")) || 0)));
-    // Keep unplaced marks available, then reserve each placed pin's full hit box.
+    // Keep unplaced marks available, then reserve each placed pin's visible box.
     const occupied = new Map<number, Box>();
     if (phoneBox) bases.forEach((base, index) => {
       if (!items[index].hasAttribute("data-covered") && onScreen(base)) occupied.set(index, base);
     });
-    let touchObstacles: (Box & { control?: Element })[] | null | undefined;
-    const shifts = items.map((item, index): [number, number, ("wide" | "passive")?] => {
+    let touchObstacles: Box[] | null | undefined;
+    const shifts = items.map((item, index): [number, number, "passive"?] => {
       if (item.hasAttribute("data-covered")) return [0, 0];
-      const rect = rects[index], base = bases[index];
+      const base = bases[index];
       const geometry = areas.filter(o => !o.band || base.top >= 0);
       if (!geometry.some(o => intersection(base, o)) && !(phoneBox && intersection(base, phoneBox))) return [0, 0];
       const distance = (dx: number, dy: number) => {
@@ -3474,14 +3471,13 @@ export function initComments(options: CommentsOptions): CommentsController {
         if (touchObstacles === undefined) {
           const controls = pinHostControls(pageDocument(), host);
           touchObstacles = controls && [
-            ...controls.map(control => Object.assign(screenRect(control), { control })),
+            ...controls.map(screenRect),
             ...Array.from(shadow.querySelectorAll(".design-quickbar:not([hidden]),.design-spacing__route:not([hidden]),.toolbar,.pin-cluster > summary"), screenRect),
           ].filter(r => r.width && r.height && onScreen(r));
         }
         const pageControls = touchObstacles;
         if (pageControls) {
-          const blockers = [phoneBox, ...geometry, ...occupied.values()];
-          let preferred = true;
+          const blockers = [phoneBox, ...geometry, ...occupied.values(), ...pageControls];
           // Each collision suggests stepping flush with one of its four sides.
           const place = (pin: Box): [number, number] | undefined => {
             const candidates: [number, number, number][] = [[0, 0, 0]];
@@ -3501,15 +3497,7 @@ export function initComments(options: CommentsOptions): CommentsController {
                   y + Math.ceil(Math.max(0, -at.top)) - Math.ceil(Math.max(0, at.bottom - vh)));
                 continue;
               }
-              const geometryHit = blockers.find(o => intersection(at, o));
-              const hit = geometryHit ?? pageControls.find(o => intersection(at, o));
-              // Preserve native taps in the free spot we would have used without page controls.
-              if (!geometryHit && preferred) {
-                preferred = false;
-                for (const obstacle of pageControls) {
-                  if (obstacle.control && intersection(at, obstacle)) nativePinTaps.push({ control: obstacle.control, box: at });
-                }
-              }
+              const hit = blockers.find(o => intersection(at, o));
               if (!hit) {
                 occupied.set(index, at);
                 return [x, y];
@@ -3520,13 +3508,6 @@ export function initComments(options: CommentsOptions): CommentsController {
               add(x, Math.ceil(hit.bottom - pin.top));
             }
           };
-          if (item.matches(".pin") && item.offsetWidth && item.offsetHeight) {
-            // The halo is drawn in pin-local pixels, including any scale on the mark.
-            const x = Math.max(0, COARSE / item.offsetWidth - 1) * rect.width / 2;
-            const y = Math.max(0, COARSE / item.offsetHeight - 1) * rect.height / 2;
-            const wide = place({ left: base.left - x, right: base.right + x, top: base.top - y, bottom: base.bottom + y });
-            if (wide) return [...wide, "wide"];
-          }
           const compact = place(base);
           if (compact) return compact;
         }
@@ -3549,7 +3530,6 @@ export function initComments(options: CommentsOptions): CommentsController {
     });
     items.forEach((item, index) => {
       const [dx, dy, target] = shifts[index];
-      item.toggleAttribute("data-pin-reach", target === "wide");
       item.toggleAttribute("data-pin-passive", target === "passive");
       for (const [name, amount] of [["--nudge", dx], ["--nudge-y", dy]] as const) {
         const value = amount ? `${Math.round(amount)}px` : "";
@@ -6758,11 +6738,6 @@ export function initComments(options: CommentsOptions): CommentsController {
               const target = siteElementAt(x, y);
               return pickable(target) ? target : null;
             },
-            nativePinTap(event) {
-              const { x, y } = clientPoint(event), path = event.composedPath();
-              return nativePinTaps.find(({ box, control }) =>
-                x >= box.left && x < box.right && y >= box.top && y < box.bottom && path.includes(control))?.control;
-            },
             onComment(element, proposal) {
               const center = (target: Element) => {
                 const rect = screenRect(target);
@@ -7253,14 +7228,12 @@ export function initComments(options: CommentsOptions): CommentsController {
       }
       if (!movingThread) {
         pinsScrolling = true;
-        pins.toggleAttribute("data-scroll", true);
         cardFollow.hold(true);
         clearTimeout(pinScrollTimer);
         pinScrollTimer = setTimeout(() => {
           if (destroyed) return;
           pinSnapshot = "";
           pinsScrolling = false;
-          pins.removeAttribute("data-scroll");
           cardFollow.hold(false);
           renderPins();
           nudgePins();
