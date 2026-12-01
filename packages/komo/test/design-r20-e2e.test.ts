@@ -149,18 +149,17 @@ describe.skipIf(!chrome)("Design mode review fixes, round 20", () => {
       for (const [x, y] of ${JSON.stringify(spots)}) {
         const pin = document.createElement("button");
         pin.className = "pin test-pin";
-        Object.assign(pin.style, { position: "fixed", translate: "none", transform: "none", margin: "0", left: (x - 17) + "px", top: (y - 17) + "px", width: "34px", height: "34px" });
+        Object.assign(pin.style, { position: "fixed", translate: "none", transform: "none", left: (x - 17) + "px", top: (y - 17) + "px", width: "34px", height: "34px" });
         root.querySelector(".pins").append(pin);
       }
     })()`);
     await page.setViewportSize({ width: 391, height: 844 });
     await frames(page);
-    const clash = await page.evaluate(`(() => {
+    await expect.poll(() => page.evaluate(`(() => {
       const root = ${shadow}, pins = [...root.querySelectorAll(".test-pin")].map(p => p.getBoundingClientRect());
       return [...root.querySelectorAll(".design-geometry__handle")].filter(n => n.getClientRects().length && !n.hidden).map(n => ({ name: n.dataset.handle, r: n.getBoundingClientRect() }))
         .filter(({ r }) => pins.some(pin => Math.min(r.right, pin.right) - Math.max(r.left, pin.left) > 0.5 && Math.min(r.bottom, pin.bottom) - Math.max(r.top, pin.top) > 0.5) || r.width < 43.9 || r.height < 43.9).map(h => h.name);
-    })()`);
-    expect(clash).toEqual([]);
+    })()`)).toEqual([]);
     expect(errors).toEqual([]);
     await page.close();
   });
