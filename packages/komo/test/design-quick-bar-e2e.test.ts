@@ -310,6 +310,31 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     } finally { await page.close(); }
   });
 
+  it.each([
+    { focus: false, width: 1280, height: 800 },
+    { focus: true, width: 1280, height: 800 },
+    { focus: false, width: 820, height: 480 },
+    { focus: true, width: 820, height: 480 },
+  ])("keeps the toolbar and inspector footer clickable at $width × $height (Focus: $focus)", async ({ focus, width, height }) => {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    try {
+      await page.goto(origin + (focus ? "/?focus" : "/"));
+      await page.getByRole("button", { name: "Design mode", exact: true }).click();
+      await waitForDesign(page);
+      await page.locator("#card").click();
+      await waitForInspector(page);
+      const panel = page.getByRole("dialog", { name: "Design mode inspector" });
+      const radius = panel.locator('[data-property="border-radius"]');
+      await radius.fill("18");
+      await radius.press("Enter");
+      for (const name of ["Before", "After", "Undo", "Comment"]) {
+        await panel.getByRole("button", { name, exact: true }).click({ trial: true });
+      }
+      await page.getByRole("button", { name: "Add comment", exact: true }).click({ trial: true });
+      if (shots) await page.screenshot({ path: join(shots, `inspector-footer-${focus ? "focus" : "ordinary"}-${width}.png`) });
+    } finally { await page.close(); }
+  });
+
   it("shows the quick bar inspector control while the inspector is closed", async () => {
     const { page, errors } = await open("dark");
     await pick(page, "#card");

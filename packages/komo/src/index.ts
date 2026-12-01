@@ -3054,11 +3054,10 @@ export function initComments(options: CommentsOptions): CommentsController {
   function renderToolbar() {
     toolbar.style.display = toolbarDismissed && !designActive ? "none" : "";
     presence.update();
-    const { dockCenter: viewportCenter } = reviewLayout(
-      innerWidth,
-      innerHeight,
-      expanded,
-    );
+    const layout = reviewLayout(innerWidth, innerHeight, expanded);
+    const viewportCenter = designActive && layout.desktop
+      ? (innerWidth - layout.right) / 2
+      : layout.dockCenter;
     if (compactSidebar) {
       undockEdgeTabs();
       Object.assign(toolbar.style, {
