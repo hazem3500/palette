@@ -201,7 +201,7 @@ export function createDesignMode(options: DesignModeOptions) {
     geometry = module.bindGeometry({
       options, signal: listeners.signal, selected: () => selected,
       enabled: () => active && (decorating || typing()) && !showingBefore && !textTools?.element,
-      remember, track, history, update: updateActions, select,
+      remember, track: (element, property) => track(element, property, false), history, update: updateActions, select,
       leave() {
         clearSelection();
         const target = [title, views?.empty.querySelector<HTMLElement>("button,a"), fold, close].find((node) => node?.getClientRects().length);
@@ -525,7 +525,10 @@ export function createDesignMode(options: DesignModeOptions) {
   let followed = false;
   function renderOutlines(retarget = false) {
     // While a handle is held only the selected box follows; the handles redraw themselves, and the rest waits for the release.
-    if (handleHeld()) return followed ? undefined : outlineFor(selected, "selected");
+    if (handleHeld()) {
+      if (!followed && !geometry?.ownsOutline()) outlineFor(selected, "selected");
+      return;
+    }
     followed = false;
     geometry?.render();
     spacing?.render();

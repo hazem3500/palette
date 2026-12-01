@@ -33,7 +33,7 @@ type Hooks = {
   before(): boolean;
   enabled(): boolean;
   remember(element: DesignTarget, property: string): void;
-  track(element: DesignTarget, property: string, redraw?: boolean): void;
+  track(element: DesignTarget, property: string): void;
   tokens(): typeof import('./react-props-panel.js') | null;
   /** The inspector's controls, where the Layout section carries geometry notes. */
   panel(): HTMLElement;
@@ -107,7 +107,7 @@ export function eligibleAncestor(element: Element) {
 
 type Layout = {
   kind: 'flex' | 'grid' | 'flow' | 'positioned';
-  label: string; position: string;
+  label: string;
   parent: Element | null; parentStyle?: CSSStyleDeclaration;
   /** Flex main axis is horizontal. */
   row?: boolean;
@@ -123,10 +123,10 @@ function layoutOf(element: DesignTarget): Layout {
   const where = position === 'static' ? '' : `, position: ${position}`;
   if (/flex/.test(display)) {
     const row = parentStyle!.flexDirection.startsWith('row') === !parentStyle!.writingMode.startsWith('vertical');
-    return { kind: 'flex', row, parent, parentStyle, position, label: `flex item, ${row ? 'row' : 'column'}${where}` };
+    return { kind: 'flex', row, parent, parentStyle, label: `flex item, ${row ? 'row' : 'column'}${where}` };
   }
-  if (/grid/.test(display)) return { kind: 'grid', parent, parentStyle, position, label: `grid item${where}` };
-  return { kind: position === 'static' ? 'flow' : 'positioned', parent, parentStyle, position, label: position === 'static' ? 'normal flow' : `position: ${position}` };
+  if (/grid/.test(display)) return { kind: 'grid', parent, parentStyle, label: `grid item${where}` };
+  return { kind: position === 'static' ? 'flow' : 'positioned', parent, parentStyle, label: position === 'static' ? 'normal flow' : `position: ${position}` };
 }
 
 /** Grid track edges along one axis, in the container's local content-box pixels. */
@@ -277,7 +277,7 @@ export function bindGeometry(hooks: Hooks) {
   const surface = document.createElement('div');
   surface.className = 'design-geometry';
   const style = document.createElement('style');
-  style.textContent = `.design-geometry{--palette-sel:var(--palette-selection,var(--komo-selection,#0c93f5));position:fixed;inset:0;pointer-events:none;z-index:2}.design-geometry[hidden],.design-geometry [hidden],.design-geometry-note[hidden],.design-geometry-note [hidden]{display:none}.design-geometry:not([data-on])>*{display:none}.design-outline[data-kind=selected]:has(~.design-geometry[data-on]:not([hidden])){outline:0}:host(.design-active[data-palette-overlays-hidden]) :is(.design-geometry,.design-outline,.pins){visibility:hidden}.design-geometry>*{position:fixed;box-sizing:border-box}.design-geometry__frame{border:1px solid var(--palette-sel);outline:0}.design-geometry__frame:focus-visible{box-shadow:0 0 0 2px color-mix(in oklab,var(--palette-sel) 35%,transparent)}.design-geometry__frame,.design-geometry__handle{transition:opacity .12s ease}.design-geometry__handle{opacity:0;pointer-events:auto;touch-action:none}.design-geometry:is([data-near],[data-active],[data-focus]) .design-geometry__handle{opacity:1}.design-geometry[data-quiet] .design-geometry__handle{opacity:0;pointer-events:none}.design-geometry[data-quiet] .design-geometry__frame{opacity:.4}.design-geometry[data-preview] .design-geometry__frame{opacity:0}.design-geometry__handle::before{content:'';position:absolute;left:var(--x);top:var(--y);width:${SQUARE}px;height:${SQUARE}px;box-sizing:border-box;border-radius:1px;background:#fff;border:1px solid var(--palette-sel);box-shadow:0 1px 2px #0000001f}.design-geometry__handle:hover::before,.design-geometry__handle[data-active]::before{background:var(--palette-sel)}.design-geometry__handle:focus-visible{outline:none}.design-geometry__handle:focus-visible::before{background:var(--palette-sel);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--palette-sel)}.design-geometry__handle[data-small]:focus-visible::before{display:block}.design-geometry__handle[data-small]::before{display:none}[data-handle=n],[data-handle=s]{cursor:ns-resize}[data-handle=e],[data-handle=w]{cursor:ew-resize}[data-handle=nw],[data-handle=se]{cursor:nwse-resize}[data-handle=ne],[data-handle=sw]{cursor:nesw-resize}.design-geometry__guide{background:var(--palette-selection,var(--komo-selection,#0c93f5))}.design-geometry__readout{translate:-50% 0;padding:2px 6px;border-radius:4px;background:var(--palette-sel);color:#fff;font:500 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 3px #0003}.design-geometry[data-dragging] :is(.design-geometry__handle,.design-geometry__guide){display:none}.design-geometry__line{background:var(--palette-sel);border-radius:1px}.design-geometry__drop{border:2px dashed var(--palette-sel);border-radius:4px}.design-geometry__chip{translate:none}@media (prefers-reduced-motion:reduce){.design-geometry__frame,.design-geometry__handle{transition:none}}@media (pointer:coarse){.design-geometry{z-index:1}.design-geometry[data-on]:not([data-quiet],[data-dragging]) .design-geometry__handle{opacity:1}.design-geometry-note button{min-height:44px;min-width:44px}}.design-geometry-note{display:grid;gap:8px;padding:0 12px 12px;color:#a19d97;font-size:11px;line-height:1.45}.design-geometry-note p{margin:0}.design-geometry-note div{display:flex;flex-wrap:wrap;gap:6px}.design-geometry-note button{position:relative;height:24px;padding:0 8px;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font-size:11px}.design-geometry-note button:hover{background:#ffffff1a}.design-geometry-note button[aria-pressed=true]{background:color-mix(in oklab,var(--accent,#bda6ef) 32%,transparent)}.design-inspector__eye{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:7px;color:#909090}.design-inspector__eye:hover{background:#161616;color:#eee}.design-inspector__eye svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}.design-geometry-wait{order:1;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#e7c27d;opacity:.7}`;
+  style.textContent = `.design-geometry{--palette-sel:var(--palette-selection,var(--komo-selection,#0c93f5));position:fixed;inset:0;contain:layout;pointer-events:none;z-index:2}.design-geometry[hidden],.design-geometry [hidden],.design-geometry-note[hidden],.design-geometry-note [hidden]{display:none}.design-geometry:not([data-on])>*{display:none}.design-outline[data-kind=selected]:has(~.design-geometry[data-on]:not([hidden])){outline:0}:host(.design-active[data-palette-overlays-hidden]) :is(.design-geometry,.design-outline,.pins){visibility:hidden}.design-geometry>*{position:fixed;box-sizing:border-box}.design-geometry__frame{border:1px solid var(--palette-sel);outline:0}.design-geometry__frame:focus-visible{box-shadow:0 0 0 2px color-mix(in oklab,var(--palette-sel) 35%,transparent)}.design-geometry__frame,.design-geometry__handle{transition:opacity .12s ease}.design-geometry__handle{opacity:0;pointer-events:auto;touch-action:none}.design-geometry:is([data-near],[data-active],[data-focus]) .design-geometry__handle{opacity:1}.design-geometry[data-quiet] .design-geometry__handle{opacity:0;pointer-events:none}.design-geometry[data-quiet] .design-geometry__frame{opacity:.4}.design-geometry[data-preview] .design-geometry__frame{opacity:0}.design-geometry__handle::before{content:'';position:absolute;left:var(--x);top:var(--y);width:${SQUARE}px;height:${SQUARE}px;box-sizing:border-box;border-radius:1px;background:#fff;border:1px solid var(--palette-sel);box-shadow:0 1px 2px #0000001f}.design-geometry__handle:hover::before,.design-geometry__handle[data-active]::before{background:var(--palette-sel)}.design-geometry__handle:focus-visible{outline:none}.design-geometry__handle:focus-visible::before{background:var(--palette-sel);box-shadow:0 0 0 2px #fff,0 0 0 4px var(--palette-sel)}.design-geometry__handle[data-small]:focus-visible::before{display:block}.design-geometry__handle[data-small]::before{display:none}[data-handle=n],[data-handle=s]{cursor:ns-resize}[data-handle=e],[data-handle=w]{cursor:ew-resize}[data-handle=nw],[data-handle=se]{cursor:nwse-resize}[data-handle=ne],[data-handle=sw]{cursor:nesw-resize}.design-geometry__guide{background:var(--palette-selection,var(--komo-selection,#0c93f5))}.design-geometry__readout{translate:-50% 0;padding:2px 6px;border-radius:4px;background:var(--palette-sel);color:#fff;font:500 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:0 1px 3px #0003}.design-geometry[data-dragging] :is(.design-geometry__handle,.design-geometry__guide){display:none}.design-geometry__line{background:var(--palette-sel);border-radius:1px}.design-geometry__drop{border:2px dashed var(--palette-sel);border-radius:4px}.design-geometry__chip{translate:none}@media (prefers-reduced-motion:reduce){.design-geometry__frame,.design-geometry__handle{transition:none}}@media (pointer:coarse){.design-geometry{z-index:1}.design-geometry[data-on]:not([data-quiet],[data-dragging]) .design-geometry__handle{opacity:1}.design-geometry-note button{min-height:44px;min-width:44px}}.design-geometry-note{display:grid;gap:8px;padding:0 12px 12px;color:#a19d97;font-size:11px;line-height:1.45}.design-geometry-note p{margin:0}.design-geometry-note div{display:flex;flex-wrap:wrap;gap:6px}.design-geometry-note button{position:relative;height:24px;padding:0 8px;border-radius:6px;background:#ffffff0f;color:#e9e6e1;font-size:11px}.design-geometry-note button:hover{background:#ffffff1a}.design-geometry-note button[aria-pressed=true]{background:color-mix(in oklab,var(--accent,#bda6ef) 32%,transparent)}.design-inspector__eye{display:grid;place-items:center;flex:none;min-width:28px;height:28px;border-radius:7px;color:#909090}.design-inspector__eye:hover{background:#161616;color:#eee}.design-inspector__eye svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3}.design-geometry-wait{order:1;width:5px;height:5px;margin-left:4px;border-radius:50%;background:#e7c27d;opacity:.7}`;
   const frame = node('div', 'design-geometry__frame', surface);
   frame.setAttribute('aria-keyshortcuts', 'F2');
   frame.setAttribute('aria-description', 'F2 edits fill, radius, font size and gap');
@@ -405,7 +405,7 @@ export function bindGeometry(hooks: Hooks) {
           const binding = hooks.tokens()?.noteDesignTokenOverride(element, property, value);
           bindings.push(binding?.undo);
           element.style.setProperty(property, value, binding?.priority ?? before.get(property)!.priority);
-          hooks.track(element, property, current.pointer === undefined);
+          hooks.track(element, property);
         }
       });
       hooks.history.push({ element, geometry: current.changes, spoken: [...values.keys()][0], undo() {
@@ -503,7 +503,7 @@ export function bindGeometry(hooks: Hooks) {
     } else { width = Math.max(current.minWidth, width); height = Math.max(current.minHeight, height); }
     const wanted = new Map<string, number>([...(ratio || kind !== 2 ? [['width', width]] : []), ...(ratio || kind !== 1 ? [['height', height]] : [])] as Array<[string, number]>);
     const effects = new Map<string, string[]>([...wanted.keys()].map(property => [property, []]));
-    const main = layout.kind === 'flex' && layout.position !== 'absolute' && layout.position !== 'fixed' ? (layout.row ? 'width' : 'height') : '';
+    const main = layout.kind === 'flex' ? (layout.row ? 'width' : 'height') : '';
     const basis = !!main && wanted.has(main) && css['flex-basis'] !== 'auto';
     const grow = css['flex-grow'] !== '0';
     for (const [property, value] of wanted) set(property, px(value));
@@ -595,14 +595,15 @@ export function bindGeometry(hooks: Hooks) {
     if (quiet) { current.rect = rect; return; }
     guides.forEach((guide, index) => {
       const horizontal = !index;
-      guide.hidden = true;
       if (snapping && kind & (horizontal ? 1 : 2)) for (const [edge, moved] of edges(horizontal)) {
         const line = Math.abs(moved) > 0.5 && Math.abs(moved) >= Math.abs(horizontal ? rect.width - start.width : rect.height - start.height) / 3 && current.lines[horizontal ? 'x' : 'y'].find(line => Math.abs(line.at - edge) < 0.75);
         if (!line) continue;
         const from = Math.min(line.from, horizontal ? rect.top : rect.left), to = Math.max(line.to, horizontal ? rect.bottom : rect.right);
         guide.hidden = false;
         Object.assign(guide.style, horizontal ? { left: px(line.at), top: px(from), width: '1px', height: px(to - from) } : { left: px(from), top: px(line.at), width: px(to - from), height: '1px' });
+        return;
       }
+      guide.hidden = true;
     });
     current.rect = rect;
     readout.textContent = `${Math.round(rect.width / current.sx)} × ${Math.round(rect.height / current.sy)}`;
@@ -693,7 +694,7 @@ export function bindGeometry(hooks: Hooks) {
     if (full && !gesture && (bars?.el !== element || bars.w !== innerWidth || bars.h !== innerHeight)) bars = undefined;
     bars ??= { el: element, w: innerWidth, h: innerHeight, list: readPinned(element, hooks.options.host, innerWidth, innerHeight) };
     if (((reason || waiting) && still) || !visible || rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= bounds.top || rect.top >= bounds.bottom) return;
-    surface.setAttribute('data-on', '');
+    surface.toggleAttribute('data-on', true);
     const info = full ? (seen.info = boxInfo(element)) : seen.info;
     if (!info) return;
     axes = reason || moved || waiting ? [false, false] : info.axes;
@@ -859,7 +860,12 @@ export function bindGeometry(hooks: Hooks) {
     render();
   };
   // Another handle's hold settles these flags once, on release, rather than on every move.
-  const moved = (event: PointerEvent) => { point = clientPoint(event); over = event.composedPath(); if (gesture || !handleHeld()) later(); else afterHandleRelease(later); };
+  const moved = (event: PointerEvent) => {
+    point = clientPoint(event);
+    if (gesture?.pointer !== undefined) return;
+    over = event.composedPath();
+    if (gesture || !handleHeld()) later(); else afterHandleRelease(later);
+  };
   for (const [type, listener] of [['scroll', scrolled], ['pointermove', moved], ['focusin', later], ['focusout', later]] as const) {
     const options = { capture: true, passive: type !== 'focusin' && type !== 'focusout', signal: controller.signal };
     window.addEventListener(type, listener as EventListener, options);
@@ -875,6 +881,7 @@ export function bindGeometry(hooks: Hooks) {
   hooks.signal.addEventListener('abort', () => { finish(true); controller.abort(); clearTimeout(waitTimer); cancelAnimationFrame(pending); peek(false); surface.remove(); style.remove(); note.remove(); eye.remove(); wait.remove(); }, { once: true });
   return {
     render, follow, cancel: () => finish(true),
+    ownsOutline: () => gesture?.pointer !== undefined && !!outline,
     /** The geometry section for this element's proposal, from the gestures still in history. */
     proposal: (element: DesignTarget) => { move.detach(); return geometryProposal(recorded(element)); },
     /** True while a structural move hides the element; its `display` row is not a style proposal. */
