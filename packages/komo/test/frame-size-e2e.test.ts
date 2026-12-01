@@ -299,6 +299,29 @@ describe.skipIf(!chrome)("Frame size controls", () => {
     await context.close();
   });
 
+  it("opens Design at 100% and still lets the reviewer choose Fit", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    try {
+      await page.goto(origin);
+      await openDesign(page);
+      await expect.poll(async () => (await frame(page)).scale).toBe("100%");
+      const design = await frame(page);
+      expect(design.logical).toEqual([1280, 800]);
+      near(design.rect.width, 1280, "design width in CSS pixels");
+      near(design.rect.left, 24, "starts at the stage's left");
+      const hint = page.locator(".frame-hint");
+      expect(await hint.isVisible()).toBe(false);
+      await page.locator(".app .side").click({ position: { x: 80, y: 80 } });
+      await page.locator(".design-quickbar:not([hidden])").waitFor();
+      expect(await hint.isVisible()).toBe(false);
+      await frameZoom(page, "Fit");
+      await expect.poll(async () => (await frame(page)).scale).toBe("67%");
+      expect(await hint.isVisible()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
   it("tips once that a scaled frame may offset floating UI, with 100% one click away", async () => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
