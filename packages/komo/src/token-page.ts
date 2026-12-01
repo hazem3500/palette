@@ -414,9 +414,9 @@ function createPage(panel: HTMLElement, host: TokenPageHost, [picker, props, exp
 
   async function load() {
     const at = ++request;
+    edits.sync();
     let next: DesignToken[] = [];
     try { next = await props.listTokens(adapter, props.themeState(host.design)); } catch { status.textContent = "Tokens unavailable · try again"; }
-    edits.sync();
     if (at !== request || !view.isConnected) return;
     tokens = next;
     render();
@@ -446,8 +446,8 @@ function createPage(panel: HTMLElement, host: TokenPageHost, [picker, props, exp
     style.remove();
     pages.delete(panel);
   }).observe(panel, { attributes: true, attributeFilter: ["data-before", "aria-hidden"] });
-  // Adapters that cannot scope a value to its theme preview the current theme's edits.
-  host.root.addEventListener("palette-theme-change", () => edits.sync(), { signal: life.signal });
+  // Reapply scoped edits before the adapter reads and caches the new theme.
+  host.root.addEventListener("palette-theme-changing", () => edits.sync(), { signal: life.signal });
 
   search.addEventListener("input", render);
 
