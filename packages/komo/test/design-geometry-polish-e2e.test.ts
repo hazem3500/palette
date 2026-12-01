@@ -107,13 +107,16 @@ async function pick(page: Page, id: string) {
 }
 /** Fit the reflow Frame to a logical size that shows the page at `scale`; the controls' box is (width - 428) × (height - 72). */
 async function fit(page: Page, scale: number) {
+  await frameZoom(page, "Fit");
   await page.locator(".frame-size-trigger").click();
   const custom = page.locator(".frame-custom");
   await custom.getByLabel("Width", { exact: true }).fill(String(Math.round(852 / scale)));
   await custom.getByLabel("Height", { exact: true }).fill(String(Math.round(828 / scale)));
   await custom.getByRole("button", { name: "Set" }).click();
-  await page.waitForTimeout(150);
-  return page.locator(".frame-scale").textContent();
+  await expect.poll(async () => {
+    const zoom = await page.locator(".frame-scale").textContent();
+    return Math.abs(Number.parseInt(zoom ?? "", 10) - scale * 100);
+  }).toBeLessThanOrEqual(1);
 }
 const clip = async (page: Page, id: string) => {
   const box = (await page.locator(`#${id}`).boundingBox())!;
@@ -145,7 +148,7 @@ describe.skipIf(!chrome)("geometry polish", () => {
     try {
       for (const scale of [0.53, 0.67, 0.86, 1]) {
         if (scale === 1) { await frameZoom(page, "100%"); await page.waitForTimeout(150); }
-        else expect(Math.abs(parseInt((await fit(page, scale))!) - scale * 100)).toBeLessThanOrEqual(1);
+        else await fit(page, scale);
         for (const id of ["card", "medium"]) {
           await pick(page, id);
           const box = (await page.locator(`#${id}`).boundingBox())!;

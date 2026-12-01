@@ -853,7 +853,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   const frameViewport = createFrameViewport(host);
   // The visual frame in page CSS pixels, before any panning scroll.
   let frameBox = { left: 0, top: 0, width: 0, height: 0, logical: [0, 0], pan: false };
-  // Size controls own a chosen logical viewport; until they load, it is the window at Fit.
+  // Size controls own a chosen logical viewport; until they load, use the window.
   const frameSizeKey = `palette:frame-size:${options.project}:${options.repo}`;
   let frameControls: FrameSizeControls | undefined;
   let frameControlsLoading = false;
@@ -1012,6 +1012,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         geometry();
       }, frameView, viewportEnabled && (options.frame?.defaultMode === "transform" ? "transform" : "iframe"), {
         pan: schedulePan,
+        designActive: () => designActive,
         onFrame,
         shortcuts,
         textEntry,
@@ -1025,8 +1026,8 @@ export function initComments(options: CommentsOptions): CommentsController {
         },
       });
       frameControls.status(viewportShown ? { active: true } : viewportFailed ? { active: false, reason: viewportFailed } : { active: false, loading: !!viewport || viewportOpening });
-      // Re-layout only for a remembered size; the default keeps Frame's entrance motion.
-      if (frameControls.sized) {
+      // The controls need a live view for panning at Design's default 100%.
+      if (frameControls.sized || designActive) {
         appliedViewport = "";
         scalePage(true);
       } else frameControls.update(frameArea, htmlZoom());
@@ -2289,11 +2290,11 @@ export function initComments(options: CommentsOptions): CommentsController {
     const scaled = options.frame?.scale === true;
     const area = { left: layout.left, top: layout.top, width: layout.visibleWidth, height: layout.height };
     const box = { left: area.left / zoom, top: area.top / zoom, width: area.width / zoom, height: area.height / zoom };
-    // Frame opens on the browser window's own size at Fit, so the page keeps its real layout.
+    // Keep the browser window's layout and start Design at CSS pixel scale.
     const windowSize = [innerWidth / zoom, innerHeight / zoom];
     const view = scaled
       ? { ...box, scale: 1, pan: false }
-      : (frameControls?.view(box, windowSize) ?? frameView(box, windowSize, false));
+      : (frameControls?.view(box, windowSize) ?? frameView(box, windowSize, designActive));
     // At the window's own size the page in place already matches a real viewport, so the
     // single-copy shell waits for Frame to open at a saved size or for an explicit menu choice.
     const reloads = shellWanted && !shell;

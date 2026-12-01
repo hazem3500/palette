@@ -157,6 +157,7 @@ export function mountFrameSize(
   hooks: {
     /** The frame panned: move it and what follows it, without a full layout. */
     pan?(): void;
+    designActive?(): boolean;
     /** A point (window pixels) to keep in view when switching to 100%, e.g. the selection. */
     anchor?(): { x: number; y: number } | null;
     /** Listens in Frame's viewport iframe too; passed in, like frameView, so this chunk shares no module with core. */
@@ -177,6 +178,9 @@ export function mountFrameSize(
   }
   const restored = readFrameSize(raw);
   let { size, actual } = restored;
+  // The implicit Design zoom is temporary. Keep the review zoom until the user picks one.
+  let zoomChosen = size !== "window" || actual;
+  const actualSize = () => actual || (!zoomChosen && size === "window" && !!hooks.designActive?.());
   let chosen = restored.inPlace !== undefined;
   let separate = !!viewport && (chosen ? !restored.inPlace : viewport === "iframe");
   let state: { active: boolean; loading?: boolean; reason?: string } = { active: false };
@@ -202,7 +206,7 @@ export function mountFrameSize(
   const change = (next: Choice, zoom: boolean, persist = true, own = separate, allowShell = false) => {
     // Fit to 100% keeps the selection, or the point last under the pointer, where it was.
     // (The page itself only: the viewport iframe's port scrolls itself and starts at the frame's top-left.)
-    if (zoom && !actual && current && lastBox && !state.active && !fromStart) {
+    if (zoom && current && current.scale < 1 && lastBox && !state.active && !fromStart) {
       const point = hooks.anchor?.() ?? pointer ?? {
         x: current.left + (current.width * current.scale) / 2,
         y: current.top + (current.height * current.scale) / 2,
@@ -267,7 +271,7 @@ export function mountFrameSize(
     item.append(label, readout);
     item.addEventListener("click", () => {
       close();
-      change(choice, actual, true, separate, true);
+      change(choice, actualSize(), true, separate, true);
     });
     return item;
   });
@@ -293,7 +297,7 @@ export function mountFrameSize(
   custom.addEventListener("submit", (event) => {
     event.preventDefault();
     close();
-    change([clamp(+fields[0].value), clamp(+fields[1].value, 1)], actual, true, separate, true);
+    change([clamp(+fields[0].value), clamp(+fields[1].value, 1)], actualSize(), true, separate, true);
   });
   // Zoom: Fit and 100%, with their keys (⇧1 and ⇧0, as in design tools).
   const zoomKeys: Shortcut[] = ["1", "0"].map((key) => ({ key, shift: true, alt: false, ctrl: false, meta: false, label: `Shift+${key}` }));
@@ -413,12 +417,12 @@ export function mountFrameSize(
     if (persist) {
       cancelAnimationFrame(frame);
       frame = 0;
-      change(next, actual);
+      change(next, actualSize());
       hideTimer = window.setTimeout(() => (readout.hidden = true), 900);
     } else
       frame ||= requestAnimationFrame(() => {
         frame = 0;
-        if (pending) change(pending, actual, false);
+        if (pending) change(pending, actualSize(), false);
       });
   };
   // The tip steps aside while the size menu is open.
@@ -451,6 +455,7 @@ export function mountFrameSize(
   }, { capture: true, signal: abort.signal });
   function zoomTo(full: boolean) {
     if (full) dismissHint();
+    zoomChosen = true;
     change(size, full);
   }
   simulate.addEventListener("click", () => {
@@ -666,7 +671,7 @@ export function mountFrameSize(
       const view = frameView(
         box,
         size === "window" ? window : size === "available" ? [box.width, box.height] : size,
-        actual,
+        actualSize(),
       );
       range = view.pan ? [Math.max(0, view.width * view.scale - box.width), Math.max(0, view.height * view.scale - box.height)] : [0, 0];
       pan = clampPan(pan, range);
@@ -723,7 +728,7 @@ export function mountFrameSize(
       readouts[0].textContent = dimensions([innerWidth / zoom, innerHeight / zoom]);
       readouts[1].textContent = dimensions([box.width / zoom, box.height / zoom]);
       items.forEach((item, index) => item.setAttribute("aria-checked", String(index === preset)));
-      zooms.forEach((item, index) => item.setAttribute("aria-checked", String(!!index === actual)));
+      zooms.forEach((item, index) => item.setAttribute("aria-checked", String(!!index === actualSize())));
       simulate.setAttribute("aria-checked", String(separate));
       // The page itself because the simulated viewport can't load: the icon says why, in place of the breakpoint note.
       const failed = separate && !state.active && !state.loading && !!state.reason;

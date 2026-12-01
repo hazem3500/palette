@@ -319,18 +319,18 @@ describe.skipIf(!chrome)("Figma-style geometry handles", () => {
       await page.getByLabel("Width", { exact: true }).fill("2400");
       await page.getByLabel("Height", { exact: true }).fill("1800");
       await page.getByRole("button", { name: "Set" }).click();
-      await page.waitForTimeout(150);
+      const card = page.locator("#card");
+      const width = async () => (await card.boundingBox())!.width;
       for (const zoom of ["Fit", "100%"]) {
-        if (zoom === "100%") { await frameZoom(page, "100%"); await page.waitForTimeout(150); }
+        await frameZoom(page, zoom);
+        if (zoom === "Fit") await expect.poll(width).toBeLessThan(144);
+        else await expect.poll(width).toBeCloseTo(240, 1);
         await pick(page, "card");
         const state = await layout(page, "card");
         const scale = state.rect.width / 240;
-        if (zoom === "Fit") expect(scale).toBeLessThan(0.6);
-        else expect(scale).toBeCloseTo(1, 2);
         expect(state.frame.border).toBe("1px");
         expect(state.handles.length).toBe(8);
         for (const handle of state.handles) expect(Math.min(...handle.hit), `${zoom} ${handle.name}`).toBeGreaterThanOrEqual(12);
-        const card = page.locator("#card");
         const baseline = await card.getAttribute("style");
         await drag(page, "e", 30, 0, "Alt", async () => {
           const chip = (await readout(page).boundingBox())!;
