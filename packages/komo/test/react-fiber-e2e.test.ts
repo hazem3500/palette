@@ -133,7 +133,10 @@ describe.skipIf(!chrome).each([18, 19] as const)("react-fiber adapter in the dem
     await page.waitForFunction(() => document.documentElement.dataset.mode === "dark");
     expect(await page.locator(".design-inspector").getAttribute("aria-hidden")).toBe("false");
     expect(await page.locator(".design-theme-toggle").evaluate(node => node.getRootNode() instanceof ShadowRoot && (node.getRootNode() as ShadowRoot).activeElement === node && node.getAttribute("aria-label") === "Theme: Dark")).toBe(true);
-    if (frame) expect(await page.locator("#root").evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(852);
+    if (frame) {
+      expect(await page.locator(".frame-scale").textContent()).toBe("100%");
+      expect(await page.locator("#root").evaluate(node => node.getBoundingClientRect().width)).toBeCloseTo(1280);
+    }
     await page.getByRole("button", { name: "Reset", exact: true }).click();
     await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
     expect(await page.locator(".team-badge strong").textContent()).toBe("Design systems");
