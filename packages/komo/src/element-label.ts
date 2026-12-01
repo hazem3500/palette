@@ -1,3 +1,5 @@
+import { isHTMLElement } from "./frame-target.js";
+
 const ROLES: Record<string, string> = {
   h: "Heading", a: "Link", button: "Button", img: "Image", p: "Paragraph", li: "List item", input: "Field", textarea: "Field",
 };
@@ -12,6 +14,19 @@ export function elementLabel(element: Element | null, tag = element?.localName ?
   const raw = (text ?? element?.getAttribute("aria-label") ?? element?.getAttribute("alt") ?? element?.textContent ?? "").replace(/\s+/g, " ").trim();
   const name = raw.length > 28 ? `${raw.slice(0, 27)}…` : raw;
   return [kind, name && `“${name}”`].filter(Boolean).join(" ") || tag || "Element";
+}
+
+export function moveElementLabel(element: Element): string {
+  let text = element.getAttribute("aria-label") ?? element.getAttribute("alt");
+  if (text === null && isHTMLElement(element)) {
+    text = element.innerText;
+    // Cards can lay out separate fields inline with CSS spacing. Keep prose runs intact.
+    if (element.children.length > 1 && ![...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) {
+      const fields = [...element.children].filter(child => child.getClientRects().length);
+      if (fields.length) text = fields.map(child => isHTMLElement(child) ? child.innerText ?? child.textContent : child.textContent).join(" ");
+    }
+  }
+  return elementLabel(element, element.localName, text ?? undefined);
 }
 
 // Wrapper names that say nothing about what an element is: primitives, slots, refs and providers.
