@@ -674,7 +674,7 @@ export function bindGeometry(hooks: Hooks) {
     snap.setAttribute('aria-pressed', String(snapping));
     text.textContent = wording(noteBase(element), reason, still, moved);
     const heading = panel.closest('.design-inspector')?.querySelector('.design-inspector__heading');
-    if (heading && eye.parentElement !== heading) heading.querySelector('.design-inspector__fold')?.before(eye);
+    if (heading && eye.parentElement !== heading) heading.querySelector('.design-theme-toggle,.design-inspector__close')?.before(eye);
     text.hidden = !text.textContent;
     note.hidden = text.hidden && parent.hidden && snap.hidden;
     const here: Seen = last = { element, box, reason, moved, waiting, still, visible };

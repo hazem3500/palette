@@ -226,7 +226,9 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
    * most once a frame. The red measurements to a hovered element come and go with the pointer, so they never count.
    */
   let ruled: DOMRect[] | null = null;
-  const rulers = () => ruled ??= (requestAnimationFrame(() => { ruled = null; }), [...options.mount.querySelectorAll<HTMLElement>(".design-spacing__label:not([data-kind=measure]),.frame-bar>:not([hidden]),.toolbar")]
+  const obstacles = ".design-spacing__label:not([data-kind=measure]),.frame-bar>:not([hidden]),.toolbar";
+  const touchControls = ",.design-spacing__handle,.design-spacing__route";
+  const rulers = () => ruled ??= (requestAnimationFrame(() => { ruled = null; }), [...options.mount.querySelectorAll<HTMLElement>(obstacles + (coarse?.matches ? touchControls : ""))]
     .map((node) => node.getBoundingClientRect()).filter((box) => box.width || box.height));
   addEventListener("resize", () => { size = null; }, { signal: options.signal });
 

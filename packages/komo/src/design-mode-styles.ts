@@ -9,6 +9,7 @@ export const designModeStyles = `
 .design-outline[data-kind="hover"] { outline-style:dashed; opacity:.8; }
 .design-outline--prospective[data-kind="hover"] { opacity:.55; }
 /* The inspector replaces the Comments view inside Palette's shared sidebar surface. */
+:host(.design-active) .toolbar { z-index:10; }
 .design-inspector {
   position:absolute; inset:0; z-index:9;
   display:flex; flex-direction:column; overflow:hidden; color:#e9e6e1;
@@ -45,8 +46,6 @@ export const designModeStyles = `
 /* Empty state: the floating sidebar fits a compact, centered hint instead of an empty column. */
 :host([data-sidebar="edge"]) .edge-sidebar[data-design-empty]:not([data-morphing]) { height:auto !important; }
 :host([data-sidebar="edge"]) [data-design-empty] > .design-inspector { position:relative; inset:auto; }
-/* The hidden toolbar docked in the sidebar would otherwise add its height. */
-:host([data-sidebar="edge"]) [data-design-empty]:not([data-morphing]) > .toolbar { position:absolute; }
 .design-inspector[data-empty]:not([data-tokens]) .design-inspector__identity { opacity:0; pointer-events:none; }
 .design-inspector[data-empty]:not([data-tokens]) .design-inspector__identity:focus-within { opacity:1; }
 .design-inspector[data-empty] .design-inspector__controls { display:grid; place-items:center; }

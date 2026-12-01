@@ -79,7 +79,6 @@ async function open(mode = "", viewport = { width: 1280, height: 800 }) {
   await page.waitForFunction(() => !!(window as any).palette);
   await openDesign(page);
   await page.locator("#a").click({ position: { x: 150, y: 60 } });
-  await page.locator(".design-inspector__target").waitFor();
   await page.locator(".design-spacing__handle[data-kind=padding][data-side=left]").waitFor({ state: "visible" });
   return page;
 }

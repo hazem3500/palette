@@ -236,6 +236,39 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.close();
   });
 
+  it.each([false, true])("captures the first canvas pick while Design is loading (phone: %s)", async phone => {
+    const page = await browser.newPage(phone
+      ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
+      : { viewport: { width: 1280, height: 800 } });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    let release!: () => void;
+    const editor = new Promise<void>(resolve => { release = resolve; });
+    try {
+      await page.route("**/design-mode-*.js", async route => {
+        await editor;
+        await route.continue();
+      });
+      await page.goto(origin + "/?focus");
+      const card = page.locator("#card");
+      await card.evaluate(node => node.addEventListener("click", () => { node.setAttribute("data-clicked", ""); }));
+      await page.keyboard.press("Shift+D");
+      await page.getByRole("button", { name: "Exit design mode", exact: true }).waitFor();
+      expect(await page.locator(".design-inspector").count()).toBe(0);
+      if (phone) await card.tap();
+      else await card.click();
+      expect(await card.getAttribute("data-clicked")).toBeNull();
+      release();
+      await waitForDesign(page);
+      await expect.poll(() => page.locator(".design-inspector__target").textContent()).toContain("#card");
+      expect(await page.locator(".design-inspector").isVisible()).toBe(false);
+      expect(errors).toEqual([]);
+    } finally {
+      release();
+      await page.close();
+    }
+  });
+
   it.each([false, true])("enters on the canvas and keeps the previous Review list state (Focus configuration: %s)", async focus => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
     try {
@@ -657,8 +690,8 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     const { page, errors } = await open("dark", { width: 390, height: 844 }, "reduce", true);
     await page.locator("#card").tap();
     const sheet = page.locator(".design-inspector");
-    const open = page.getByRole("button", { name: "Open the full inspector" });
-    await open.waitFor();
+    const openInspector = page.getByRole("button", { name: "Open the full inspector" });
+    await openInspector.waitFor();
     expect(await sheet.isVisible()).toBe(false);
     const card = await rect(page, "#card"), box = await rect(page, bar);
     expect(overlaps(card, box)).toBe(false);
@@ -669,11 +702,11 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await page.locator(field("border-radius")).focus();
     await page.keyboard.press("ArrowUp");
     expect(await page.locator("#card").evaluate(node => (node as HTMLElement).style.borderRadius)).toBe("11px");
-    await open.tap();
+    await openInspector.tap();
     await sheet.waitFor();
     expect(await page.locator(bar).isVisible()).toBe(false);
     await page.locator(".design-inspector__close").tap();
-    await open.waitFor();
+    await openInspector.waitFor();
     expect(await sheet.isVisible()).toBe(false);
     expect(await page.getByRole("button", { name: "Exit design mode" }).isVisible()).toBe(true);
     expect(errors).toEqual([]);
@@ -939,6 +972,7 @@ describe.skipIf(!chrome)("Design quick bar", () => {
     await expandSheet(page);
     const close = await rect(page, ".design-inspector__close");
     expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(44);
+    await page.locator(".design-inspector__eye").waitFor();
     const sizes = await page.locator(".design-inspector").evaluate(node => [".design-box__body .design-field", ".design-box__link", ".design-inspector__eye", ".design-text-edit"]
       .flatMap(selector => [...node.querySelectorAll(selector)].filter(item => item.getClientRects().length)
         .map(item => { const box = item.getBoundingClientRect(); return [selector, Math.min(box.width, box.height)] as const; })));

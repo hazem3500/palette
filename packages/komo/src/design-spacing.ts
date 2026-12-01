@@ -283,7 +283,7 @@ export function bindSpacing(hooks: Hooks) {
         route.hidden = !wanted[kind];
         if (!wanted[kind] || !box) continue;
         const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, w = route.offsetWidth || 88;
-        const x = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
+        const centre = Math.min(Math.max((box.left + box.right) / 2 - w / 2, 8), vw - w - 8);
         // Mid-box on a card with room between its padding handles, else under or above it: the first spot clear of every handle shown.
         const roomy = box.bottom - box.top >= 160 && box.right - box.left >= w + 120;
         // A chip never sits on page text, a button or link, a comment pin or a pinned bar; with no clear spot the sheet's own fields stand in.
@@ -297,13 +297,13 @@ export function bindSpacing(hooks: Hooks) {
           const hit = doc === document ? doc.elementsFromPoint(px, py).find(node => !hooks.options.host.contains(node)) : undefined;
           return !hit || doc !== document || hit.contains(hooks.selected()!) || hooks.selected()!.contains(hit);
         };
-        const free = (top: number) => !shown.some(other => x - 4 < other[2] && other[0] < x + w + 4 && top - 4 < other[3] && other[1] < top + 48)
+        const free = (x: number, top: number) => !shown.some(other => x - 4 < other[2] && other[0] < x + w + 4 && top - 4 < other[3] && other[1] < top + 48)
           && [[x + 4, top + 4], [x + w - 4, top + 4], [x + w / 2, top + 24], [x + 4, top + 44], [x + w - 4, top + 44]].every(([px, py]) => own(px, py));
         const spots = [...(roomy ? [(box.top + box.bottom) / 2 - 22] : []), box.bottom - 56, box.bottom + 8, box.top - 56]
           .map(top => Math.min(Math.max(top, 8), vh - 52));
         // A spot also has to be the chip's own on every point of it: the sheet, a pin or a handle drawn above it rules it out.
         if (route.parentElement !== surface) surface.append(route);
-        const reachable = (top: number) => {
+        const reachable = (x: number, top: number) => {
           route.style.transform = `translate(${Math.round(x)}px,${Math.round(top)}px)`;
           const scope = hooks.options.root;
           if (!('elementFromPoint' in scope)) return true;
@@ -311,14 +311,20 @@ export function bindSpacing(hooks: Hooks) {
           return [[.08, .12], [.92, .12], [.5, .12], [.08, .5], [.5, .5], [.92, .5], [.08, .88], [.5, .88], [.92, .88]]
             .every(([fx, fy]) => scope.elementFromPoint(at.left + at.width * fx, at.top + at.height * fy) === route);
         };
-        const y = spots.find(top => free(top) && reachable(top));
-        // With no clear spot on the page a chip becomes an icon button in the sheet's header, beside fold and close.
-        const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector__heading');
-        if (y === undefined && header) { if (route.parentElement !== header) header.insertBefore(route, header.querySelector('.design-inspector__fold')); route.style.transform = 'none'; }
-        else {
-          if (route.parentElement !== surface) surface.append(route);
-          if (y === undefined) route.hidden = true;
-          else { route.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; kept.push([x, y, x + w, y + 44]); }
+        // When the canvas has no local spot, keep the fields one tap away.
+        const header = hooks.options.root.querySelector<HTMLElement>('.design-inspector[aria-hidden="false"] .design-inspector__heading');
+        const local = spots.find(top => free(centre, top) && reachable(centre, top));
+        if (local !== undefined) kept.push([centre, local, centre + w, local + 44]);
+        else if (header) {
+          header.insertBefore(route, header.querySelector('.design-inspector__close'));
+          route.style.transform = 'none';
+        } else {
+          const toolbar = hooks.options.root.querySelector('.toolbar')?.getBoundingClientRect();
+          const bottom = (toolbar?.top || vh - 8) - 48;
+          const xs = kind === 'margin' ? [8, vw - w - 8] : [vw - w - 8, 8];
+          const fallback = xs.find(x => reachable(x, bottom));
+          route.hidden = fallback === undefined;
+          if (fallback !== undefined) kept.push([fallback, bottom, fallback + w, bottom + 44]);
         }
       }
       // Mid-hold the handles stay put, so their tab stops need no re-read.

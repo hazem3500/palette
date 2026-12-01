@@ -117,8 +117,8 @@ describe.skipIf(!chrome)("Design mode review fixes, round 21", () => {
     await page.waitForTimeout(450);
     await chip.tap();
     await frames(page);
-    const state = await page.evaluate(`(() => { const root = ${shadow}, node = root.activeElement; return { field: node?.closest("[data-field-property]")?.getAttribute("data-field-property"), folded: root.querySelector(".design-inspector").hasAttribute("data-folded") }; })()`);
-    expect(state).toEqual({ field: "padding-left", folded: false });
+    const state = await page.evaluate(`(() => { const root = ${shadow}, node = root.activeElement; return { field: node?.closest("[data-field-property]")?.getAttribute("data-field-property"), inspectorOpen: root.querySelector(".design-inspector").getAttribute("aria-hidden") === "false" }; })()`);
+    expect(state).toEqual({ field: "padding-left", inspectorOpen: true });
     expect(errors).toEqual([]);
     await page.close();
   });

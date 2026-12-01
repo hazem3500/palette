@@ -1014,6 +1014,13 @@ export function createDesignMode(options: DesignModeOptions) {
   return {
     setActive,
     select,
+    pick(target: Element, precise: boolean) {
+      const element = pickDesignTarget(target, precise);
+      if (element?.isConnected) {
+        choose(element);
+        reveal(element);
+      }
+    },
     clearSelection,
     setReturnAction(action: { label: string; run(): void } | null) {
       returnAction = action;
