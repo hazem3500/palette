@@ -1,5 +1,5 @@
 import { clientPoint, isElement, isHTMLElement, isSVGElement, onFrame, screenRect } from './frame-target.js';
-import { afterHandleRelease, frameClip, viewBounds } from './design-hold.js';
+import { afterHandleRelease, frameClip, handleHeld, viewBounds } from './design-hold.js';
 import { previewMessage, changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import { STILL } from './host-motion.js';
 import type { DesignTarget } from './design-target.js';
@@ -635,7 +635,6 @@ export function bindGeometry(hooks: Hooks) {
   }
 
   let bars: { el: Element; w: number; h: number; list: Zone[] } | undefined;
-  window.addEventListener('resize', () => { bars = undefined; }, { signal: controller.signal });
   function render() {
     move.sync();
     const element = hooks.selected();
@@ -846,8 +845,10 @@ export function bindGeometry(hooks: Hooks) {
   };
   window.addEventListener('keyup', keyup, { capture: true, signal: controller.signal });
   onFrame('keyup', keyup, { capture: true, signal: controller.signal }, 'window');
-  const scrolled = () => {
-    if (!gesture) bars = undefined;
+  const viewportChanged = (scrolled: boolean) => {
+    if (!scrolled || !gesture) bars = undefined;
+    // Design mode redraws on the next frame, except while a handle is held.
+    if (!scrolled || !handleHeld()) return;
     if (gesture?.pointer !== undefined) {
       const rect = screenRect(gesture.element);
       const shiftX = rect.left - gesture.rect.left, shiftY = rect.top - gesture.rect.top;
@@ -867,7 +868,7 @@ export function bindGeometry(hooks: Hooks) {
     over = event.composedPath();
     afterHandleRelease(later);
   };
-  for (const [type, listener] of [['scroll', scrolled], ['pointermove', moved], ['focusin', later], ['focusout', later]] as const) {
+  for (const [type, listener] of [['pointermove', moved], ['focusin', later], ['focusout', later]] as const) {
     const options = { capture: true, passive: type !== 'focusin' && type !== 'focusout', signal: controller.signal };
     window.addEventListener(type, listener as EventListener, options);
     onFrame(type, listener, options, 'window');
@@ -881,7 +882,7 @@ export function bindGeometry(hooks: Hooks) {
   render();
   hooks.signal.addEventListener('abort', () => { finish(true); controller.abort(); clearTimeout(waitTimer); cancelAnimationFrame(pending); peek(false); surface.remove(); style.remove(); note.remove(); eye.remove(); wait.remove(); }, { once: true });
   return {
-    render, follow, cancel: () => finish(true),
+    render, follow, viewportChanged, cancel: () => finish(true),
     ownsOutline: () => gesture?.pointer !== undefined,
     /** The geometry section for this element's proposal, from the gestures still in history. */
     proposal: (element: DesignTarget) => { move.detach(); return geometryProposal(recorded(element)); },
