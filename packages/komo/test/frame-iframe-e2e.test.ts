@@ -295,6 +295,48 @@ describe.skipIf(!chrome)("Frame viewport mode", () => {
     await context.close();
   });
 
+  it("keeps the custom size menu usable over a Design quick bar", async () => {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, hasTouch: true, reducedMotion: "reduce" });
+    try {
+      await open(page, "?geometry");
+      const frame = await viewportFrame(page);
+      await choose(page, "Mobile");
+      await expect.poll(() => frame.evaluate(() => innerWidth)).toBe(390);
+      await openDesign(page);
+      await frame.locator("#card-1").click();
+      const bar = page.locator(".design-quickbar[data-armed]");
+      await bar.waitFor();
+      const trigger = page.locator(".frame-size-trigger");
+      const menu = page.locator(".frame-menu");
+      await trigger.press("Enter");
+      await expect.poll(() => menu.getByRole("menuitemradio", { name: /Mobile/ }).evaluate((item) =>
+        (item.getRootNode() as ShadowRoot).activeElement === item)).toBe(true);
+      await page.keyboard.press("Escape");
+      expect(await menu.isHidden()).toBe(true);
+      expect(await trigger.evaluate((item) => (item.getRootNode() as ShadowRoot).activeElement === item)).toBe(true);
+      expect(await bar.isVisible()).toBe(true);
+
+      await trigger.press("Enter");
+      await menu.getByRole("spinbutton", { name: "Width" }).fill("375");
+      const set = menu.getByRole("button", { name: "Set", exact: true });
+      const box = (await set.boundingBox())!;
+      // Reproduce the collision regardless of which side of the selection the bar chooses.
+      await bar.evaluate((bar, box) => {
+        const field = bar.querySelector("input[data-property]")!.getBoundingClientRect();
+        const bounds = bar.getBoundingClientRect();
+        const x = box.x + box.width / 2 - (field.x - bounds.x + field.width / 2);
+        const y = box.y + box.height / 2 - (field.y - bounds.y + field.height / 2);
+        bar.style.setProperty("translate", `${x}px ${y}px`, "important");
+      }, box);
+      await set.click();
+      await expect.poll(() => frame.evaluate(() => innerWidth)).toBe(375);
+      expect(await menu.isHidden()).toBe(true);
+      expect(await page.locator(".design-inspector__target").textContent()).toContain("div#card-1");
+    } finally {
+      await page.close();
+    }
+  });
+
   it("runs Design mode inside the frame: inspector, edit, Undo, Before/After and page token previews", async () => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, reducedMotion: "reduce" });
     const errors: string[] = [];
