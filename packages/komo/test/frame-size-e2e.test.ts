@@ -543,9 +543,7 @@ describe.skipIf(!chrome)("Frame size controls", () => {
           await page.waitForTimeout(300);
           await expectBeside(await shadow(".new-comment-composer"), { x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1 }, `${label} composer`);
           await page.screenshot({ path: join(shots, `cards-${viewport.width}-${name.split(" ")[0].toLowerCase()}-${zoom === "Fit" ? "fit" : "100"}-${thread.split("-")[0]}-composer.png`) });
-          await page.keyboard.press("Escape");
-          await page.keyboard.press("Escape");
-          await page.keyboard.press("v");
+          await page.getByRole("button", { name: "Close comment", exact: true }).click();
           // Design mode opens threads as floating cards rather than in the sidebar.
           await openDesign(page);
           await page.waitForTimeout(400);
@@ -557,9 +555,8 @@ describe.skipIf(!chrome)("Frame size controls", () => {
           await page.waitForTimeout(400);
           await expectBeside(await shadow(".dialog:has(.messages)"), (await pin.boundingBox())!, `${label} thread card`);
           await page.screenshot({ path: join(shots, `cards-${viewport.width}-${name.split(" ")[0].toLowerCase()}-${zoom === "Fit" ? "fit" : "100"}-${thread.split("-")[0]}-thread.png`) });
-          await page.keyboard.press("Escape");
-          await page.keyboard.press("Escape");
-          await page.keyboard.press("d");
+          await page.getByRole("button", { name: "Close comment", exact: true }).click();
+          await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
           await page.waitForTimeout(400);
         }
       }

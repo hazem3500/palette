@@ -21,7 +21,7 @@ let origin: string;
 const fixture = (version: number) => `<style>
 body{margin:0;font:14px/1.4 system-ui;background:#f7f6f3;color:#1d1c1a}
 body.dark{color-scheme:dark;background:#161616;color:#ecebe8}
-main{display:grid;grid-template-columns:260px 280px 300px;gap:28px;align-items:start;padding:96px 32px 40px;box-sizing:border-box;min-height:100vh}
+main{display:grid;grid-template-columns:260px 280px 300px;gap:28px;align-items:start;padding:96px 32px 40px;box-sizing:border-box;min-height:calc(100vh - 16px)}
 section{padding:10px;border:1px dashed #b9b4ab}
 #list,#rlist{margin:0;padding:8px;list-style:none}
 #list li,#rlist li{margin:0 0 6px;padding:7px 10px;border:1px solid #cdc7bd;border-radius:8px;background:#fff}
@@ -127,6 +127,16 @@ async function open(query = "") {
 }
 
 const inspector = (page: Page, name: string) => page.locator(".design-inspector").getByRole("button", { name, exact: true });
+async function reopenPendingMoves(page: Page) {
+  await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
+  await openDesign(page);
+  // Re-entry restores the selection. Click the blank strip below the fixture's main content.
+  const height = await page.evaluate(() => innerHeight);
+  await page.mouse.click(8, height - 8);
+  const pending = page.locator(".design-inspector__pending");
+  await pending.waitFor();
+  return pending;
+}
 const chip = (page: Page) => page.locator(".design-geometry__chip");
 const line = (page: Page) => page.locator(".design-geometry__line");
 const live = (page: Page) => page.locator('.sr-only[aria-live="polite"]');
@@ -401,9 +411,8 @@ describe.skipIf(!chrome)("structural move", () => {
       await drag(page, "three", "one", 0.5, 0.2);
       await pick(page, "today");
       await drag(page, "today", "month", 0.8, 0.5);
-      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
-      await openDesign(page);
-      await page.locator(".design-inspector__pending").getByRole("button", { name: "Discard all", exact: true }).click();
+      const pending = await reopenPendingMoves(page);
+      await pending.getByRole("button", { name: "Discard all", exact: true }).click();
       await restored();
       expect(await order(page, "toolbar")).toEqual(["Today", "Week", "Month"]);
       expect(errors).toEqual([]);
@@ -423,9 +432,8 @@ describe.skipIf(!chrome)("structural move", () => {
       await page.waitForTimeout(100);
       expect(await order(page, "toolbar")).toEqual(["Month", "Today*", "Week*"]);
       await page.keyboard.press("ControlOrMeta+z");
-      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
-      await openDesign(page);
-      await page.locator(".design-inspector__pending").getByRole("button", { name: "Copy changes", exact: true }).click();
+      const pending = await reopenPendingMoves(page);
+      await pending.getByRole("button", { name: "Copy changes", exact: true }).click();
       const text = await page.evaluate(() => navigator.clipboard.readText());
       expect(text).toContain("- Move Button “Today”");
       expect(text).not.toContain("- Move Button “Week”");
@@ -439,9 +447,8 @@ describe.skipIf(!chrome)("structural move", () => {
       await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await pick(page, "today");
       await drag(page, "today", "month", 0.8, 0.5);
-      await page.getByRole("button", { name: "Exit design mode", exact: true }).click();
-      await openDesign(page);
-      await page.locator(".design-inspector__pending").getByRole("button", { name: "Copy changes", exact: true }).click();
+      const pending = await reopenPendingMoves(page);
+      await pending.getByRole("button", { name: "Copy changes", exact: true }).click();
       const text = await page.evaluate(() => navigator.clipboard.readText());
       expect(text).toContain("Proposed geometry changes (preview only)\nTarget: #today\nLayout: flex item, row\n- Move Button “Today”: from Toolbar “Views” (1st) → Toolbar “Views” (3rd)\nFrom: #toolbar · index 0\nTo: #toolbar · index 2 · after");
       expect(text).not.toMatch(/display/);
