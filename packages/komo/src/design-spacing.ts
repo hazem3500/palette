@@ -464,14 +464,20 @@ export function bindSpacing(hooks: Hooks) {
         for (let along = centred ? 0 : -176; along <= (centred ? 0 : 176); along += 11) {
           // A small box keeps each margin handle level with its side, however clear a spot further along may be.
           if (small && kind === 'margin' && Math.abs(along) > 24) continue;
+          const level = across ? clampX(mid + along) : clampY(mid + along);
+          if (level < (across ? L : T) || level > (across ? R : B)) continue;
+          let previous: number | undefined;
           for (let depth = natural; depth <= natural + 110; depth += 4) {
-            const x = clampX(across ? mid + along : edge + sign * depth), y = clampY(across ? edge + sign * depth : mid + along);
-            if (kind === 'padding' && (x < L || x > R || y < T || y > B)) continue;
+            const offset = (across ? clampY : clampX)(edge + sign * depth);
+            // Deeper slots that clamp to the same point can only cost more.
+            if (offset === previous) continue;
+            previous = offset;
+            const x = across ? level : offset, y = across ? offset : level;
+            if (kind === 'padding' ? x < L || x > R || y < T || y > B
+              : x >= L - 0.5 && x <= R + 0.5 && y >= T - 0.5 && y <= B + 0.5) continue;
             let extra = price(x, y, loose, bleed);
             if (extra === undefined) continue;
             if (kind === 'margin') {
-              if (x >= L - 0.5 && x <= R + 0.5 && y >= T - 0.5 && y <= B + 0.5) continue;
-              if (across ? x < L || x > R : y < T || y > B) continue;
               const area: Box = [x - half, y - half, x + half, y + half];
               if (pins.some(pin => meets(area, pin)) || pinned.some(bar => meets(area, bar)) || texts.some(text => meets([x - 11, y - 11, x + 11, y + 11], text))) continue;
               const crowded = texts.some(text => meets(area, text));
