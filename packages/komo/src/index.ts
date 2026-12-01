@@ -981,9 +981,19 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   /** The visible frame: the viewport iframe's port, else the page root. */
   const frameRect = () => (viewportShown && viewport ? viewport.port : surface).getBoundingClientRect();
+  function designFrameBounds() {
+    const rect = frameRect();
+    if (!frameBox.pan || !frameArea) return rect;
+    return {
+      left: Math.max(rect.left, frameArea.left),
+      top: Math.max(rect.top, frameArea.top),
+      right: Math.min(rect.right, frameArea.left + frameArea.width),
+      bottom: Math.min(rect.bottom, frameArea.top + frameArea.height),
+    };
+  }
   // A held handle never moves the frame, so one read serves the whole hold and its frames add no layout of their own.
-  let heldFrame: DOMRect | undefined;
-  const heldFrameRect = () => handleHeld() ? heldFrame ??= frameRect() : (heldFrame = undefined, frameRect());
+  let heldFrame: ReturnType<typeof designFrameBounds> | undefined;
+  const heldFrameRect = () => handleHeld() ? heldFrame ??= designFrameBounds() : (heldFrame = undefined, designFrameBounds());
   /** True for page elements shown inside the frame. */
   const inFramePage = (element: Element) =>
     viewportShown ? element.ownerDocument === pageDocument() : surface.contains(element);
