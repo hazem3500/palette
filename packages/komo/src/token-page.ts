@@ -447,7 +447,7 @@ function createPage(panel: HTMLElement, host: TokenPageHost, [picker, props, exp
     pages.delete(panel);
   }).observe(panel, { attributes: true, attributeFilter: ["data-before", "aria-hidden"] });
   // Reapply scoped edits before the adapter reads and caches the new theme.
-  host.root.addEventListener("palette-theme-changing", () => edits.sync(), { signal: life.signal });
+  host.root.addEventListener("palette-theme-changing", edits.sync, { signal: life.signal });
 
   search.addEventListener("input", render);
 
@@ -467,8 +467,8 @@ function createPage(panel: HTMLElement, host: TokenPageHost, [picker, props, exp
         const watch = new MutationObserver(() => { if (!view.isConnected) close(); });
         watch.observe(controls, { childList: true });
         signal.addEventListener("abort", () => watch.disconnect(), { once: true });
-        props.attachThemeSwitcher(view, host.design, () => void load(), host.root, signal);
-        host.root.addEventListener("palette-theme-change", () => void load(), { signal });
+        props.attachThemeSwitcher(view, host.design, load, host.root, signal);
+        host.root.addEventListener("palette-theme-change", load, { signal });
         let tips = false;
         const loadTips = (event: Event) => {
           if (!tips) exporter.footerTips(bar, host.root, signal, event);
