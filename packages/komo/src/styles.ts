@@ -473,6 +473,17 @@ ${morphingMenuStyles}
 .toolbar .morphing-menu__row {
   justify-content: flex-start;
 }
+.morphing-menu__panel {
+  --menu-scroll-thumb: color-mix(in oklab, currentColor 32%, transparent);
+  scrollbar-color: var(--menu-scroll-thumb) transparent;
+}
+.morphing-menu__panel[aria-hidden="true"] { scrollbar-width: none; }
+@supports not (scrollbar-color: red transparent) {
+  .morphing-menu__panel::-webkit-scrollbar { width: 6px; }
+  .morphing-menu__panel::-webkit-scrollbar-track { background: transparent; }
+  .morphing-menu__panel::-webkit-scrollbar-thumb { background: var(--menu-scroll-thumb); border-radius: 999px; }
+  .morphing-menu__panel[aria-hidden="true"]::-webkit-scrollbar { display: none; }
+}
 .toolbar .morphing-menu__shortcut {
   padding: 0;
  position:relative; }

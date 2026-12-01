@@ -210,4 +210,28 @@ describe.skipIf(!chrome)("toolbar order in Chrome", () => {
       expect(await page.locator(".toolbar").evaluate(node => (node as HTMLElement).style.display)).not.toBe("none");
     } finally { await page.close(); }
   });
+
+  it("keeps the collapsed toolbar clear and scrolls the open menu on a short screen", async () => {
+    const page = await open("threads=0", { width: 1280, height: 440 });
+    try {
+      const menu = page.locator(".morphing-menu");
+      const panels = menu.locator(".morphing-menu__panel");
+      expect(await panels.evaluateAll(nodes => nodes.length > 0 && nodes.every(node => getComputedStyle(node).scrollbarWidth === "none"))).toBe(true);
+      const more = menu.locator('.morphing-menu__shortcut[data-menu-item="more"]');
+      await more.press("Enter");
+      const shown = menu.locator('.morphing-menu__panel[aria-hidden="false"]');
+      expect(await shown.evaluate(node => ({
+        canScroll: node.scrollHeight > node.clientHeight,
+        width: getComputedStyle(node).scrollbarWidth,
+        color: getComputedStyle(node).scrollbarColor,
+      }))).toMatchObject({ canScroll: true, width: "thin" });
+      expect(await shown.evaluate(node => getComputedStyle(node).scrollbarColor)).not.toBe("auto");
+      const dismiss = shown.getByRole("button", { name: "Dismiss feedback" });
+      await dismiss.focus();
+      expect(await shown.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press("Escape");
+      await expect.poll(() => focused(page)).toBe("more");
+      expect(await panels.evaluateAll(nodes => nodes.every(node => getComputedStyle(node).scrollbarWidth === "none"))).toBe(true);
+    } finally { await page.close(); }
+  });
 });
