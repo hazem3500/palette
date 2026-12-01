@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDesign } from "./design-e2e.js";
+import { frameZoom } from "./frame-e2e.js";
 
 const chrome = [process.env.KOMO_E2E_CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"]
   .find((path): path is string => !!path && existsSync(path));
@@ -126,6 +127,7 @@ describe.skipIf(!chrome)("geometry across layouts", () => {
   it.each(["floating", "frame", "frame-scaled"])("resizes flex, grid, positioned and aspect boxes: %s", async mode => {
     const { page, errors } = await open(mode);
     try {
+      if (mode === "frame") await frameZoom(page, "Fit");
       for (const { id, ratio } of eligible) {
         const target = page.locator(`#${id}`);
         await pick(page, id);
