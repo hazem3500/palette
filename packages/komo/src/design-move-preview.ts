@@ -1,6 +1,6 @@
 export const MOVE_CLONE = 'data-palette-move-clone';
 export const INACCESSIBLE = '[aria-hidden="true"],[inert]';
-const CONTROL = 'a,area,button,input,select,textarea,summary,label,dialog,audio,video,iframe,embed,object,[tabindex],[focusable="true"],[contenteditable],[autofocus],[accesskey],[onclick],[is]';
+const CONTROL = 'a,area,button,input,select,textarea,summary,label,dialog,audio,video,iframe,embed,object,[contenteditable],[autofocus],[accesskey],[onclick],[is]';
 const WIDGET = /\b(button|checkbox|combobox|link|listbox|menuitem\w*|option|radio|scrollbar|searchbox|slider|spinbutton|switch|tab|textbox|treeitem)\b/;
 
 export function cloneMovePreview<T extends Element>(element: T, readable: boolean, paint?: (node: Element, source: Element) => void): T {
@@ -9,6 +9,10 @@ export function cloneMovePreview<T extends Element>(element: T, readable: boolea
   const copies = [root, ...root.querySelectorAll('*')];
   copies.forEach((node, index) => {
     node.removeAttribute('id');
+    node.removeAttribute('tabindex');
+    node.removeAttribute('focusable');
+    // Copied form fields must not add another value to the host form.
+    if (node.matches('button,input,select,textarea')) node.removeAttribute('name');
     if (sources) {
       const source = sources[index];
       if (!index || sources.length < 400) paint!(node, source);

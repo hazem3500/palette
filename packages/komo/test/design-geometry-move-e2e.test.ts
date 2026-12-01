@@ -316,7 +316,14 @@ describe.skipIf(!chrome)("structural move", () => {
     try {
       await pick(page, "s1");
       await page.evaluate(() => {
-        document.querySelector("#s1")!.innerHTML = '<h2 id="revenue">Monthly revenue</h2><strong>$84,210</strong><button id="breakdown">Show breakdown</button>';
+        const card = document.querySelector("#s1")!;
+        card.setAttribute("role", "region");
+        card.setAttribute("aria-label", "Revenue details");
+        card.setAttribute("tabindex", "-1");
+        card.innerHTML = '<h2 id="revenue">Monthly revenue</h2><strong>$84,210</strong><section aria-label="Forecast breakdown" tabindex="0"><button id="breakdown">Show breakdown</button><input form="forecast" name="amount" value="15"></section>';
+        const form = document.createElement("form");
+        form.id = "forecast";
+        document.body.append(form);
         document.querySelector("#s2")!.innerHTML = '<small>Active customers</small><strong>1,284</strong><em>+3.1%</em>';
         const style = document.createElement("style");
         style.textContent = "#s1 { display: block !important }";
@@ -333,8 +340,16 @@ describe.skipIf(!chrome)("structural move", () => {
       await page.keyboard.press("Alt+ArrowDown");
       await expect.poll(() => live(page).textContent()).toBe("Moved after “Active customers 1,284 +3.1%”");
       await expect.poll(frameFocused).toBe(true);
+      expect(await readable("region", "Revenue details")).toBe(1);
+      expect(await readable("region", "Forecast breakdown")).toBe(1);
       expect(await readable("heading", "Monthly revenue")).toBe(1);
       expect(await readable("StaticText", "$84,210")).toBe(1);
+      const clone = page.locator("[data-palette-move-clone]");
+      expect(await clone.evaluate(node => node.querySelectorAll("[tabindex]").length + Number(node.hasAttribute("tabindex")))).toBe(0);
+      await clone.evaluate(node => (node as HTMLElement).focus());
+      await expect.poll(frameFocused).toBe(true);
+      const amounts = () => page.locator("#forecast").evaluate(form => new FormData(form as HTMLFormElement).getAll("amount"));
+      expect(await amounts()).toEqual(["15"]);
       expect(await readable("button", "Show breakdown")).toBe(0);
       const control = page.locator("[data-palette-move-clone] button");
       expect(await control.evaluate(node => [node.hasAttribute("inert"), node.id])).toEqual([true, ""]);
@@ -345,6 +360,7 @@ describe.skipIf(!chrome)("structural move", () => {
       await expect.poll(frameFocused).toBe(true);
       expect(await readable("heading", "Monthly revenue")).toBe(1);
       expect(await readable("button", "Show breakdown")).toBe(1);
+      expect(await amounts()).toEqual(["15"]);
       await page.keyboard.press("ControlOrMeta+Shift+z");
       await expect.poll(frameFocused).toBe(true);
       expect(await readable("heading", "Monthly revenue")).toBe(1);
