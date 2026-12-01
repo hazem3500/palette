@@ -104,7 +104,7 @@ beforeAll(async () => {
     } catch { response.statusCode = 404; response.end(); }
   }).listen(0);
   origin = `http://localhost:${(server.address() as { port: number }).port}`;
-  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox"] });
+  browser = await chromium.launch({ executablePath: chrome, args: ["--no-sandbox", "--disable-blink-features=EyeDropperAPI"] });
 });
 
 afterAll(async () => {
@@ -183,7 +183,7 @@ describe.skipIf(!chrome)("structural move", () => {
       expect(await order(page, "list")).toEqual(["Two", "Three", "One*"]);
       await expect.poll(() => live(page).textContent()).toBe("Moved after List item “Three”");
       const stand = page.locator("#list [data-palette-move-clone]");
-      expect(await stand.evaluate(node => [node.getAttribute("aria-hidden"), (node as HTMLElement).inert, node.id, node.querySelectorAll("[id]").length])).toEqual(["true", true, "", 0]);
+      expect(await stand.evaluate(node => [(node as HTMLElement).inert, node.id, node.querySelectorAll("[id]").length])).toEqual([false, "", 0]);
       // The selection outline follows the stand-in.
       const clone = (await stand.boundingBox())!;
       await expect.poll(async () => Math.abs(((await page.locator(".design-geometry__frame").boundingBox())?.y ?? 0) - clone.y)).toBeLessThan(1);
@@ -311,11 +311,74 @@ describe.skipIf(!chrome)("structural move", () => {
     } finally { await page.close(); }
   });
 
+  it("keeps moved content in the accessibility tree and copied controls inert", async () => {
+    const { page, errors } = await open();
+    try {
+      await pick(page, "s1");
+      await page.evaluate(() => {
+        const card = document.querySelector("#s1")!;
+        card.setAttribute("role", "region");
+        card.setAttribute("aria-label", "Revenue details");
+        card.setAttribute("tabindex", "-1");
+        card.innerHTML = '<h2 id="revenue">Monthly revenue</h2><strong>$84,210</strong><section aria-label="Forecast breakdown" tabindex="0"><button id="breakdown">Show breakdown</button><input form="forecast" name="amount" value="15"></section>';
+        const form = document.createElement("form");
+        form.id = "forecast";
+        document.body.append(form);
+        document.querySelector("#s2")!.innerHTML = '<small>Active customers</small><strong>1,284</strong><em>+3.1%</em>';
+        const style = document.createElement("style");
+        style.textContent = "#s1 { display: block !important }";
+        document.head.append(style);
+      });
+      await page.keyboard.press("m");
+      const frame = page.locator(".design-geometry__frame");
+      const frameFocused = () => frame.evaluate(node => node.matches(":focus"));
+      const session = await page.context().newCDPSession(page);
+      const readable = async (role: string, name: string) => {
+        const { nodes } = await session.send("Accessibility.getFullAXTree");
+        return nodes.filter(node => !node.ignored && node.role?.value === role && node.name?.value === name).length;
+      };
+      await page.keyboard.press("Alt+ArrowDown");
+      await expect.poll(() => live(page).textContent()).toBe("Moved after “Active customers 1,284 +3.1%”");
+      await expect.poll(frameFocused).toBe(true);
+      expect(await readable("region", "Revenue details")).toBe(1);
+      expect(await readable("region", "Forecast breakdown")).toBe(1);
+      expect(await readable("heading", "Monthly revenue")).toBe(1);
+      expect(await readable("StaticText", "$84,210")).toBe(1);
+      const clone = page.locator("[data-palette-move-clone]");
+      expect(await clone.evaluate(node => node.querySelectorAll("[tabindex]").length + Number(node.hasAttribute("tabindex")))).toBe(0);
+      await clone.evaluate(node => (node as HTMLElement).focus());
+      await expect.poll(frameFocused).toBe(true);
+      const amounts = () => page.locator("#forecast").evaluate(form => new FormData(form as HTMLFormElement).getAll("amount"));
+      expect(await amounts()).toEqual(["15"]);
+      expect(await readable("button", "Show breakdown")).toBe(0);
+      const control = page.locator("[data-palette-move-clone] button");
+      expect(await control.evaluate(node => [node.hasAttribute("inert"), node.id])).toEqual([true, ""]);
+      await control.evaluate(node => node.focus());
+      await expect.poll(frameFocused).toBe(true);
+      expect(await page.locator("#revenue, #breakdown").count()).toBe(2);
+      await page.keyboard.press("ControlOrMeta+z");
+      await expect.poll(frameFocused).toBe(true);
+      expect(await readable("heading", "Monthly revenue")).toBe(1);
+      expect(await readable("button", "Show breakdown")).toBe(1);
+      expect(await amounts()).toEqual(["15"]);
+      await page.keyboard.press("ControlOrMeta+Shift+z");
+      await expect.poll(frameFocused).toBe(true);
+      expect(await readable("heading", "Monthly revenue")).toBe(1);
+      expect(await readable("button", "Show breakdown")).toBe(0);
+      await page.locator("#s1").evaluate(node => node.setAttribute("aria-hidden", "true"));
+      await expect.poll(() => readable("heading", "Monthly revenue")).toBe(0);
+      await page.locator("#s1").evaluate(node => node.removeAttribute("aria-hidden"));
+      await expect.poll(() => readable("heading", "Monthly revenue")).toBe(1);
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  });
+
   it.each([18, 19])("survives React %s re-renders and leaves its handlers working", async version => {
     const { page, errors } = await open(version === 18 ? "react18" : "");
     try {
       expect(await page.evaluate(() => (window as any).reactQA.version)).toMatch(new RegExp(`^${version}\\.`));
       await pick(page, "r1");
+      const original = await page.locator("#r1").elementHandle();
       await page.keyboard.press("m");
       await page.keyboard.press("Alt+ArrowDown");
       expect(await order(page, "rlist")).toEqual(["Item two", "Item one · 0*", "Item three"]);
@@ -324,6 +387,7 @@ describe.skipIf(!chrome)("structural move", () => {
       expect(await page.locator("#r1").evaluate(node => [node.textContent, getComputedStyle(node).display])).toEqual(["Item one · 1", "none"]);
       await page.evaluate(() => (window as any).reactQA.add());
       await expect.poll(() => order(page, "rlist")).toEqual(["Item two", "Item one · 1*", "Item three", "Item four"]);
+      expect(await original.evaluate(node => node.parentElement === document.getElementById("rlist") && document.getElementById("r1") === node)).toBe(true);
       // A renderer that rewrites the style attribute does not bring the original back.
       await page.locator("#r1").evaluate(node => node.setAttribute("style", "background: rgb(253, 231, 231);"));
       await expect.poll(() => page.locator("#r1").evaluate(node => getComputedStyle(node).display)).toBe("none");

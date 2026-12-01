@@ -3,6 +3,7 @@ import { textEntry } from "./dom.js";
 // Before/After preview. The comment body stays plain text for agents and the CLI.
 import { isDesignTarget } from "./design-target.js";
 import { elementLabel, namedComponent } from "./element-label.js";
+import { cloneMovePreview, MOVE_CLONE as CLONE } from "./design-move-preview.js";
 import { isHTMLElement, onFrame, previewTarget, screenRect } from "./frame-target.js";
 import { componentAdapter } from "./component-adapters.js";
 import { inlineStyleSnapshot, removeEmptyStyle } from "./design-preview.js";
@@ -270,7 +271,6 @@ type DraftTokens = { adapter: TokenAdapter; tokens: readonly DesignToken[]; them
 const kids = (parent: Element, skip?: Element) => [...parent.children].filter(child => child !== skip && !child.hasAttribute(CLONE) &&
   !child.matches("script,style,template") && !/^(none|contents)$/.test(getComputedStyle(child).display));
 const indexOf = (element: Element, parent: Element) => kids(parent, element).filter(child => child.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).length;
-const CLONE = "data-palette-move-clone";
 // Comment anchors measure this stand-in while it shows a moved element (anchors.ts).
 const STAND_IN = Symbol.for("palette.stand-in");
 type StandIn = Element & { [STAND_IN]?: Element };
@@ -299,11 +299,7 @@ function previewMove(element: Element, move: NonNullable<DesignChange["apply"]>,
   };
   const build = () => {
     clone?.remove();
-    clone = original.cloneNode(true) as Element;
-    for (const node of [clone, ...clone.querySelectorAll("[id]")]) node.removeAttribute("id");
-    clone.setAttribute(CLONE, "");
-    clone.setAttribute("aria-hidden", "true");
-    (clone as HTMLElement).inert = true;
+    clone = cloneMovePreview(original, false);
     clone.removeAttribute("style");
     const style = original.getAttribute("style");
     if (style) clone.setAttribute("style", style.replace(/(^|;)\s*display\s*:[^;]*/g, "$1"));

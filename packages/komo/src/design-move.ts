@@ -1,5 +1,6 @@
 import { cssSelector } from './design-export.js';
-import { elementLabel, namedComponent } from './element-label.js';
+import { moveElementLabel, namedComponent } from './element-label.js';
+import { cloneMovePreview, INACCESSIBLE, MOVE_CLONE as CLONE } from './design-move-preview.js';
 import { changePreviewStyles, inlineStyleSnapshot } from './design-preview.js';
 import { STILL } from './host-motion.js';
 import type { DesignTarget } from './design-target.js';
@@ -16,7 +17,7 @@ type Entry = {
   redo?(): void;
   /** The live destination: before `before` in `parent`, appended when null. */
   place?: { parent: Element; before: Element | null; selectors: [string, string | null] };
-  clone?: HTMLElement; display?: string; priority?: string; sig?: string | null;
+  clone?: DesignTarget; display?: string; sig?: string;
 };
 export type MoveHooks = {
   signal: AbortSignal;
@@ -39,7 +40,6 @@ export type MoveHooks = {
 };
 export type Drop = { parent: Element; before: Element | null; position: 'before' | 'after' | 'inside'; ref: Element | null };
 
-const CLONE = 'data-palette-move-clone';
 // Phrasing-only, replaced, form and table-structure elements never take a dropped box.
 const LEAF = 'p,h1,h2,h3,h4,h5,h6,a,button,label,select,option,textarea,input,img,video,audio,canvas,iframe,embed,object,svg,br,hr,pre,picture,table,thead,tbody,tfoot,tr,colgroup,col,caption,script,style,template,slot';
 const RUN = 'p,h1,h2,h3,h4,h5,h6,a,label,button,span,em,strong,b,i,small,code';
@@ -93,7 +93,7 @@ export function bindMove(hooks: MoveHooks) {
   const page = pageDocument();
   const sheet = new (page.defaultView ?? window).CSSStyleSheet();
   page.adoptedStyleSheets = [...page.adoptedStyleSheets, sheet];
-  let rule = '';
+  let rule: string | undefined;
   let press: { x: number; y: number; id: number } | undefined;
   let dragging = false, drop: Drop | null = null, frame = 0;
   const latest = (element: Element) => [...hooks.history].reverse().find(entry => entry.element === element && entry.place);
@@ -103,9 +103,9 @@ export function bindMove(hooks: MoveHooks) {
   const detach = () => known.forEach(entry => entry.clone?.remove());
   // Anonymous wrappers (primitives, slots) don't name an element; its role and text do.
   const component = (element: Element) => namedComponent(hooks.component(element));
-  const label = (element: Element) => component(element) ?? elementLabel(element);
+  const label = (element: Element) => component(element) ?? moveElementLabel(element);
   // Containers read best as their component, role or name, else tag#id or tag.class.
-  const where = (element: Element) => component(element) ?? (element.matches('[role],[aria-label]') ? elementLabel(element)
+  const where = (element: Element) => component(element) ?? (element.matches('[role],[aria-label]') ? moveElementLabel(element)
     : `${element.localName}${element.id ? `#${element.id}` : element.classList[0] ? `.${element.classList[0]}` : ''}`);
   const place = (parent: Element, index: number, position?: Place['position']): Place => {
     const component = namedComponent(hooks.component(parent));
@@ -120,17 +120,12 @@ export function bindMove(hooks: MoveHooks) {
     ? `Into ${where(target.parent)} · position ${indexIn(target.parent, target.before, element) + 1}`
     : `${target.position === 'before' ? 'Before' : 'After'} ${label(target.ref!)}`;
 
-  /** A faithful, inert copy: computed styles inlined so it lays out the same in its new parent. */
+  /** A read-only copy: computed styles inlined so it lays out the same in its new parent. */
   function copy(element: DesignTarget, entry: Entry) {
-    const root = element.cloneNode(true) as HTMLElement;
-    const sources = [element, ...element.querySelectorAll('*')], copies = [root, ...root.querySelectorAll('*')];
-    copies.forEach((node, index) => { node.removeAttribute('id'); if (!index || sources.length < 400) paint(node, sources[index]); });
+    const root = cloneMovePreview(element, true, paint);
     root.style.display = entry.display!;
-    root.setAttribute(CLONE, '');
     // A copy taken while Palette previews the original must not keep its hold.
     root.removeAttribute(STILL);
-    root.setAttribute('aria-hidden', 'true');
-    root.inert = true;
     return root;
   }
   function paint(node: Element, source: Element) {
@@ -147,7 +142,7 @@ export function bindMove(hooks: MoveHooks) {
       if (!hooks.history.includes(entry)) known.delete(entry);
       if (!live(entry) || !place) { entry.clone?.remove(); continue; }
       // A renderer that rewrote the style attribute brings the original back.
-      if (element.style.getPropertyValue('display') !== 'none') element.style.setProperty('display', 'none', entry.priority);
+      if (element.style.display !== 'none' || element.style.getPropertyPriority('display') !== 'important') hide(element);
       if (!place.parent.isConnected || (place.before && place.before.parentNode !== place.parent)) {
         detach();
         place.parent = page.querySelector(place.selectors[0]) ?? place.parent;
@@ -156,7 +151,7 @@ export function bindMove(hooks: MoveHooks) {
       }
       if (!place.parent.isConnected) { entry.clone?.remove(); continue; }
       // Renderer commits and panel edits on the hidden original rebuild its stand-in.
-      const sig = `${element.getAttribute('style')}\n${element.getAttribute('class')}\n${element.innerHTML}`;
+      const sig = element.outerHTML + !!element.closest(INACCESSIBLE);
       if (entry.sig !== sig) { entry.clone?.remove(); entry.clone = undefined; entry.sig = sig; }
       entry.clone ??= copy(element, entry);
       // Other stand-ins sharing the spot don't count, or two at one end would swap places forever.
@@ -167,12 +162,17 @@ export function bindMove(hooks: MoveHooks) {
     const element = hooks.selected();
     const selector = !dragging && hooks.enabled() && element && shown(element) === element && !moveReason(element) && cssSelector(element);
     const next = dragging ? '*{cursor:grabbing!important}' : selector ? `${selector},${selector} *{cursor:move}` : '';
-    if (next !== rule) sheet.replaceSync(rule = next);
+    if (next !== rule) {
+      rule = next;
+      sheet.replaceSync(`[${CLONE}],[${CLONE}] *{pointer-events:none!important}${next}`);
+    }
   }
   const observer = new MutationObserver(() => {
     if (known.size && !frame) frame = requestAnimationFrame(() => { frame = 0; sync(); });
   });
-  observer.observe(page.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'class'] });
+  observer.observe(page.documentElement, { childList: true, subtree: true, characterData: true, attributes: true,
+    attributeFilter: ['style', 'class', 'aria-hidden', 'aria-label', 'inert', 'role', 'tabindex', 'contenteditable'] });
+  const hide = (element: DesignTarget) => element.style.setProperty('display', 'none', 'important');
 
   /** Preview the element at `target`; returns the announcement, or null when nothing would change. */
   function commit(element: DesignTarget, target: Drop) {
@@ -189,7 +189,7 @@ export function bindMove(hooks: MoveHooks) {
       to: place(target.parent, indexIn(target.parent, target.before, element), target.position) };
     const snapshot = inlineStyleSnapshot(element, 'display');
     const entry: Entry = {
-      element, display: prior?.display ?? display(element), priority: snapshot.priority,
+      element, display: prior?.display ?? display(element),
       place: { parent: target.parent, before: target.before, selectors: [cssSelector(target.parent), target.before ? cssSelector(target.before) : null] },
       geometry: [{ mode: 'structure', layout: hooks.layout(element), move, effects: [] }],
       undo() {
@@ -199,14 +199,14 @@ export function bindMove(hooks: MoveHooks) {
       // Back in history, the entry is the latest again, so its stand-in returns on the next sync.
       redo() {
         known.add(entry);
-        changePreviewStyles(element, ['display'], () => element.style.setProperty('display', 'none', snapshot.priority));
+        changePreviewStyles(element, ['display'], () => hide(element));
         hooks.track(element, 'display');
       },
     };
     known.add(entry);
     hooks.history.push(entry);
     hooks.remember(element, 'display');
-    changePreviewStyles(element, ['display'], () => element.style.setProperty('display', 'none', snapshot.priority));
+    changePreviewStyles(element, ['display'], () => hide(element));
     hooks.track(element, 'display');
     sync();
     hooks.update();
