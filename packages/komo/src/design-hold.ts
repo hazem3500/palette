@@ -45,3 +45,10 @@ export function viewBounds() {
   view = undefined;
   return { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
 }
+
+/** Clip a fixed canvas layer to Frame's viewport, leaving normal canvas hit areas intact. */
+export function frameClip(bounds: ReturnType<typeof viewBounds> | undefined) {
+  return bounds
+    ? `inset(${bounds.top}px calc(100% - ${bounds.right}px) calc(100% - ${bounds.bottom}px) ${bounds.left}px)`
+    : "";
+}

@@ -1,13 +1,14 @@
 import { handleKeys } from './design-handle-keys.js';
 import { clientPoint, isHTMLElement, onFrame, screenRect, toScreen } from './frame-target.js';
 import { changePreviewStyles, holdPreviewStyles, inlineStyleSnapshot } from './design-preview.js';
-import { handleHeld, viewBounds } from './design-hold.js';
+import { frameClip, handleHeld, viewBounds } from './design-hold.js';
 import type { DesignTarget } from './design-target.js';
+import type { DesignModeOptions } from './design-mode.js';
 import { readPinned, readPins, touchZones } from './design-zones.js';
 
 type Hooks = {
   signal: AbortSignal;
-  options: { root: ShadowRoot | HTMLElement; host: HTMLElement };
+  options: Pick<DesignModeOptions, 'root' | 'host' | 'bounds'>;
   selected(): DesignTarget | null;
   /** The element under the pointer, as Design mode's canvas tracks it. */
   hovered(): DesignTarget | null;
@@ -339,8 +340,9 @@ export function bindSpacing(hooks: Hooks) {
     const rect = visible ? screenRect(el) : undefined;
     const css = visible ? getComputedStyle(el) : undefined;
     const vw = document.documentElement.clientWidth || innerWidth, vh = document.documentElement.clientHeight || innerHeight, narrow = innerWidth <= 520;
-    // The outline and geometry frame that follow a held handle clip to the window, read here with the rest.
-    if (drag) viewBounds();
+    const bounds = visible ? hooks.options.bounds?.(el) : undefined;
+    // The outline and geometry frame that follow a held handle reuse these bounds.
+    if (drag && !bounds) viewBounds();
     // A computed style is live, so its values are copied out before the overlay's own writes would make it recompute.
     const shown = !!css && css.display !== 'none';
     const pad = shown ? sides(css!, 'padding') : [0, 0, 0, 0], mar = shown ? sides(css!, 'margin') : [0, 0, 0, 0], border = shown ? sides(css!, 'border', '-width') : [0, 0, 0, 0];
@@ -349,8 +351,10 @@ export function bindSpacing(hooks: Hooks) {
     reset();
     surface.hidden = !visible;
     surface.toggleAttribute('data-touch', touch);
+    if (!drag) surface.style.clipPath = frameClip(bounds);
     if (!visible) { if (drag) finish(true); return; }
     if (!rect || !ratio || !rect.width || !rect.height || !shown) return;
+    if (bounds && (rect.right <= bounds.left || rect.left >= bounds.right || rect.bottom <= bounds.top || rect.top >= bounds.bottom)) return;
     const { sx, sy } = ratio;
     const dpr = devicePixelRatio || 1, whole = (value: number) => Math.round(value * dpr) / dpr;
     const L = whole(rect.left), T = whole(rect.top), R = whole(rect.right), B = whole(rect.bottom);
@@ -384,6 +388,7 @@ export function bindSpacing(hooks: Hooks) {
     const replay = drag && frozen?.element === el ? frozen : undefined;
     const fresh: Layout = { element: el, slots: [], joins: [] };
     const put = (node: HTMLElement, px: number, py: number, sx: number, sy: number) => {
+      if (bounds && !within({ left: px, top: py, right: px + hit, bottom: py + hit }, bounds)) return;
       place(node, px, py);
       spots.set(node, [sx, sy]);
       fresh.slots.push([node, px, py, sx, sy]);
@@ -415,7 +420,8 @@ export function bindSpacing(hooks: Hooks) {
       const textHeight = inner.length ? Math.max(...inner.map(t => t[3])) - Math.min(...inner.map(t => t[1])) : 0;
       let strict = true;
       // Where the geometry layer draws its resize areas and their dots, as it does.
-      const { zones: drawn } = touchZones(L, T, R, B, { left: 0, top: 0, right: vw, bottom: vh });
+      const { left, top, right, bottom } = bounds ?? { left: 0, top: 0, right: vw, bottom: vh };
+      const { zones: drawn } = touchZones(L, T, R, B, { left, top, right, bottom });
       const zones: Box[] = Object.values(drawn), placed: Box[] = [];
       avoid = [...zones, ...pins, ...pinned];
       const dots: [number, number][] = Object.keys(drawn).map(name => {
@@ -424,7 +430,8 @@ export function bindSpacing(hooks: Hooks) {
       });
       const meets = (a: Box, b: Box) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
       const inside = (x: number, y: number, b: Box) => x > b[0] && x < b[2] && y > b[1] && y < b[3];
-      const clampX = (x: number) => Math.min(Math.max(x, 4 + half), vw - 4 - half), clampY = (y: number) => Math.min(Math.max(y, 4 + half), vh - 4 - half);
+      const clampX = (x: number) => Math.min(Math.max(x, left + 4 + half), right - 4 - half);
+      const clampY = (y: number) => Math.min(Math.max(y, top + 4 + half), bottom - 4 - half);
       /** The cost of a handle centred here, or undefined when it may not go: its centre stays on it, and `loose` lets areas overlap. */
       const price = (x: number, y: number, loose: boolean, bleed = small, halo = HALO): number | undefined => {
         const area: Box = [x - half, y - half, x + half, y + half];

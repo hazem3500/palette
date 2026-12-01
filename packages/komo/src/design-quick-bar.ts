@@ -357,7 +357,9 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       bar.style.translate = `${x}px ${y}px`;
     };
     // The rulers' badges (halfway along each measured gap) and the frame-size controls are off limits in every slot.
-    const clash = (x: number, y: number) => hits.some((b) => x - 4 < b.right && b.left < x + width + 4 && y - 4 < b.bottom && b.top < y + height + 4);
+    const intersects = (x: number, y: number, b: DOMRect) => x - 4 < b.right && b.left < x + width + 4 && y - 4 < b.bottom && b.top < y + height + 4;
+    const overPanel = (x: number, y: number) => !!box?.width && intersects(x, y, box);
+    const clash = (x: number, y: number) => overPanel(x, y) || hits.some(b => intersects(x, y, b));
     // Page text and comment pins are avoided too: the bar prefers a slot over empty space and only covers them when
     // every side would. They are measured once per placement, and only near the selection, where the bar can land.
     let busy: DOMRect[] | undefined;
@@ -374,7 +376,7 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
       const x = clampX(at[0]), y = clampY(at[1]);
       const near = rect.left - CLEAR < x + width - 1 && x + 1 < rect.right + CLEAR && rect.top - CLEAR < y + height - 1 && y + 1 < rect.bottom + CLEAR;
       const blocked = clash(x, y);
-      if (!near && !(coarse?.matches && blocked)) {
+      if (!near && !overPanel(x, y) && !(coarse?.matches && blocked)) {
         write(x, y);
         return fade(blocked);
       }
@@ -428,6 +430,12 @@ export function createQuickBar(options: { mount: ParentNode; host: Element; sign
     const order = side ? [...new Set([side, sides[sides.indexOf(side) ^ 1], ...sides])] : sides;
     if (!side || !free(side)) side = order.find(free) ?? order.find(slide) ?? order.filter(bare).sort((a, b) => cost(a) - cost(b))[0] ?? sides.reduce((best, name) => room[name] > room[best] ? name : best);
     const [x, y] = free(side) ?? slide(side) ?? bare(side) ?? aligned(side);
+    if (overPanel(x, y)) {
+      const focused = bar.matches(":focus-within");
+      bar.hidden = true;
+      if (focused) options.leave();
+      return;
+    }
     const from = at;
     write(x, y);
     fade(clash(x, y));
