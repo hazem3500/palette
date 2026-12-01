@@ -324,6 +324,7 @@ describe.skipIf(!chrome)("structural move", () => {
       });
       await page.keyboard.press("m");
       const frame = page.locator(".design-geometry__frame");
+      const frameFocused = () => frame.evaluate(node => node.matches(":focus"));
       const session = await page.context().newCDPSession(page);
       const readable = async (role: string, name: string) => {
         const { nodes } = await session.send("Accessibility.getFullAXTree");
@@ -331,21 +332,21 @@ describe.skipIf(!chrome)("structural move", () => {
       };
       await page.keyboard.press("Alt+ArrowDown");
       await expect.poll(() => live(page).textContent()).toBe("Moved after “Active customers 1,284 +3.1%”");
-      await expect(frame).toBeFocused();
+      await expect.poll(frameFocused).toBe(true);
       expect(await readable("heading", "Monthly revenue")).toBe(1);
       expect(await readable("StaticText", "$84,210")).toBe(1);
       expect(await readable("button", "Show breakdown")).toBe(0);
       const control = page.locator("[data-palette-move-clone] button");
       expect(await control.evaluate(node => [node.hasAttribute("inert"), node.id])).toEqual([true, ""]);
       await control.evaluate(node => node.focus());
-      await expect(frame).toBeFocused();
+      await expect.poll(frameFocused).toBe(true);
       expect(await page.locator("#revenue, #breakdown").count()).toBe(2);
       await page.keyboard.press("ControlOrMeta+z");
-      await expect(frame).toBeFocused();
+      await expect.poll(frameFocused).toBe(true);
       expect(await readable("heading", "Monthly revenue")).toBe(1);
       expect(await readable("button", "Show breakdown")).toBe(1);
       await page.keyboard.press("ControlOrMeta+Shift+z");
-      await expect(frame).toBeFocused();
+      await expect.poll(frameFocused).toBe(true);
       expect(await readable("heading", "Monthly revenue")).toBe(1);
       expect(await readable("button", "Show breakdown")).toBe(0);
       await page.locator("#s1").evaluate(node => node.setAttribute("aria-hidden", "true"));
