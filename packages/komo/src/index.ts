@@ -28,6 +28,7 @@ import {
   pageFrame,
   screenRect,
 } from "./frame-target.js";
+import { guardPicks } from "./pick-guard.js";
 import type { FrameViewport } from "./frame-iframe.js";
 import { OptimisticQueue } from "./optimistic.js";
 import { agentPrompt } from "./agent-prompt.js";
@@ -7063,6 +7064,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     pointerId: number;
   } | null = null;
   let selection: HTMLElement | null = null;
+  const pickGuard = guardPicks(host, () => mode, abort.signal);
   catcher.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || drag) return;
     event.preventDefault();
@@ -7171,6 +7173,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     selection = null;
     drag = null;
     if (!mode) return;
+    pickGuard.release();
     const end = { x: event.clientX, y: event.clientY };
     const area = Math.abs(end.x - target.x) > 6 && Math.abs(end.y - target.y) > 6;
     if (area || !target.areaOnly) composeAt(target.element, target, area ? end : target);
