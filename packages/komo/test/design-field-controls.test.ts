@@ -125,6 +125,26 @@ it("sets flex direction, wrap, justify and align from radio groups, and gap goes
   expect(grid.querySelector('[data-property="flex-direction"]')).toBeNull();
 });
 
+it("leaves vertical touch scrolling alone and scrubs only on horizontal intent", () => {
+  const { element, container, history } = mount("width:40px");
+  const box = container.querySelector('[data-field-property="width"]')!;
+  const label = box.querySelector("label")!;
+  const touch = (type: string, clientX: number, clientY: number) =>
+    label.dispatchEvent(new PointerEvent(type, { pointerType: "touch", isPrimary: true, clientX, clientY, bubbles: true }));
+  touch("pointerdown", 10, 10);
+  touch("pointermove", 16, 40);
+  touch("pointercancel", 16, 40);
+  expect(element.style.width).toBe("40px");
+  expect(history).toHaveLength(0);
+  touch("pointerdown", 10, 10);
+  touch("pointermove", 30, 11);
+  expect(box.hasAttribute("data-scrubbing")).toBe(true);
+  touch("pointerup", 30, 11);
+  expect(box.hasAttribute("data-scrubbing")).toBe(false);
+  expect(element.style.width).toBe("60px");
+  expect(history).toHaveLength(1);
+});
+
 it("scrubs by dragging the glyph in one undo step, Shift tenfold and Alt a tenth", () => {
   const { element, container, history } = mount("width:40px;padding:8px");
   const glyph = container.querySelector('[data-field-property="width"] .design-field__glyph')!;
