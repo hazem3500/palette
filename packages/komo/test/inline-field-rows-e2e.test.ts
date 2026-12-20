@@ -148,9 +148,9 @@ describe.skipIf(!chrome).each([1280, 390])("single-value numeric rows at %ipx", 
   it("scrubs on a touch drag across a field's name without scrolling the panel", async () => {
     const { tab, errors, close } = await open(width, true);
     const row = tab.locator('.design-inspector__controls [data-field-property="border-width"]');
-    await row.scrollIntoViewIfNeeded();
+    await row.evaluate(node => node.scrollIntoView({ block: "center" }));
     const label = row.locator("label");
-    expect(await label.evaluate(node => getComputedStyle(node).touchAction)).toBe("none");
+    expect(await label.evaluate(node => getComputedStyle(node).touchAction)).toBe("pan-y");
     const scrolls = () => label.evaluate(node => {
       const tops: number[] = [];
       for (let at: Node | null = node; at; at = at.parentNode ?? (at as ShadowRoot).host ?? null)
@@ -168,7 +168,20 @@ describe.skipIf(!chrome).each([1280, 390])("single-value numeric rows at %ipx", 
     await touch("touchEnd", []);
     expect(await scrolls()).toEqual(start);
     // 40px across at one pixel per pixel, up to the field's 24px limit.
-    expect(await tab.locator("#card").evaluate(node => (node as HTMLElement).style.borderWidth)).toBe("24px");
+    const borderWidth = () => tab.locator("#card").evaluate(node => (node as HTMLElement).style.borderWidth);
+    expect(await borderWidth()).toBe("24px");
+
+    // A downward swipe with a slight leftward drift scrolls without reducing the width.
+    const panel = tab.locator(".design-inspector__controls");
+    const top = () => panel.evaluate(node => node.scrollTop);
+    const before = await top();
+    const current = (await label.boundingBox())!;
+    const startY = current.y + current.height / 2;
+    await touch("touchStart", [{ x, y: startY }]);
+    for (let step = 1; step <= 8; step++) await touch("touchMove", [{ x: x - step, y: startY + step * 8 }]);
+    await touch("touchEnd", []);
+    await expect.poll(top).toBeLessThan(before);
+    expect(await borderWidth()).toBe("24px");
     expect(errors).toEqual([]);
     await close();
   });

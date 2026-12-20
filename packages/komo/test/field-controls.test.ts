@@ -75,9 +75,12 @@ it("adds letter spacing and opacity fields that scrub in their own steps", () =>
   spacing.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
   expect(element.style.letterSpacing).toBe("1px");
   const opacity = box("opacity").querySelector<HTMLInputElement>("[data-property]")!;
+  expect(opacity.getAttribute("aria-valuemax")).toBe("1");
   opacity.value = "0.5";
+  expect(box("opacity").style.getPropertyValue("--level")).toBe("50%");
   opacity.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true }));
   expect(element.style.opacity).toBe("0.6");
+  expect(box("opacity").style.getPropertyValue("--level")).toBe("60%");
   opacity.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true }));
   for (let step = 0; step < 6; step++) opacity.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", shiftKey: true, bubbles: true }));
   expect(element.style.opacity).toBe("1");

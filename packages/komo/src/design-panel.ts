@@ -79,7 +79,7 @@ export const fields: Field[] = [
   { property: "margin", label: "Margin", kind: "length", glyph: "M4 4h4v4H4zM1 3V1h2m6 0h2v2m0 6v2H9m-6 0H1V9", min: -200, max: 200, compact: true },
   { property: "border-radius", label: "Corner radius", kind: "length", glyph: "M1.5 10.5V6A4.5 4.5 0 0 1 6 1.5h4.5", max: 96, compact: true },
   ...sides("padding"), ...sides("margin"), ...corners,
-  { property: "display", label: "Layout", kind: "select", values: ["block", "flex", "grid", "inline-flex", "inline-grid"] },
+  { property: "display", label: "Layout", wide: true, kind: "select", values: ["block", "flex", "grid", "inline-flex", "inline-grid"] },
   { property: "flex-direction", label: "Direction", kind: "select", values: ["row", "column", "row-reverse", "column-reverse"], wide: true },
   { property: "flex-wrap", label: "Wrap", kind: "select", values: ["nowrap", "wrap"], wide: true },
   { property: "justify-content", label: "Justify", kind: "select", values: ["flex-start", "center", "flex-end", "space-between", "space-around"], wide: true },
@@ -94,10 +94,10 @@ export const fields: Field[] = [
   { property: "background-color", label: "Fill", kind: "color", wide: true },
   { property: "border-width", label: "Border width", kind: "length", glyph: "M1 2.5h10M1 6h10M1 9.5h10", max: 24 },
   { property: "border-style", label: "Border style", kind: "select", values: ["none", "solid", "dashed", "dotted"] },
-  { property: "border-color", label: "Border color", kind: "color" },
+  { property: "border-color", label: "Border color", wide: true, kind: "color" },
   { property: "fill", label: "Fill", kind: "color", wide: true },
   { property: "stroke", label: "Stroke", kind: "color", wide: true },
-  { property: "opacity", label: "Layer opacity", kind: "text", glyph: "M6 1.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9v9", min: 0, max: 1, step: 0.01, placeholder: "0–1" },
+  { property: "opacity", label: "Layer opacity", wide: true, kind: "text", glyph: "M6 1.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9v9", min: 0, max: 1, step: 0.01, placeholder: "0–1" },
   { property: "box-shadow", label: "Shadow", kind: "text", wide: true },
   { property: "stroke-width", label: "Stroke width", kind: "length", min: 0, max: 24 },
 ];
@@ -159,7 +159,7 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
       control.setAttribute("inputmode", "decimal");
     }
   }
-  const label = fieldLabel(control, field, box, !!field.compact);
+  const label = fieldLabel(control, field, box);
   if (field.compact) label.style.cssText = "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
   const numeric = field.kind === "length" || field.kind === "size" || (field.kind === "text" && !!field.glyph);
   // A numeric field is a spinbutton: arrows, scrub and typed math all move its value (aria-valuenow follows in field-controls).
@@ -238,11 +238,13 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
     glyph.title = `${field.label} · drag to adjust`;
     if (field.glyph.length > 1) glyph.innerHTML = `<svg viewBox="0 0 12 12"><path d="${field.glyph}"/></svg>`;
     else glyph.textContent = field.glyph;
-    // The icon and the field's name both scrub; a click on the name still focuses the field.
-    // Like the icon: a touch drag on the name scrubs instead of scrolling the panel.
-    label.style.cssText += ";cursor:ew-resize;user-select:none;touch-action:none";
+    label.title = glyph.title;
+    if (field.property === "opacity") {
+      control.setAttribute("aria-valuemin", "0");
+      control.setAttribute("aria-valuemax", "1");
+    }
     for (const handle of [glyph, label]) handle.addEventListener("pointerdown", (event) => {
-      if (event.button) return;
+      if (event.button || (event.pointerType === "touch" && !event.isPrimary)) return;
       event.preventDefault();
       begin();
       handle.setPointerCapture?.(event.pointerId);
@@ -252,23 +254,33 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
       let x = event.clientX, total = 0, frame = 0, queued = false, moved = false;
       const flush = () => { queued = false; write(start + total * per, unit); };
       const move = (next: PointerEvent) => {
+        if (next.pointerId !== event.pointerId) return;
+        if (!moved && event.pointerType === "touch" && Math.abs(next.clientX - x) < Math.max(5, Math.abs(next.clientY - event.clientY))) return;
         const scale = next.altKey ? 0.1 : next.shiftKey ? 10 : 1;
         total += (next.clientX - x) * scale;
         x = next.clientX;
-        moved ||= !!total;
+        if (!moved && total) { moved = true; box.dataset.scrubbing = ""; }
         if (!queued) { queued = true; frame = requestAnimationFrame(flush); }
       };
-      const end = () => {
+      const end = (up: PointerEvent) => {
+        if (up.pointerId !== event.pointerId) return;
         handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", end);
+        handle.removeEventListener("pointercancel", end);
+        delete box.dataset.scrubbing;
         if (queued) cancelAnimationFrame(frame);
-        if (moved) flush();
+        if (moved) {
+          flush();
+          // The first change expands the footer and can cover the bottom row.
+          box.scrollIntoView?.({ block: "nearest" });
+        }
         // The whole drag is one undo step, kept here.
         commit();
-        if (!moved && handle === label) control.focus();
+        if (!moved && up.type === "pointerup" && handle === label) control.focus();
       };
       handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", end, { once: true });
-      handle.addEventListener("pointercancel", end, { once: true });
+      handle.addEventListener("pointerup", end);
+      handle.addEventListener("pointercancel", end);
     });
     (control as HTMLElement).addEventListener("keydown", (event) => {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
