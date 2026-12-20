@@ -165,10 +165,12 @@ describe("Properties hierarchy", () => {
     host.append(createReactPropsPanel(element, () => {}, host)!);
     const css = [...host.querySelectorAll("style")].map(style => style.textContent).join("");
     const thumb = [...css.matchAll(/\.design-react-switch[^{,]*::before\{([^}]*)\}/g)].map(match => match[1]!);
-    // Off sits 2px in from the start; on moves exactly the travel (28 - 12 - 2 * 2); unset has no thumb.
+    const trackWidth = Number(css.match(/\.design-react-switch\{[^}]*?;width:(\d+)px/)?.[1]);
+    const thumbWidth = Number(thumb.join(";").match(/;width:(\d+)px/)?.[1]);
     expect(thumb.join(";")).toMatch(/left:2px/);
-    expect(thumb.join(";")).toMatch(/width:12px/);
-    expect([...css.matchAll(/translate:([^;}]+)/g)].map(match => match[1])).toEqual(["12px"]);
+    expect(thumbWidth).toBe(14);
+    const travel = trackWidth - thumbWidth - 2 * 2;
+    expect([...css.matchAll(/translate:([^;}]+)/g)].map(match => match[1])).toEqual([`${travel}px`]);
     expect(css).toContain(".design-react-switch[data-unset]::before{display:none}");
     expect(css).toMatch(/prefers-reduced-motion:reduce\)\{[^}]*design-react-switch[^}]*\{transition:none\}/);
   });

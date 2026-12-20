@@ -98,10 +98,13 @@ const geometry = (control: Locator) => control.evaluate((node) => {
   return { ...base, thumb: { size, left, right: track.width - left - size, top, bottom: track.height - top - size, color: thumb.backgroundColor } };
 });
 
-/** The near-white run across the switch's middle row, in track pixels (28 wide). */
+const trackWidth = 32, trackHeight = 18;
+const offCentre = trackHeight / 2, onCentre = trackWidth - offCentre;
+
+/** The near-white run across the switch's middle row, in CSS pixels. */
 async function rendered(page: Page, control: Locator) {
   const png = (await control.screenshot({ animations: "disabled" })).toString("base64");
-  return page.evaluate(async (png) => {
+  return page.evaluate(async ({ png, trackWidth }) => {
     const image = new Image();
     image.src = `data:image/png;base64,${png}`;
     await image.decode();
@@ -109,16 +112,16 @@ async function rendered(page: Page, control: Locator) {
     const context = canvas.getContext("2d")!;
     context.drawImage(image, 0, 0);
     const { data, width, height } = context.getImageData(0, 0, image.width, image.height);
-    const scale = width / 28, row = Math.floor(height / 2), white: number[] = [];
+    const scale = width / trackWidth, row = Math.floor(height / 2), white: number[] = [];
     for (let x = 0; x < width; x++) {
       const i = (row * width + x) * 4;
       if (data[i]! > 235 && data[i + 1]! > 235 && data[i + 2]! > 235) white.push(x);
     }
     return { count: white.length, centre: white.length ? (white[0]! + white.at(-1)! + 1) / 2 / scale : null };
-  }, png);
+  }, { png, trackWidth });
 }
 
-/** The screenshot's clip rounds to device pixels, so allow 1px; a centred thumb is 6px away. */
+/** The screenshot's clip rounds to device pixels, so allow 1px. */
 function expectCentre(run: { centre: number | null }, at: number) {
   expect(run.centre).not.toBeNull();
   expect(Math.abs(run.centre! - at)).toBeLessThanOrEqual(1);
@@ -137,13 +140,12 @@ describe.skipIf(!chrome)("boolean prop switches", () => {
 
     // On: thumb 2px from the end, white, on the accent track. Off: 2px from the start.
     const onBox = await geometry(on);
-    expect(onBox).toMatchObject({ width: 28, height: 16, thumb: { size: 12, right: 2, top: 2, bottom: 2, color: "rgb(255, 255, 255)" } });
+    expect(onBox).toMatchObject({ width: trackWidth, height: trackHeight, thumb: { size: 14, right: 2, top: 2, bottom: 2, color: "rgb(255, 255, 255)" } });
     const offBox = await geometry(off);
-    expect(offBox).toMatchObject({ width: 28, height: 16, thumb: { size: 12, left: 2, top: 2, bottom: 2, color: "rgb(255, 255, 255)" } });
+    expect(offBox).toMatchObject({ width: trackWidth, height: trackHeight, thumb: { size: 14, left: 2, top: 2, bottom: 2, color: "rgb(255, 255, 255)" } });
     expect(await on.evaluate(node => getComputedStyle(node).backgroundColor)).not.toBe(await off.evaluate(node => getComputedStyle(node).backgroundColor));
-    // Rendered pixels agree: the white thumb's centre is 8px from the start off and 20px on.
-    expectCentre(await rendered(page, off), 8);
-    expectCentre(await rendered(page, on), 20);
+    expectCentre(await rendered(page, off), offCentre);
+    expectCentre(await rendered(page, on), onCentre);
     // Unset: no thumb anywhere on the track, and a visible label.
     expect((await geometry(unset)).thumb).toBeNull();
     expect((await rendered(page, unset)).count).toBe(0);
@@ -155,11 +157,11 @@ describe.skipIf(!chrome)("boolean prop switches", () => {
     await expect.poll(() => page.locator(".fixture-option").getAttribute("data-loading")).toBe("true");
     expect(await unset.evaluate(node => node === (node.getRootNode() as ShadowRoot).activeElement)).toBe(true);
     expect(await geometry(unset)).toMatchObject({ thumb: { right: 2 } });
-    expectCentre(await rendered(page, unset), 20);
+    expectCentre(await rendered(page, unset), onCentre);
     await unset.click();
     await expect.poll(() => page.locator(".fixture-option").getAttribute("data-loading")).toBe("false");
     expect(await geometry(unset)).toMatchObject({ thumb: { left: 2 } });
-    expectCentre(await rendered(page, unset), 8);
+    expectCentre(await rendered(page, unset), offCentre);
     await page.mouse.move(1, 1);
     await page.keyboard.press("Space");
     await expect.poll(() => page.locator(".fixture-option").getAttribute("data-loading")).toBe("true");
