@@ -969,13 +969,14 @@ function expectOn(pin: Box | null, element: Box, label: string) {
   expect(point.y, `${label} y`).toBeGreaterThanOrEqual(element.y - 1);
   expect(point.y, `${label} y`).toBeLessThanOrEqual(element.y + element.height + pin!.height);
 }
-/** Pins are drawn again as threads save and the frame moves, so for a moment there may be none: wait until the pin is on its element. */
+/** Pins are drawn again as threads save and the frame moves, so for a moment there may be none: wait until the pin stays on its element. */
 async function pinOn(pin: Locator, element: () => Promise<Box>, label: string) {
+  let steady = 0;
   await expect.poll(async () => {
     const box = await pin.boundingBox();
-    if (!box) return `${label}: no pin on screen`;
-    try { expectOn(box, await element(), label); return "on"; } catch (error) { return (error as Error).message; }
-  }).toBe("on");
+    try { expectOn(box, await element(), label); steady++; } catch (error) { steady = 0; return box ? (error as Error).message : `${label}: no pin on screen`; }
+    return steady < 4 ? `${label}: not steady yet` : "on";
+  }, { timeout: 3000 }).toBe("on");
 }
 function expectNear(actual: Box, expected: Box, label: string, tolerance = 3) {
   for (const key of ["x", "y", "width", "height"] as const)
