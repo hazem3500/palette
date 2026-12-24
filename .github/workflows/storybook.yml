@@ -1,0 +1,106 @@
+name: storybook
+# Builds Palette's Storybook and opens every story at 1280 and 390, light and
+# dark: no console errors, no serious or critical axe violations. Pull requests
+# also get a pixel diff against main's latest shots in the job summary. On main
+# the build ships as a files-only image that the Storybook hub picks up.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: storybook-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and check
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: packages/palette-storybook
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build-storybook
+      - run: pnpm exec playwright-core install --with-deps chromium-headless-shell
+      - name: Smoke, accessibility and shots
+        run: pnpm smoke --shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: storybook-shots
+          path: packages/palette-storybook/shots
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Fetch main's shots
+        id: base
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow storybook.yml --branch main --event push \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$run" ] && gh run download "$run" -R "$GITHUB_REPOSITORY" -n storybook-shots -D base-shots; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No shots from main yet; skipping the visual diff." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Visual diff against main
+        if: steps.base.outputs.found == 'true'
+        run: pnpm diff base-shots shots diffs
+      - uses: actions/upload-artifact@v4
+        if: steps.base.outputs.found == 'true'
+        with:
+          name: storybook-diffs
+          path: packages/palette-storybook/diffs
+          retention-days: 14
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: storybook-static
+          path: packages/palette-storybook/storybook-static
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: storybook-static
+          path: storybook-static
+      - name: Push the image
+        working-directory: storybook-static
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ghcr.io/hazem3500/storybook-palette
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --driver docker-container >/dev/null
+          printf 'FROM scratch\nCOPY . /\n' > ../storybook.Dockerfile
+          docker buildx build --platform linux/amd64,linux/arm64 --provenance=false \
+            --label org.opencontainers.image.source=https://github.com/hazem3500/palette \
+            -f ../storybook.Dockerfile -t "$IMAGE:latest" -t "$IMAGE:$GITHUB_SHA" --push .
