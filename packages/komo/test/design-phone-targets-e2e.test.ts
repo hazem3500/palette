@@ -416,4 +416,26 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("shows notices as a full-width strip above the open sheet, clear of the page header", async () => {
+    const { page, errors } = await phone();
+    await select(page, "#big");
+    await expandSheet(page);
+    const layout = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const notice = document.createElement("div");
+      notice.className = "toast floating-notice";
+      notice.textContent = "Could not load comments.";
+      root.append(notice);
+      const strip = notice.getBoundingClientRect(), sheet = root.querySelector(".design-inspector")!.getBoundingClientRect();
+      return { left: strip.left - sheet.left, right: sheet.right - strip.right, top: strip.top, gap: sheet.top - strip.bottom };
+    });
+    // Same width as the sheet below it.
+    expect(layout.left).toBe(0);
+    expect(layout.right).toBe(0);
+    expect(layout.gap).toBeGreaterThanOrEqual(8);
+    expect(layout.top).toBeGreaterThan(120);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });

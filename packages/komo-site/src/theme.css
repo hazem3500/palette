@@ -11,7 +11,7 @@
     --theme-border: #ffffff12;
     --theme-raised: #303034;
   }
-  body, #site-content { background: var(--bg); }
+  body, body.home, #site-content { background: var(--bg); }
   ::selection { background: #d3bdf53d; color: #fff; }
   .brand, .home-brand { color: var(--accent); }
   .skip:focus { background: var(--surface); }
