@@ -77,8 +77,11 @@ describe.skipIf(!chrome).each(["reflow", "scaled"])("Frame style attributes in %
     await page.waitForFunction(() => !!(window as any).palette && [...document.body.children].some((node) => node.shadowRoot?.querySelector(".frame-bar")));
     const original = await page.evaluate(() => (window as any).gridQA.styles());
     const trace = async (run: () => Promise<unknown>) => {
+      // Record this run's motion only: get the pointer in place and let earlier motion end first.
+      if (run === button) await reach();
+      await page.waitForFunction(() => !document.querySelector("main")!.getAnimations().some((animation) => animation.playState === "running"));
       await page.evaluate(() => {
-        const trace = (window as any).motionQA = { frames: [] as string[], samples: [] as number[], done: false };
+        const trace = (window as any).motionQA = { frames: [] as string[], samples: [] as number[], ran: false, done: false };
         const root = document.querySelector("main")!;
         let count = 0;
         const sample = () => {
@@ -88,19 +91,28 @@ describe.skipIf(!chrome).each(["reflow", "scaled"])("Frame style attributes in %
             const frames = JSON.stringify((animation.effect as KeyframeEffect).getKeyframes());
             if (!trace.frames.includes(frames)) trace.frames.push(frames);
           }
-          if (count++ < 24) requestAnimationFrame(sample);
+          // A slow click still counts: the last 24 frames start once it has landed.
+          if (!trace.ran || count++ < 24) requestAnimationFrame(sample);
           else trace.done = true;
         };
         requestAnimationFrame(sample);
       });
       await run();
+      await page.evaluate(() => { (window as any).motionQA.ran = true; });
       await page.waitForFunction(() => (window as any).motionQA.done);
       return page.evaluate(() => (window as any).motionQA as { frames: string[]; samples: number[] });
     };
     const key = () => page.keyboard.press("Shift+L");
-    const button = () => page.locator('.morphing-menu__shortcut[data-menu-item="comments"]').click();
+    const shortcut = page.locator('.morphing-menu__shortcut[data-menu-item="comments"]');
+    const button = () => shortcut.click();
+    // The dock slides away while the pointer is far from it; a person reaches for it first, which brings it back.
+    const reach = async () => {
+      const at = (await shortcut.boundingBox())!;
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.waitForFunction(() => !([...document.body.children].find((node) => node.shadowRoot)!.shadowRoot!.querySelector(".toolbar") as HTMLElement).hasAttribute("data-away"));
+    };
     for (const opening of [true, false]) {
-      if (!opening) { await button(); await page.waitForTimeout(300); }
+      if (!opening) { await reach(); await button(); await page.waitForTimeout(300); }
       const keyboard = await trace(key);
       if (reducedMotion === "reduce") expect(keyboard.frames).toEqual([]);
       else expect(keyboard.frames.length).toBeGreaterThan(0);
