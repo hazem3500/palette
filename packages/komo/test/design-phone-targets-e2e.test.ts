@@ -446,4 +446,27 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("gives the notice's Try again and close buttons 44px tap areas without resizing them", async () => {
+    const { page, errors } = await phone();
+    await select(page, "#big");
+    await expandSheet(page);
+    const reaches = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const notice = document.createElement("div");
+      notice.className = "toast floating-notice";
+      notice.innerHTML = '<span>Comments didn’t load.</span><button class="notice-action">Try again</button><button class="icon" aria-label="Dismiss notice">×</button>';
+      root.append(notice);
+      return [...notice.querySelectorAll("button")].map(node => {
+        const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+        const hits = (dx: number, dy: number) => root.elementFromPoint(x + dx, y + dy) === node;
+        return { size: [box.width, box.height], reach: [hits(0, -21) && hits(0, 21), hits(-21, 0) && hits(21, 0)] };
+      });
+    });
+    expect(reaches[0]!.size[1]).toBeLessThan(44);
+    expect(reaches[1]!.size).toEqual([24, 24]);
+    for (const { reach } of reaches) expect(reach).toEqual([true, true]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });
