@@ -112,7 +112,7 @@ describe.skipIf(!chrome)("Design mode review fixes, round 21", () => {
     const chip = page.locator('.design-spacing__route[data-kind="padding"]');
     await chip.waitFor({ state: "visible" });
     expect(await chip.textContent()).toBe("Padding");
-    expect(await chip.getAttribute("aria-label")).toBe("Edit each padding side");
+    expect(await chip.getAttribute("aria-label")).toBe("Edit padding on each side");
     expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.waitForTimeout(450);
     await chip.tap();

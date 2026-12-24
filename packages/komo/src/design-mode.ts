@@ -128,7 +128,7 @@ export function createDesignMode(options: DesignModeOptions) {
   const comment = action("", "Comment");
   const editText = action("design-text-edit", "Edit text");
   editText.title = "Edit text";
-  editText.setAttribute("aria-label", "Edit selected text inline");
+  editText.setAttribute("aria-label", "Edit text inline");
   actions.append(undo, redo, reset, copy, comment);
   // Before shows the page without this session's edits; After puts them back.
   const compare = el("div", "design-inspector__compare");
@@ -601,7 +601,7 @@ export function createDesignMode(options: DesignModeOptions) {
     // Nested markup is never editable; the editor checks privacy and interactivity on use.
     editText.disabled = !!textTools?.busy || !selected?.isConnected || !(isHTMLElement(selected));
     editText.textContent = textTools?.isEditing(isHTMLElement(selected) ? selected : null) ? "Done editing" : "Edit text";
-    editText.setAttribute("aria-label", textTools?.isEditing(isHTMLElement(selected) ? selected : null) ? "Finish inline text editing" : "Edit selected text inline");
+    editText.setAttribute("aria-label", textTools?.isEditing(isHTMLElement(selected) ? selected : null) ? "Finish inline text editing" : "Edit text inline");
     // Resizes, Undo, Reset and Before/After change declarations behind the fields; show them.
     if (selected && !fieldsSettling) {
       panelModule?.syncFields(controls, styleEdits.isDirty);

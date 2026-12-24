@@ -15,6 +15,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  version as reactVersion,
 } from "react";
 import { renderKbd, shortcutKeys } from "./kbd.js";
 import type { Shortcut } from "./shortcuts.js";
@@ -27,6 +28,11 @@ import {
   drawerExpandCompress as compress,
   drawerExpandSpring as spring,
 } from "./drawer-expand-motion.js";
+
+// Hidden views must leave the tab order. React 19 writes a boolean `inert`;
+// React 18, which hosts may still run, drops it and only writes an empty string.
+const inertProps = (hidden: boolean) =>
+  (Number.parseInt(reactVersion, 10) >= 19 ? { inert: hidden } : hidden ? { inert: "" } : {}) as { inert?: boolean };
 // Styles are installed in the comments ShadowRoot by the host.
 
 export type MenuAction = {
@@ -609,7 +615,7 @@ export function MorphingMenu({
           ref={barRef}
           className="morphing-menu__bar"
           aria-hidden={expanded}
-          inert={expanded}
+          {...inertProps(expanded)}
           onPointerEnter={(event) => {
             if (event.pointerType !== "mouse") return;
             barHovered.current = true;
@@ -669,7 +675,7 @@ export function MorphingMenu({
           id={`${id}-main`}
           className="morphing-menu__panel"
           aria-hidden={view.kind !== "main"}
-          inert={view.kind !== "main"}
+          {...inertProps(view.kind !== "main")}
         >
           {closeControl}
           {[...new Set(items.map(item => item.group ?? ""))].map(group => (
@@ -690,7 +696,7 @@ export function MorphingMenu({
               className="morphing-menu__panel"
               aria-label={group.label}
               aria-hidden={!visible}
-              inert={!visible}
+              {...inertProps(!visible)}
             >
               <button
                 type="button"

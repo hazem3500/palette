@@ -188,7 +188,7 @@ describe.skipIf(!chrome).each([18, 19])("text DOM previews in React %s", version
     });
     const geometry = () => page.locator('#target').evaluate(node => { const rect = node.getBoundingClientRect(); return { width: rect.width, height: rect.height, whitespace: getComputedStyle(node).whiteSpace, style: node.getAttribute('style') }; });
     const start = async () => {
-      await page.getByRole('button', { name: 'Edit selected text inline', exact: true }).click();
+      await page.getByRole('button', { name: 'Edit text inline', exact: true }).click();
       await page.locator('#target[contenteditable="true"]').waitFor();
     };
     const compare = page.locator('.design-inspector__compare');
@@ -237,7 +237,7 @@ describe.skipIf(!chrome).each([18, 19])("text DOM previews in React %s", version
     await target.click();
     const tab = page.getByRole('tab', { name: 'Design', exact: true });
     if (await tab.count()) await tab.click();
-    await page.getByRole('button', { name: 'Edit selected text inline', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit text inline', exact: true }).click();
     await page.locator('#bridge[contenteditable="true"]').waitFor();
     await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('bridge');
@@ -289,7 +289,7 @@ describe.skipIf(!chrome).each([18, 19])("text DOM previews in React %s", version
     await page.locator('#target').click({ position: { x: 5, y: 5 } });
     const designTab = page.getByRole('tab', { name: 'Design', exact: true });
     if (await designTab.count()) await designTab.click();
-    await page.getByRole('button', { name: 'Edit selected text inline', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit text inline', exact: true }).click();
     await page.locator('#target[contenteditable="true"]').waitFor();
     await page.keyboard.press('Shift+Enter');
     await page.keyboard.type('proposal');
@@ -416,7 +416,7 @@ describe.skipIf(!chrome).each([18, 19])("text DOM previews in React %s", version
     const start = async () => {
       const tab = page.getByRole("tab", { name: "Design", exact: true });
       if (await tab.count()) await tab.click();
-      await page.getByRole("button", { name: "Edit selected text inline", exact: true }).click();
+      await page.getByRole("button", { name: "Edit text inline", exact: true }).click();
       await page.locator('#target[contenteditable="true"]').waitFor();
     };
     await openDesign(page);

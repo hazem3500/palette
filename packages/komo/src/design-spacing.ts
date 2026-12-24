@@ -137,7 +137,7 @@ export function bindSpacing(hooks: Hooks) {
     node.addEventListener('click', () => performance.now() - chipped.at > 400 && node.dispatchEvent(new CustomEvent(`palette-${kind}-sides`, { bubbles: true, composed: true })));
     return chipped;
   };
-  const chips: Record<Kind, ReturnType<typeof chip>> = { margin: chip('margin', 'Margins', 'Edit each margin side'), padding: chip('padding', 'Padding', 'Edit each padding side') };
+  const chips: Record<Kind, ReturnType<typeof chip>> = { margin: chip('margin', 'Margins', 'Edit margins on each side'), padding: chip('padding', 'Padding', 'Edit padding on each side') };
   let seen: Rect | undefined, read: DOMRect | undefined;
   // The resize areas, comment pins and fixed bars of the last touch pass: the chip keeps clear of them.
   let avoid: Array<[number, number, number, number]> = [];

@@ -152,7 +152,7 @@ async function composer(mode: string, query: string, viewport = { width: 1280, h
   await page.waitForFunction(() => !!(window as any).palette);
   await openDesign(page);
   await page.locator("#target").click({ position: { x: 5, y: 5 } });
-  await page.getByRole("button", { name: "Edit selected text inline", exact: true }).click();
+  await page.getByRole("button", { name: "Edit text inline", exact: true }).click();
   await page.locator('#target[contenteditable="true"]').waitFor();
   await page.keyboard.press("End");
   await page.keyboard.type(await page.evaluate(() => (window as any).cardQA.text.slice(4)));
