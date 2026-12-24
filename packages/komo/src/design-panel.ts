@@ -183,13 +183,16 @@ export function fieldControl(field: Field, context: Pick<PanelContext, "element"
   const commit = () => own(() => context.commit(control, field.property));
   /** Typed math, "12+4" or "100/3px": the result replaces the expression when the edit is kept. */
   const solve = () => {
-    // Text that is no colour goes back to the element's fill once the edit is kept.
-    if (field.kind === "color" && control.value.trim() && globalThis.CSS?.supports?.("color", control.value) === false) return show();
-    if (!numeric || !(control instanceof HTMLInputElement)) return;
-    const result = evalMath(control.value);
-    if (result === undefined) return;
-    control.value = field.kind === "length" ? result.replace(/px$/, "") : result;
-    apply();
+    const result = numeric && control instanceof HTMLInputElement ? evalMath(control.value) : undefined;
+    if (result !== undefined) {
+      control.value = field.kind === "length" ? result.replace(/px$/, "") : result;
+      apply();
+    }
+    // Text the page can't use goes back to the element's value once the edit is kept.
+    if (control.getAttribute("aria-invalid") === "true" || (field.kind === "color" && control.value.trim() && globalThis.CSS?.supports?.("color", control.value) === false)) {
+      show();
+      control.setAttribute("aria-invalid", "false");
+    }
   };
   control.addEventListener("focus", begin);
   control.addEventListener("input", apply);

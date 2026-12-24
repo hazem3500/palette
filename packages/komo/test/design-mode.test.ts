@@ -842,6 +842,20 @@ describe("design mode preview inspector", () => {
     expect(color.getAttribute("aria-invalid")).toBe("false");
   });
 
+  it("puts the element's value back when an edit is kept with text it can't use", () => {
+    button.style.fontSize = "18px";
+    pointer("pointerdown", button);
+    const size = shadow.querySelector<HTMLInputElement>('[data-property="font-size"]')!;
+    size.focus();
+    size.value = "abc";
+    size.dispatchEvent(new Event("input"));
+    expect(size.getAttribute("aria-invalid")).toBe("true");
+    size.blur();
+    expect(size.value).toBe("18");
+    expect(size.getAttribute("aria-invalid")).toBe("false");
+    expect(button.style.fontSize).toBe("18px");
+  });
+
   it("keeps collapsed groups closed when the selection changes", async () => {
     pointer("pointerdown", button);
     const group = shadow.querySelector<HTMLDetailsElement>(".design-group")!;

@@ -114,7 +114,14 @@ Design mode edits the rendered page only. Preview styles and inline text edits a
 
 The design inspector loads as a separate optional browser chunk when Design mode is first opened, so the default widget load does not pay its bundle cost. The package size check measures this chunk separately from the core bundle.
 
-The inspector takes direct UX/UI inspiration from [DialKit](https://www.dialkit.dev/): a compact dark floating panel, collapsible Color/Typography/Layout/Border groups, horizontal live sliders with editable numeric values, and color swatches paired with CSS color inputs. Group collapse state survives selection and Undo/Reset. Each slider gesture is one undoable edit; numeric fields remain available for precise keyboard entry. No DialKit runtime dependency is added.
+The inspector takes direct UX/UI inspiration from [DialKit](https://www.dialkit.dev/) and [Gui](https://usegui.com/): a compact dark panel beside the selection, collapsible Layout/Typography/Effects groups, rows with the name and value on one line, and color swatches paired with CSS color inputs. Group collapse state survives selection and Undo/Reset. No DialKit or Gui runtime dependency is added.
+
+Numeric fields work like a design tool's:
+
+- **Drag a field's name or icon** sideways to change the value. Hold Shift for 10× steps or Alt for 0.1× steps. Each drag is one undoable edit. On a touchscreen, a sideways swipe adjusts the value and an up-or-down swipe scrolls the panel.
+- **Type** a value, a unit (`2rem`) or simple math (`12+4`, `100/3px`). Arrow Up/Down nudge by one step, with Shift and Alt as above. Enter keeps the edit; Escape cancels it.
+- Text the page can't use is outlined in red while you type and goes back to the element's value when you leave the field.
+- **Layer opacity** fills its row in proportion to the value.
 
 Design mode also takes interaction cues from established design tools: select a visible element, keep its controls contextual, and make each change easy to reverse. Figma places editable layer properties and file-local styles or variables beside the selected layer; its Dev Mode provides inspection and measurements. pen.dev pairs an IDE design-mode toggle with a canvas, layer list, contextual property panel, and undo/redo. OpenPencil synchronizes layer-tree and canvas selection and offers contextual typography/layout controls, variables, and undoable operations.
 
