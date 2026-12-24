@@ -81,7 +81,7 @@ describe.skipIf(!chrome).each(["reflow", "scaled"])("Frame style attributes in %
       if (run === button) await reach();
       await page.waitForFunction(() => !document.querySelector("main")!.getAnimations().some((animation) => animation.playState === "running"));
       await page.evaluate(() => {
-        const trace = (window as any).motionQA = { frames: [] as string[], samples: [] as number[], done: false };
+        const trace = (window as any).motionQA = { frames: [] as string[], samples: [] as number[], ran: false, done: false };
         const root = document.querySelector("main")!;
         let count = 0;
         const sample = () => {
@@ -91,12 +91,14 @@ describe.skipIf(!chrome).each(["reflow", "scaled"])("Frame style attributes in %
             const frames = JSON.stringify((animation.effect as KeyframeEffect).getKeyframes());
             if (!trace.frames.includes(frames)) trace.frames.push(frames);
           }
-          if (count++ < 24) requestAnimationFrame(sample);
+          // A slow click still counts: the last 24 frames start once it has landed.
+          if (!trace.ran || count++ < 24) requestAnimationFrame(sample);
           else trace.done = true;
         };
         requestAnimationFrame(sample);
       });
       await run();
+      await page.evaluate(() => { (window as any).motionQA.ran = true; });
       await page.waitForFunction(() => (window as any).motionQA.done);
       return page.evaluate(() => (window as any).motionQA as { frames: string[]; samples: number[] });
     };

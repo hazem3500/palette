@@ -976,7 +976,7 @@ async function pinOn(pin: Locator, element: () => Promise<Box>, label: string) {
     const box = await pin.boundingBox();
     try { expectOn(box, await element(), label); steady++; } catch (error) { steady = 0; return box ? (error as Error).message : `${label}: no pin on screen`; }
     return steady < 4 ? `${label}: not steady yet` : "on";
-  }, { timeout: 3000 }).toBe("on");
+  }, { timeout: 1500 }).toBe("on");
 }
 function expectNear(actual: Box, expected: Box, label: string, tolerance = 3) {
   for (const key of ["x", "y", "width", "height"] as const)
