@@ -4651,8 +4651,10 @@ export function initComments(options: CommentsOptions): CommentsController {
         `thread-card${selected === thread.id ? " active" : ""}`,
       );
       card.replaceChildren();
-      // The accessible name is enough; a native title would paint a browser tooltip.
+      // The card is named by what it shows (author, age, comment), so screen
+      // readers hear the comment too; a native title would paint a browser tooltip.
       card.removeAttribute("title");
+      card.removeAttribute("aria-label");
       const header = el("div", "row");
       const status = el("span", "card-status");
       header.append(
@@ -5115,15 +5117,14 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (entries.length) {
         reaction.replaceChildren();
         reaction.classList.add("has-reactions");
-        for (const [emoji, users] of entries)
-          reaction.append(
-            el(
-              "span",
-              "reaction-value",
-              `${emoji}${users.length > 1 ? ` ${users.length}` : ""}`,
-            ),
-          );
-        reaction.setAttribute("aria-label", "Change reactions");
+        const values = entries.map(([emoji, users]) => `${emoji}${users.length > 1 ? ` ${users.length}` : ""}`);
+        for (const value of values) {
+          const span = el("span", "reaction-value", value);
+          // The label below carries the counts, so the visible chips aren't read twice.
+          span.setAttribute("aria-hidden", "true");
+          reaction.append(span);
+        }
+        reaction.setAttribute("aria-label", `Change reactions: ${values.join(", ")}`);
       }
       reaction.setAttribute("aria-haspopup", "menu");
       reaction.setAttribute("aria-expanded", "false");

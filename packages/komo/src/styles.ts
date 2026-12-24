@@ -46,7 +46,7 @@ export const styles: string = `
 :host(.light:not(.review-open)) {
   --mm-surface: #fff; --mm-ink: #1a1a1a;
   --p-bg: #fff; --p-pop: #fff; --p-menu: #fff;
-  --p-ink: #1a1a1a; --p-dim: #6b6b6b; --p-hover: #0000000d; --p-hair: #0000000f;
+  --p-ink: #1a1a1a; --p-dim: #6b6b6b; --p-accent-text: 45%; --p-hover: #0000000d; --p-hair: #0000000f;
   --p-field: #f6f6f5; --p-fline: #0000001a; --p-ffocus: #1a1a1a99; --p-grip: #0000002e;
   --p-line: #0000001a; --p-drop: #00000026; --p-tb: inset 0 0 0 1px #0000001a;
 }
@@ -212,7 +212,7 @@ small {
   justify-content: space-between;
 }
 .muted {
-  color: #77766f;
+  color: var(--p-dim);
 }
 .icon {
   width: 30px;
@@ -307,7 +307,7 @@ small {
 }
 .empty {
   text-align: center;
-  color: #77766f;
+  color: var(--p-dim);
   display: grid;
   justify-items: center;
 }
@@ -712,7 +712,7 @@ ${morphingMenuStyles}
 }
 .message small {
   font-size: 10px;
- color: #8d8d8d; }
+ color: var(--p-dim); }
 .actions > .icon {
   height: 24px;
   width: 24px;
