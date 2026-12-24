@@ -24,6 +24,21 @@ jobs:
       fail-fast: true
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
+    # Same Postgres as ci.yml, so the release gate runs the Postgres tests too.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: komo-ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      KOMO_TEST_POSTGRES_URL: postgres://postgres:komo-ci@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
