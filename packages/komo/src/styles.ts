@@ -2447,7 +2447,7 @@ ${collapsed} .avatar img { display: none; }
 .message .avatar, .composer.reply-composer > .avatar { width: var(--palette-avatar); height: var(--palette-avatar); }
 .message > .row > .comment-menu > summary { width: var(--palette-action); height: 24px; }
 .message + .message::before { left: 0; right: 0; }
-.message-content { display: grid; grid-template-columns: minmax(0, 1fr) var(--palette-action); align-items: start; gap: 0 var(--palette-gutter); padding-left: calc(var(--palette-avatar) + var(--palette-gutter)); }
+.message-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--palette-action), auto); align-items: start; gap: 0 var(--palette-gutter); padding-left: calc(var(--palette-avatar) + var(--palette-gutter)); }
 .message-content > * { grid-column: 1; }
 .message-content > .message-text { margin: 3px 0 0; }
 .message-content > .message-reaction { grid-area: 1 / 2; justify-self: center; width: var(--palette-action); }
