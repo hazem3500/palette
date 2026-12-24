@@ -79,6 +79,8 @@ export const designModeStyles = `
   .design-inspector .design-field { height:34px; }
   /* Comment pins stay under the sheet. */
   :host(.design-active) .pins { z-index:0; }
+  /* Notices would cover the sheet's Comment button; they show at the top instead. */
+  :host(.design-active) .toast:not([data-attached="true"]) { bottom:auto; top:calc(12px + env(safe-area-inset-top,0px)); }
 }
 @media (max-width:520px) and (pointer:coarse) { .design-inspector .design-field { height:44px; } }
 @media (prefers-reduced-motion:reduce) {
