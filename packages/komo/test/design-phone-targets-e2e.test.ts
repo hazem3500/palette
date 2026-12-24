@@ -417,7 +417,7 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     await page.close();
   });
 
-  it("shows notices as a full-width strip above the open sheet, clear of the page header", async () => {
+  it("tucks notices under the open sheet's top edge as a full-width strip, clear of the page header", async () => {
     const { page, errors } = await phone();
     await select(page, "#big");
     await expandSheet(page);
@@ -425,15 +425,23 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
       const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
       const notice = document.createElement("div");
       notice.className = "toast floating-notice";
-      notice.textContent = "Could not load comments.";
+      notice.textContent = "Comments didn’t load.";
       root.append(notice);
-      const strip = notice.getBoundingClientRect(), sheet = root.querySelector(".design-inspector")!.getBoundingClientRect();
-      return { left: strip.left - sheet.left, right: sheet.right - strip.right, top: strip.top, gap: sheet.top - strip.bottom };
+      const panel = root.querySelector(".design-inspector")!;
+      const strip = notice.getBoundingClientRect(), sheet = panel.getBoundingClientRect();
+      const x = sheet.left + sheet.width / 2;
+      return {
+        left: strip.left - sheet.left, right: sheet.right - strip.right, top: strip.top, tuck: strip.bottom - sheet.top,
+        // Nothing of the page shows between the strip and the sheet, and the sheet stays on top where they meet.
+        above: notice.contains(root.elementFromPoint(x, sheet.top - 1)), under: panel.contains(root.elementFromPoint(x, sheet.top + 2)),
+      };
     });
     // Same width as the sheet below it.
     expect(layout.left).toBe(0);
     expect(layout.right).toBe(0);
-    expect(layout.gap).toBeGreaterThanOrEqual(8);
+    expect(layout.tuck).toBe(24);
+    expect(layout.above).toBe(true);
+    expect(layout.under).toBe(true);
     expect(layout.top).toBeGreaterThan(120);
     expect(errors).toEqual([]);
     await page.close();

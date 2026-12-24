@@ -1974,7 +1974,14 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   // Retry from the start if the project config never loaded.
   function retryConnection() {
-    run(projectLoaded ? refresh : loadProject);
+    void (projectLoaded ? refresh() : loadProject()).catch(loadFailed);
+  }
+  // A failed load says so plainly and offers the retry; a sign-in problem keeps its own message.
+  function loadFailed(reason: unknown) {
+    if (accessError) return fail(reason);
+    if (destroyed || (reason instanceof DOMException && reason.name === "AbortError")) return;
+    const { kind, title } = connectionIssue(reason);
+    notify(`${title}.`, kind === "server" || kind === "unreachable" ? { label: "Try again", run: retryConnection } : undefined);
   }
   async function mutate(action: () => Promise<void>) {
     if (pending) return;
@@ -7935,7 +7942,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     return changed;
   }
   if (!options.onboarding?.inProject)
-    run(() => loadProject().finally(() => polling?.wake(false)));
+    void loadProject().finally(() => polling?.wake(false)).catch(loadFailed);
   // Motion drives sidebar and dock moves only; fetch it once mount work is done.
   const prefetch = () => void loadMotion().catch(() => {});
   if ("requestIdleCallback" in window) requestIdleCallback(prefetch, { timeout: 2e3 });
