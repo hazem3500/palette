@@ -52,4 +52,4 @@ pnpm --filter palette-storybook smoke -- --shots shots          # every story, 1
 pnpm --filter palette-storybook diff -- <main-shots> shots diffs  # pixel diff against main's shots
 ```
 
-The smoke check fails on console errors, thrown errors, an empty render, sideways scroll or any serious or critical axe violation (the widget's shadow root included). `--only <id-part>` runs a subset. Pull requests run both in `.github/workflows/storybook.yml`, and the job summary lists the stories whose pixels changed; main publishes the build as `ghcr.io/hazem3500/storybook-palette`.
+The smoke check fails on console errors, thrown errors, an empty render, sideways scroll or any serious or critical axe violation (the widget's shadow root included). Its only exception: axe's label-in-name rule ignores avatar initials and key hints a control declares in `aria-keyshortcuts`. `--only <id-part>` runs a subset. Pull requests run both in `.github/workflows/storybook.yml`, and the job summary lists the stories whose pixels changed; main publishes the build as `ghcr.io/hazem3500/storybook-palette`.

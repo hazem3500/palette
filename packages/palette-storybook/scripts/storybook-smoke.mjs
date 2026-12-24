@@ -116,22 +116,41 @@ for (const size of sizes) {
           rules: { region: { enabled: false } },
           elementRef: true,
         });
-        // A pin or account button shows only the person's initials, standing in
-        // for their photo, and is named "Comment 2 by Sam Lee: …". Axe reads the
-        // initials as a text label missing from the name; any other mismatch fails.
-        const monogramOnly = (element) => {
+        // Two kinds of visible text are not part of a control's label, so axe's
+        // label-in-name check skips them here: initials standing in for a photo
+        // (a pin named "Comment 2 by Sam Lee: …" shows "SL") and the key hint on
+        // a control that declares it in aria-keyshortcuts ("Add comment C").
+        // Any other text missing from the name still fails.
+        const labelOnly = (element) => {
           const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-          for (let text = walker.nextNode(); text; text = walker.nextNode())
-            if (text.textContent.trim() && !text.parentElement.closest(".avatar")) return false;
-          return true;
+          let text = "";
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const parent = node.parentElement;
+            if (parent.closest(".avatar, .review-avatar")) continue;
+            if (parent.closest("kbd") && element.hasAttribute("aria-keyshortcuts")) continue;
+            text += ` ${node.textContent}`;
+          }
+          const words = (value) => ` ${(value ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+          return !text.trim() || words(element.getAttribute("aria-label") ?? element.title).includes(words(text));
+        };
+        // Enough context to fix the finding without reopening the story.
+        const detail = (rule, element) => {
+          const clip = (text) => JSON.stringify((text ?? "").replace(/\s+/g, " ").trim().slice(0, 60));
+          if (rule === "label-content-name-mismatch")
+            return ` (shows ${clip(element.innerText)}, named ${clip(element.getAttribute("aria-label") ?? element.title)})`;
+          if (rule === "aria-hidden-focus") {
+            const focusable = [...element.querySelectorAll("button, a[href], input, select, textarea, summary, [tabindex]")].find((node) => node.tabIndex >= 0 && !node.closest("[inert]"));
+            return focusable ? ` (focusable: ${focusable.outerHTML.slice(0, 90)})` : "";
+          }
+          return "";
         };
         for (const violation of result.violations)
           if (violation.id === "label-content-name-mismatch")
-            violation.nodes = violation.nodes.filter((node) => !monogramOnly(node.element));
+            violation.nodes = violation.nodes.filter((node) => !labelOnly(node.element));
         return result.violations
           .filter((violation) => violation.nodes.length)
           .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
-          .map((violation) => `axe ${violation.impact} ${violation.id}: ${violation.nodes.slice(0, 3).map((node) => node.target.join(" > ")).join(" | ")}`);
+          .map((violation) => `axe ${violation.impact} ${violation.id}: ${violation.nodes.slice(0, 3).map((node) => `${node.target.join(" > ")}${detail(violation.id, node.element)}`).join(" | ")}`);
       }, view === "docs");
       errors.push(...violations);
       if (shots) {
