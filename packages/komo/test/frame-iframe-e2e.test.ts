@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium, type Browser, type Frame, type Page } from "playwright-core";
+import { chromium, type Browser, type Frame, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openDesign } from "./design-e2e.js";
 import { frameLabel, frameZoom } from "./frame-e2e.js";
@@ -249,16 +249,16 @@ describe.skipIf(!chrome)("Frame viewport mode", () => {
     const pin = page.locator('.pin[data-thread="thread-1"]');
     // The pin re-renders as the new thread saves; wait until it's shown on the card.
     await expect.poll(async () => !!(await pin.boundingBox())).toBe(true);
-    expectOn(await pin.boundingBox(), await framed(page, "card-3"), "viewport pin at Fit");
+    await pinOn(pin, () => framed(page, "card-3"), "viewport pin at Fit");
     await page.screenshot({ path: join(shots, "viewport-pin-fit.png") });
     // 100%: the frame pans inside its port, and the pin follows the card.
     await frameZoom(page, "100%");
     await page.waitForTimeout(200);
-    expectOn(await pin.boundingBox(), await framed(page, "card-3"), "viewport pin at 100%");
+    await pinOn(pin, () => framed(page, "card-3"), "viewport pin at 100%");
     await page.evaluate(() => [...document.body.children].find((node) => node.shadowRoot)!.shadowRoot!.querySelector(".frame-port")!.scrollBy(0, 120));
     await frame.evaluate(() => scrollBy(0, 80));
     await page.waitForTimeout(300);
-    expectOn(await pin.boundingBox(), await framed(page, "card-3"), "viewport pin after scrolling");
+    await pinOn(pin, () => framed(page, "card-3"), "viewport pin after scrolling");
     // Picking at 100% outlines the card where it is on screen, too.
     await page.keyboard.press("c");
     const card = await framed(page, "card-2");
@@ -277,7 +277,7 @@ describe.skipIf(!chrome)("Frame viewport mode", () => {
     await pin.waitFor();
     await page.waitForTimeout(400);
     expect(await page.locator("iframe[data-palette-viewport]").count()).toBe(0);
-    expectOn(await pin.boundingBox(), (await page.locator("#card-3").boundingBox())!, "in-place pin");
+    await pinOn(pin, async () => (await page.locator("#card-3").boundingBox())!, "in-place pin");
     // A comment made in place resolves in the viewport.
     await comment(page, "card-4", "From in place", false);
     await page.locator('.pin[data-thread="thread-2"]').waitFor();
@@ -287,8 +287,8 @@ describe.skipIf(!chrome)("Frame viewport mode", () => {
     await viewportFrame(page);
     await page.locator('.pin[data-thread="thread-2"]').waitFor();
     await page.waitForTimeout(300);
-    expectOn(await page.locator('.pin[data-thread="thread-2"]').boundingBox(), await framed(page, "card-4"), "in-place comment in the viewport");
-    expectOn(await pin.boundingBox(), await framed(page, "card-3"), "viewport comment after reload");
+    await pinOn(page.locator('.pin[data-thread="thread-2"]'), () => framed(page, "card-4"), "in-place comment in the viewport");
+    await pinOn(pin, () => framed(page, "card-3"), "viewport comment after reload");
     const anchors = await page.evaluate(() => JSON.parse(localStorage.getItem("qa-threads")!).map((thread: any) => [thread.page, thread.anchor.selector]));
     expect(anchors).toEqual([["/", "#card-3"], ["/", "#card-4"]]);
     expect(errors).toEqual([]);
@@ -968,6 +968,14 @@ function expectOn(pin: Box | null, element: Box, label: string) {
   expect(point.x, `${label} x`).toBeLessThanOrEqual(element.x + element.width + 1);
   expect(point.y, `${label} y`).toBeGreaterThanOrEqual(element.y - 1);
   expect(point.y, `${label} y`).toBeLessThanOrEqual(element.y + element.height + pin!.height);
+}
+/** Pins are drawn again as threads save and the frame moves, so for a moment there may be none: wait until the pin is on its element. */
+async function pinOn(pin: Locator, element: () => Promise<Box>, label: string) {
+  await expect.poll(async () => {
+    const box = await pin.boundingBox();
+    if (!box) return `${label}: no pin on screen`;
+    try { expectOn(box, await element(), label); return "on"; } catch (error) { return (error as Error).message; }
+  }).toBe("on");
 }
 function expectNear(actual: Box, expected: Box, label: string, tolerance = 3) {
   for (const key of ["x", "y", "width", "height"] as const)

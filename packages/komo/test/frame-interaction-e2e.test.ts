@@ -98,7 +98,14 @@ describe.skipIf(!chrome).each(["reflow", "scaled"])("Frame style attributes in %
       return page.evaluate(() => (window as any).motionQA as { frames: string[]; samples: number[] });
     };
     const key = () => page.keyboard.press("Shift+L");
-    const button = () => page.locator('.morphing-menu__shortcut[data-menu-item="comments"]').click();
+    const shortcut = page.locator('.morphing-menu__shortcut[data-menu-item="comments"]');
+    const button = async () => {
+      // The dock slides away while the pointer is far from it; a person reaches for it first, which brings it back.
+      const at = (await shortcut.boundingBox())!;
+      await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+      await page.waitForFunction(() => !([...document.body.children].find((node) => node.shadowRoot)!.shadowRoot!.querySelector(".toolbar") as HTMLElement).hasAttribute("data-away"));
+      await shortcut.click();
+    };
     for (const opening of [true, false]) {
       if (!opening) { await button(); await page.waitForTimeout(300); }
       const keyboard = await trace(key);

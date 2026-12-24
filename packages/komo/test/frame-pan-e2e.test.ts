@@ -93,8 +93,24 @@ async function open(tab: Page) {
   await tab.waitForFunction(() => !!(window as any).palette);
   await tab.keyboard.press("l");
   await tab.locator(".frame-bar").waitFor();
-  await tab.waitForTimeout(350);
+  await settled(tab);
 }
+/** Waits for the page to paint twice in a row: what a key or wheel asked for is applied on the next animation frame. */
+const frames = (tab: Page) => tab.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+/** Waits until the frame has stopped moving: no running animation and the same box for three frames in a row. */
+const settled = (tab: Page) => tab.evaluate(() => new Promise<void>((done) => {
+  const node = document.querySelector("main")!;
+  let last = "", same = 0;
+  const check = () => {
+    const rect = node.getBoundingClientRect();
+    const now = [rect.left, rect.top, rect.width, rect.height].join();
+    same = now === last && !node.getAnimations().some((animation) => animation.playState === "running") ? same + 1 : 0;
+    last = now;
+    if (same >= 3) done();
+    else requestAnimationFrame(check);
+  };
+  requestAnimationFrame(check);
+}));
 const frame = (tab: Page) => tab.locator("main").evaluate((node) => {
   const rect = node.getBoundingClientRect();
   return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, scroll: [scrollX, scrollY] };
@@ -108,12 +124,12 @@ const margin = { x: 12, y: 400 };
 async function wheel(tab: Page, at: { x: number; y: number }, dx: number, dy: number) {
   await tab.mouse.move(at.x, at.y);
   await tab.mouse.wheel(dx, dy);
-  await tab.waitForTimeout(120);
+  await frames(tab);
 }
 /** Panning applies on the next animation frame. */
 async function press(tab: Page, key: string) {
   await tab.keyboard.press(key);
-  await tab.waitForTimeout(80);
+  await frames(tab);
 }
 const center = async (tab: Page, selector: string) => {
   const box = (await tab.locator(selector).boundingBox())!;
@@ -164,13 +180,13 @@ describe.skipIf(!chrome)("panning a 100% Frame inside its stage", () => {
     // Keyboard focus beyond the stage brings it into view.
     await press(tab, "End");
     await tab.locator("#action").focus();
-    await tab.waitForTimeout(80);
+    await frames(tab);
     const action = (await tab.locator("#action").boundingBox())!;
     expect(action.y).toBeGreaterThanOrEqual(stage.top);
     expect(action.y + action.height).toBeLessThanOrEqual(stage.top + stage.height);
     // Back to Fit resets the pan.
     await frameZoom(tab, "Fit");
-    await tab.waitForTimeout(150);
+    await settled(tab);
     expect(await tab.locator('.frame-scroll[data-axis="y"]').isVisible()).toBe(false);
     expect(errors).toEqual([]);
     await tab.close();
@@ -211,7 +227,7 @@ describe.skipIf(!chrome)("panning a 100% Frame inside its stage", () => {
     await tab.mouse.move(action.x + 120, action.y + 80, { steps: 4 });
     await tab.mouse.up();
     await tab.keyboard.up(" ");
-    await tab.waitForTimeout(100);
+    await frames(tab);
     expect(await panOf(tab)).toEqual([before[0] - 120, before[1] - 80]);
     expect(await tab.locator(".frame-hand").isVisible()).toBe(false);
     expect(await tab.evaluate(() => (window as any).panQA.drags)).toEqual([]);
@@ -228,12 +244,12 @@ describe.skipIf(!chrome)("panning a 100% Frame inside its stage", () => {
     const tab = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await open(tab);
     await frameZoom(tab, "Fit");
-    await tab.waitForTimeout(200);
+    await settled(tab);
     const target = await center(tab, "#target");
     await tab.mouse.move(target.x, target.y);
-    await tab.waitForTimeout(50);
+    await frames(tab);
     await frameZoom(tab, "100%");
-    await tab.waitForTimeout(200);
+    await settled(tab);
     // The target's middle stays under where the pointer was.
     const after = (await tab.locator("#target").boundingBox())!;
     expect(target.x).toBeGreaterThanOrEqual(after.x - 1);
