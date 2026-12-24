@@ -1,0 +1,158 @@
+// Opens every story and docs page of the built Storybook at 1280 and on a 390px
+// touch phone, in light and dark, and fails when one logs an error, throws,
+// renders nothing, scrolls sideways or has a serious or critical axe violation.
+// With --shots it saves one PNG per story, size and mode for storybook-diff.mjs.
+//
+//   node scripts/storybook-smoke.mjs [url] [--only <text>] [--shots <dir>] [--modes light,dark]
+import { mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { extname, join, normalize } from "node:path";
+import { chromium } from "playwright-core";
+
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const at = args.indexOf(name);
+  return at < 0 ? undefined : args.splice(at, 2)[1];
+};
+const only = flag("--only");
+const shots = flag("--shots");
+const modes = (flag("--modes") ?? "light,dark").split(",");
+const root = "storybook-static";
+const axeSource = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+// A fixed clock: ages, "edited" marks and anything dated read the same on every run.
+const NOW = new Date("2026-12-24T10:00:00Z");
+
+const types = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".woff2": "font/woff2",
+};
+
+function serve() {
+  const server = createServer((request, response) => {
+    const path = normalize(decodeURIComponent(new URL(request.url, "http://x").pathname));
+    const file = join(root, path.endsWith("/") ? `${path}index.html` : path);
+    try {
+      const body = readFileSync(file);
+      response.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
+      response.end(body);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+const server = args[0] ? null : await serve();
+const base = (args[0] ?? `http://127.0.0.1:${server.address().port}`).replace(/\/$/, "");
+const index = server
+  ? JSON.parse(readFileSync(join(root, "index.json"), "utf8"))
+  : await (await fetch(`${base}/index.json`)).json();
+const entries = Object.values(index.entries).filter((entry) => !only || entry.id.includes(only));
+if (!entries.length) throw new Error("No matching entries");
+
+const sizes = [
+  { name: "desktop", viewport: { width: 1280, height: 800 } },
+  { name: "phone", viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+];
+
+// Never the native EyeDropper (AGENTS.md): the flag removes it and the stub replaces it.
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || undefined,
+  args: ["--disable-blink-features=EyeDropperAPI", "--font-render-hinting=none"],
+});
+const failures = [];
+let checked = 0;
+const started = performance.now();
+
+for (const size of sizes) {
+  for (const mode of modes) {
+    const context = await browser.newContext({ ...size, deviceScaleFactor: 1, colorScheme: mode, reducedMotion: "reduce" });
+    await context.addInitScript(() => {
+      class EyeDropper {
+        open() {
+          return Promise.resolve({ sRGBHex: "#85b5ff" });
+        }
+      }
+      Object.defineProperty(globalThis, "EyeDropper", { value: EyeDropper, configurable: true, writable: true });
+    });
+    const page = await context.newPage();
+    await page.clock.setFixedTime(NOW);
+    let errors = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text().slice(0, 400));
+    });
+    page.on("pageerror", (error) => errors.push(String(error)));
+    for (const entry of entries) {
+      errors = [];
+      const view = entry.type === "docs" ? "docs" : "story";
+      await page.goto(`${base}/iframe.html?id=${entry.id}&viewMode=${view}&globals=colorMode:${mode}`, { waitUntil: "load" });
+      const selector = view === "docs" ? "#storybook-docs .sbdocs" : "#storybook-root > *";
+      try {
+        await page.waitForSelector(selector, { state: "attached", timeout: 20000 });
+        if (view === "story") await page.waitForSelector("html[data-story-ready]", { state: "attached", timeout: 20000 });
+      } catch {
+        errors.push("rendered nothing (or never reached its state)");
+      }
+      if (await page.locator(".sb-errordisplay").isVisible()) {
+        errors.push(`story error: ${(await page.locator("#error-message").innerText()).slice(0, 300)}`);
+      }
+      await page.waitForTimeout(view === "docs" ? 800 : 250);
+      if (view === "story") {
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        if (wide > 1) errors.push(`scrolls sideways by ${wide}px`);
+      }
+      // Axe reads open shadow roots, so the widget is checked along with the demo page.
+      await page.evaluate(axeSource);
+      const violations = await page.evaluate(async (docs) => {
+        const result = await globalThis.axe.run(docs ? "#storybook-docs" : document, {
+          resultTypes: ["violations"],
+          rules: { region: { enabled: false } },
+          elementRef: true,
+        });
+        // A pin or account button shows only the person's initials, standing in
+        // for their photo, and is named "Comment 2 by Sam Lee: …". Axe reads the
+        // initials as a text label missing from the name; any other mismatch fails.
+        const monogramOnly = (element) => {
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          for (let text = walker.nextNode(); text; text = walker.nextNode())
+            if (text.textContent.trim() && !text.parentElement.closest(".avatar")) return false;
+          return true;
+        };
+        for (const violation of result.violations)
+          if (violation.id === "label-content-name-mismatch")
+            violation.nodes = violation.nodes.filter((node) => !monogramOnly(node.element));
+        return result.violations
+          .filter((violation) => violation.nodes.length)
+          .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+          .map((violation) => `axe ${violation.impact} ${violation.id}: ${violation.nodes.slice(0, 3).map((node) => node.target.join(" > ")).join(" | ")}`);
+      }, view === "docs");
+      errors.push(...violations);
+      if (shots) {
+        mkdirSync(shots, { recursive: true });
+        await page.screenshot({ path: join(shots, `${entry.id}.${size.name}.${mode}.png`), animations: "disabled", caret: "hide" });
+      }
+      const real = [...new Set(errors)];
+      checked++;
+      if (checked % 25 === 0) console.log(`${checked} checked`);
+      if (real.length) failures.push(`${entry.id} (${size.name}, ${mode})\n    ${real.join("\n    ")}`);
+    }
+    await context.close();
+  }
+}
+
+await browser.close();
+server?.close();
+
+const seconds = Math.round((performance.now() - started) / 1000);
+if (failures.length) {
+  console.error(`${failures.length} of ${checked} checks failed in ${seconds}s:\n\n${failures.join("\n\n")}`);
+  process.exit(1);
+}
+console.log(`${checked} checks passed in ${seconds}s (${entries.length} entries; desktop and phone; ${modes.join(" and ")}).`);

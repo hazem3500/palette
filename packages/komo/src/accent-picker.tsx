@@ -10,7 +10,7 @@ import { HexColorInput, HexColorPicker } from "react-colorful";
 import { Plus } from "@untitledui/icons/Plus";
 import { el, onPage } from "./dom.js";
 
-const PRESETS = [
+export const PRESETS = [
   ["Lavender", "#c8b5f4"],
   ["Blue", "#85b5ff"],
   ["Mint", "#84d9bb"],

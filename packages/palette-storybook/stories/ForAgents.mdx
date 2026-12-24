@@ -1,0 +1,55 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="For agents" />
+
+# For agents
+
+How this Storybook is put together, so you can add a story or build Palette UI from it. It lives in `packages/palette-storybook/`, a private workspace package: nothing here reaches the npm package or its browser bundles.
+
+## How a widget story works
+
+Each widget story mounts the **real** widget from `packages/komo/src` on a small demo site, against an **in-memory Palette server**. Nothing touches the network.
+
+| File | What it does |
+| --- | --- |
+| `lib/host-page.ts` (+ `.css`) | The demo site, "Northwind", in English or Arabic (`dir="rtl"`). Its element ids (`#hero-title`, `#cta`, `#kpi-revenue`, `#chart`, `#row-3`, …) are what threads anchor to. |
+| `lib/fixtures.ts` | People, threads and comments in the API's own shapes (`Thread`, `Comment`, `Identity` from `packages/komo/src/types.ts`): `pageThreads()`, `richThread()`, `manyThreads(n)`, `longThread()`. Times are relative to mount, so ages read the same. |
+| `lib/fake-api.ts` | The server behind `window.fetch` for `https://palette.storybook.test/api/`: `/me`, `/config`, `/threads` and their writes, reactions, comment images, `/usage`, `/project…`, `/workspace`. `network` makes it `online`, `pending` (loading), `error` (500) or `offline`. |
+| `lib/palette.ts` | `renderScene({ threads, user, network, options, act })` builds the page, seeds the server and session, calls `initPalette`, then runs `act(ui)` to drive the widget into the story's state. `Ui` finds things inside the shadow root: `find(selector)`, `press(name)`, `type(field, text)`, `tap(selector)`, `key(key)`. |
+| `lib/tokens.ts` | Reads tokens from the widget's real stylesheets for Foundations. Never retype a value. |
+| `.storybook/preview.tsx` | Installs the fake server and the EyeDropper stub, the Mode (light/dark) and Motion (reduced) toolbars, and destroys the last widget before every story. |
+
+## Add a story
+
+```ts
+// stories/Thread.stories.ts
+export const Edited: Story = {
+  render: renderScene({
+    threads: () => [richThread()],
+    act: async (ui) => {
+      (await ui.find('.pin[data-thread="t-chart"]')).click();
+      await ui.find(".dialog");
+    },
+  }),
+};
+```
+
+1. Put it under the right root: **Foundations**, **Widget/&lt;part&gt;**, **States** or **Flows**. Story ids are links, so keep names stable.
+2. Use `widgetArgs` and `widgetArgTypes` so Controls show accent, theme, pin size and language, never raw objects.
+3. Cover the real states where they apply: loading, empty, error, long text, Arabic right to left, focus.
+4. If `act` can't reach its state it logs an error, and the smoke check fails. Don't hide a widget bug in a story: fix it in `packages/komo/src`.
+5. Never call the native EyeDropper. The preview stubs it; never click the eyedropper button in an `act`.
+
+## Run the checks
+
+On Boat, from the repo root:
+
+```sh
+pnpm install
+pnpm --filter palette-storybook build-storybook
+pnpm --filter palette-storybook exec playwright-core install --with-deps chromium-headless-shell
+pnpm --filter palette-storybook smoke -- --shots shots          # every story, 1280 + 390, light + dark, axe
+pnpm --filter palette-storybook diff -- <main-shots> shots diffs  # pixel diff against main's shots
+```
+
+The smoke check fails on console errors, thrown errors, an empty render, sideways scroll or any serious or critical axe violation (the widget's shadow root included). `--only <id-part>` runs a subset. Pull requests run both in `.github/workflows/storybook.yml`, and the job summary lists the stories whose pixels changed; main publishes the build as `ghcr.io/hazem3500/storybook-palette`.
