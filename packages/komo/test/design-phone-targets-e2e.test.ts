@@ -416,4 +416,57 @@ describe.skipIf(!chrome)("phone touch targets in Design mode", () => {
     expect(errors).toEqual([]);
     await page.close();
   });
+
+  it("tucks notices under the open sheet's top edge as a full-width strip, clear of the page header", async () => {
+    const { page, errors } = await phone();
+    await select(page, "#big");
+    await expandSheet(page);
+    const layout = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const notice = document.createElement("div");
+      notice.className = "toast floating-notice";
+      notice.textContent = "Comments didn’t load.";
+      root.append(notice);
+      const panel = root.querySelector(".design-inspector")!;
+      const strip = notice.getBoundingClientRect(), sheet = panel.getBoundingClientRect();
+      const x = sheet.left + sheet.width / 2;
+      return {
+        left: strip.left - sheet.left, right: sheet.right - strip.right, top: strip.top, tuck: strip.bottom - sheet.top,
+        // Nothing of the page shows between the strip and the sheet, and the sheet stays on top where they meet.
+        above: notice.contains(root.elementFromPoint(x, sheet.top - 1)), under: panel.contains(root.elementFromPoint(x, sheet.top + 2)),
+      };
+    });
+    // Same width as the sheet below it.
+    expect(layout.left).toBe(0);
+    expect(layout.right).toBe(0);
+    expect(layout.tuck).toBe(24);
+    expect(layout.above).toBe(true);
+    expect(layout.under).toBe(true);
+    expect(layout.top).toBeGreaterThan(120);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
+
+  it("gives the notice's Try again and close buttons 44px tap areas without resizing them", async () => {
+    const { page, errors } = await phone();
+    await select(page, "#big");
+    await expandSheet(page);
+    const reaches = await page.evaluate(() => {
+      const root = [...document.querySelectorAll("*")].find(node => node.shadowRoot?.querySelector(".design-inspector"))!.shadowRoot!;
+      const notice = document.createElement("div");
+      notice.className = "toast floating-notice";
+      notice.innerHTML = '<span>Comments didn’t load.</span><button class="notice-action">Try again</button><button class="icon" aria-label="Dismiss notice">×</button>';
+      root.append(notice);
+      return [...notice.querySelectorAll("button")].map(node => {
+        const box = node.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+        const hits = (dx: number, dy: number) => root.elementFromPoint(x + dx, y + dy) === node;
+        return { size: [box.width, box.height], reach: [hits(0, -21) && hits(0, 21), hits(-21, 0) && hits(21, 0)] };
+      });
+    });
+    expect(reaches[0]!.size[1]).toBeLessThan(44);
+    expect(reaches[1]!.size).toEqual([24, 24]);
+    for (const { reach } of reaches) expect(reach).toEqual([true, true]);
+    expect(errors).toEqual([]);
+    await page.close();
+  });
 });

@@ -1094,6 +1094,16 @@ ${morphingMenuStyles}
   border-radius: 6px;
   background: #ffffff10;
 }
+.notice-action[aria-busy="true"] {
+  opacity: .6;
+  cursor: progress;
+}
+/* Touch reaches the notice's buttons through a 44px area, kept inside the notice; they keep their size. */
+@media (pointer: coarse), (max-width: 760px) {
+  .floating-notice { overflow: hidden; }
+  .floating-notice > :is(.notice-action, .icon) { position: relative; }
+  .floating-notice > :is(.notice-action, .icon)::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; translate: -50% -50%; }
+}
 .account-layer {
   position: fixed;
   inset: 0 0 0 auto;

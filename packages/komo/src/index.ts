@@ -1787,7 +1787,7 @@ export function initComments(options: CommentsOptions): CommentsController {
   }
   function notify(
     text: string,
-    action?: { label: string; run: () => void },
+    action?: { label: string; run: () => void | Promise<unknown> },
     position = captureNoticePosition(),
   ) {
     live.textContent = text;
@@ -1802,9 +1802,16 @@ export function initComments(options: CommentsOptions): CommentsController {
       toast.append(
         button(
           action.label,
-          () => {
-            dismissNotice(toast);
-            action.run();
+          ({ currentTarget }) => {
+            const pending = action.run();
+            if (!pending) return dismissNotice(toast);
+            // A retry keeps its notice, marked busy, until it settles; a failure replaces it.
+            const node = currentTarget as HTMLButtonElement;
+            clearTimeout(toastTimer);
+            node.disabled = true;
+            node.setAttribute("aria-busy", "true");
+            node.textContent = "Trying…";
+            void pending.finally(() => activeNotice === toast && dismissNotice(toast));
           },
           "notice-action",
         ),
@@ -1973,8 +1980,19 @@ export function initComments(options: CommentsOptions): CommentsController {
     );
   }
   // Retry from the start if the project config never loaded.
+  // Held for at least 600ms, so a quick failure still reads as a retry.
   function retryConnection() {
-    run(projectLoaded ? refresh : loadProject);
+    const load = projectLoaded ? refresh() : loadProject();
+    return Promise.allSettled([load, new Promise((done) => setTimeout(done, 600))]).then(([result]) => {
+      if (result.status === "rejected") loadFailed(result.reason);
+    });
+  }
+  // A failed load says so plainly and offers the retry; a sign-in problem keeps its own message.
+  function loadFailed(reason: unknown) {
+    if (accessError) return fail(reason);
+    if (destroyed || (reason instanceof DOMException && reason.name === "AbortError")) return;
+    const { kind, title } = connectionIssue(reason);
+    notify(`${title}.`, kind === "server" || kind === "unreachable" ? { label: "Try again", run: retryConnection } : undefined);
   }
   async function mutate(action: () => Promise<void>) {
     if (pending) return;
@@ -7935,7 +7953,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     return changed;
   }
   if (!options.onboarding?.inProject)
-    run(() => loadProject().finally(() => polling?.wake(false)));
+    void loadProject().finally(() => polling?.wake(false)).catch(loadFailed);
   // Motion drives sidebar and dock moves only; fetch it once mount work is done.
   const prefetch = () => void loadMotion().catch(() => {});
   if ("requestIdleCallback" in window) requestIdleCallback(prefetch, { timeout: 2e3 });

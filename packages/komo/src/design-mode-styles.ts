@@ -79,8 +79,10 @@ export const designModeStyles = `
   .design-inspector .design-field { height:34px; }
   /* Comment pins stay under the sheet. */
   :host(.design-active) .pins { z-index:0; }
-  /* Notices would cover the sheet's Comment button; they show at the top instead. */
-  :host(.design-active) .toast:not([data-attached="true"]) { bottom:auto; top:calc(12px + env(safe-area-inset-top,0px)); }
+  /* While the sheet is open, notices become a full-width strip tucked under its top edge, clear of the page header and the Comment button. */
+  .design-inspector { anchor-name:--palette-sheet; }
+  :host(.design-active) div:has(.design-inspector[data-state="active"]) ~ .toast:not([data-attached="true"]) { z-index:8; left:12px; right:12px; bottom:calc(52px + env(safe-area-inset-bottom,0px) + min(58dvh,560px)); width:auto; max-width:none; padding-bottom:34px; transform:none; }
+  @supports (anchor-name:--a) { :host(.design-active) div:has(.design-inspector[data-state="active"]) ~ .toast:not([data-attached="true"]) { position-anchor:--palette-sheet; bottom:calc(anchor(top) - 24px); } }
 }
 @media (max-width:520px) and (pointer:coarse) { .design-inspector .design-field { height:44px; } }
 @media (prefers-reduced-motion:reduce) {
