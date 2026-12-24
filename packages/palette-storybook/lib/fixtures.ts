@@ -12,7 +12,7 @@ export const people = {
   taylor: { id: "taylor", name: "Taylor Reed", verified: true, accentColor: "#84d9bb" },
   layla: { id: "layla", name: "ليلى حسن", verified: true, accentColor: "#f5af87" },
   omar: { id: "omar", name: "عمر خالد", verified: true, accentColor: "#efa5c6" },
-  guest: { id: "guest:jo", name: "Jo (guest)", verified: false },
+  guest: { id: "guest:jo", name: "Jo Park", verified: false },
 } satisfies Record<string, Identity>;
 
 /** The signed-in reviewer in every story that has one. */
