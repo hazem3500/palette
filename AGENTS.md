@@ -2,11 +2,11 @@
 
 - Product and brand name: **Palette**; keep public API names such as `initKomo` as deprecated aliases.
 - Package, CLI, API and tests: `packages/komo/`. Marketing website: `packages/komo-site/`. Node 22.12+, pnpm.
-- Root scripts: `pnpm build` (site), `pnpm typecheck`, `pnpm test`, `pnpm size`, `pnpm dev` (site), `pnpm dev:api`. PR workflow `.github/workflows/ci.yml` covers build, typecheck, size, package tests and the sharded Node + Postgres suite; run only focused checks on Boat.
+- Root scripts: `pnpm build` (site), `pnpm typecheck`, `pnpm test`, `pnpm size`, `pnpm dev` (site), `pnpm dev:api`. PR workflow `.github/workflows/ci.yml` covers build, typecheck, size, package tests and the sharded Node + Postgres suite.
 - Keep browser bundle costs within the measured budgets (`pnpm size`). CLI-only code must not enter browser bundles.
 - Never open the native EyeDropper from tests, scripts or browser QA: on macOS it starts the system colour sampler and takes over the pointer. Tests get a stub from `packages/komo/test/setup-no-eyedropper.ts`; launch any other automated Chrome with `--disable-blink-features=EyeDropperAPI` and check only that the eyedropper button renders and calls the stub.
 - Never commit credentials, local databases, generated bundles or npm tarballs. Preserve API authentication, project boundaries, quotas and data compatibility.
-- Work on a feature branch with a PR; never merge without approval. Package-only changes: verify the packed artifact locally on Boat (no Cloudflare credentials or deployed preview needed). Website changes: verify locally on Boat; upload a deployed preview only when asked, as a preview version of the existing `komo-site` Worker, never Cloudflare Pages.
+- Work on a feature branch with a PR; never merge without approval. Package-only changes: verify the packed artifact locally on Boat (no Cloudflare credentials or deployed preview needed). Website changes: verify locally on Boat; upload a deployed preview only when asked, as a preview version of the existing `komo-site` Worker, never Cloudflare Pages. Validate on Boat; hosted CI is not a delivery gate.
 
 ## Linear tracking
 
