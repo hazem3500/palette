@@ -794,7 +794,7 @@ ${morphingMenuStyles}
   :host(.mobile-sheet) .dialog .comment-drag-handle { height: 44px; }
   /* The sheet opens partway down a long thread, so its actions get their own row above the
      messages instead of floating over the text. */
-  .dialog[data-sheet] > .dialog-head { position: relative; top: 0; right: auto; align-self: stretch; height: 44px; padding: 0 var(--palette-inset); border-radius: 0; background: none; }
+  :host .dialog[data-sheet] > .dialog-head:not(.thread-pane *) { position: relative; top: 0; right: auto; align-self: stretch; height: 44px; padding: 0 var(--palette-inset); border-radius: 0; background: none; }
   .dialog[data-sheet] .message:first-child > .row { padding-right: 0; }
   /* Header actions keep their look but get a 44px touch target. */
   :host(.mobile-sheet) .dialog-head .icon { position: relative; }
