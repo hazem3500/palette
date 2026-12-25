@@ -5401,8 +5401,13 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     const resizeInput = () => {
       input.style.height = "auto";
-      input.style.height = `${Math.min(128, Math.max(thread ? 34 : 28, input.scrollHeight))}px`;
-      input.style.overflowY = input.scrollHeight > 128 ? "auto" : "hidden";
+      // Cap at whole lines (about 128px), so a long draft never shows a line sliced in half.
+      const style = getComputedStyle(input);
+      const line = parseFloat(style.lineHeight) || 22;
+      const edge = input.offsetHeight - input.clientHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const cap = edge + Math.max(1, Math.floor((128 - edge) / line)) * line;
+      input.style.height = `${Math.min(cap, Math.max(thread ? 34 : 28, input.scrollHeight))}px`;
+      input.style.overflowY = input.scrollHeight > cap ? "auto" : "hidden";
       positionDialog();
     };
     input.addEventListener("input", resizeInput);

@@ -139,6 +139,19 @@ for (const size of sizes) {
         });
         errors.push(...thread);
       }
+      // A capped composer shows whole lines: its text area is padding plus a whole number of line heights.
+      if (view === "story") {
+        const sliced = await page.evaluate(() => {
+          const root = document.querySelector("[data-branch-comments]")?.shadowRoot;
+          return [...(root?.querySelectorAll(".composer textarea") ?? [])].filter((input) => {
+            if (!input.getClientRects().length || input.scrollHeight <= input.clientHeight + 1) return false;
+            const style = getComputedStyle(input);
+            const lines = (input.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / parseFloat(style.lineHeight);
+            return Math.abs(lines - Math.round(lines)) > 0.05;
+          }).map((input) => `composer “${input.getAttribute("aria-label")}” cuts a line in half at ${input.clientHeight}px`);
+        });
+        errors.push(...sliced);
+      }
       // A pin must not sit on the demo site's words ("Ne[TR]port"): anchors in lib/fixtures.ts keep clear of text.
       if (view === "story") {
         const covered = await page.evaluate(() => {
