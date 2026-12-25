@@ -15,7 +15,9 @@ type Story = StoryObj<WidgetArgs>;
 const targets: Record<string, string> = { "t-chart": "#chart", "t-long": "#chart", "t-hero": "#hero-title", "t-cta": "#cta" };
 const open = (id: string) => async (ui: Ui) => {
   // In a short frame (the docs pages) the pin can start below the fold, where it isn't drawn.
-  document.querySelector(targets[id] ?? "")?.scrollIntoView({ block: "center" });
+  // Only this frame scrolls: scrollIntoView would also scroll the docs page around it.
+  const target = document.querySelector(targets[id] ?? "");
+  if (target) scrollBy(0, target.getBoundingClientRect().top - innerHeight / 2);
   await sleep(120);
   (await ui.find(`.pin[data-thread="${id}"]`)).click();
   await ui.find(".dialog");

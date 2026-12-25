@@ -179,7 +179,7 @@ export class Ui {
   async tap(selector: string) {
     const target = document.querySelector<HTMLElement>(selector);
     if (!target) throw new Error(`Story setup: the demo site has no ${selector}`);
-    target.scrollIntoView({ block: "center" });
+    scrollBy(0, target.getBoundingClientRect().top - innerHeight / 2);
     await sleep(60);
     const box = target.getBoundingClientRect();
     const at = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true, composed: true, cancelable: true, view: window };
