@@ -109,6 +109,15 @@ for (const size of sizes) {
       // The docs MDX has no GFM tables: a markdown table would print as one line of pipes.
       if (view === "docs" && /\|\s*-{3,}\s*\|/.test(await page.locator("#storybook-docs").innerText()))
         errors.push("prints a markdown table as text (| --- |): write it as an HTML table");
+      // The Introduction's embeds keep a gap under the radius labels above them.
+      if (view === "docs") {
+        const gap = await page.evaluate(() => {
+          const label = [...document.querySelectorAll(".sb-glance-radius figcaption")].at(-1);
+          const frame = document.querySelector(".sb-glance-grid :is(.docs-story, iframe)");
+          return label && frame ? frame.getBoundingClientRect().top - label.getBoundingClientRect().bottom : null;
+        });
+        if (gap !== null && gap < 16) errors.push(`Introduction embeds sit ${Math.round(gap)}px under the radius labels`);
+      }
       if (view === "story") {
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (wide > 1) errors.push(`scrolls sideways by ${wide}px`);
