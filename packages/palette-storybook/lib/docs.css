@@ -304,3 +304,31 @@ body:has(.spec) {
 .sb-glance-grid :is(.docs-story, iframe) {
   background: var(--spec-bg) !important;
 }
+/* Docs tables on the page's own surfaces: Storybook's dark theme stripes rows a cold slate grey. */
+.sbdocs-content table :is(th, td) {
+  border-color: var(--spec-line) !important;
+}
+.sbdocs-content table tr {
+  background: var(--spec-bg) !important;
+}
+.sbdocs-content table tr:nth-of-type(2n) {
+  background: var(--spec-card) !important;
+}
+/* On a phone the two-column docs tables fit the page: columns share its width and long paths wrap. */
+@media (max-width: 600px) {
+  .sbdocs-content table {
+    table-layout: fixed;
+    width: 100%;
+  }
+  .sbdocs-content table :is(th, td) {
+    padding: 8px !important;
+    overflow-wrap: anywhere;
+  }
+  .sbdocs-content table :is(th, td):first-child {
+    width: 38%;
+  }
+  .sbdocs-content table code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
