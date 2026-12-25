@@ -10,14 +10,19 @@ How this Storybook is put together, so you can add a story or build Palette UI f
 
 Each widget story mounts the **real** widget from `packages/komo/src` on a small demo site, against an **in-memory Palette server**. Nothing touches the network.
 
-| File | What it does |
-| --- | --- |
-| `lib/host-page.ts` (+ `.css`) | The demo site, "Northwind", in English or Arabic (`dir="rtl"`). Its element ids (`#hero-title`, `#cta`, `#kpi-revenue`, `#chart`, `#row-3`, …) are what threads anchor to. |
-| `lib/fixtures.ts` | People, threads and comments in the API's own shapes (`Thread`, `Comment`, `Identity` from `packages/komo/src/types.ts`): `pageThreads()`, `richThread()`, `manyThreads(n)`, `longThread()`. Times are relative to mount, so ages read the same. |
-| `lib/fake-api.ts` | The server behind `window.fetch` for `https://palette.storybook.test/api/`: `/me`, `/config`, `/threads` and their writes, reactions, comment images, `/usage`, `/project…`, `/workspace`. `network` makes it `online`, `pending` (loading), `error` (500) or `offline`. |
-| `lib/palette.ts` | `renderScene({ threads, user, network, options, act })` builds the page, seeds the server and session, calls `initPalette`, then runs `act(ui)` to drive the widget into the story's state. `Ui` finds things inside the shadow root: `find(selector)`, `press(name)`, `type(field, text)`, `tap(selector)`, `key(key)`. |
-| `lib/tokens.ts` | Reads tokens from the widget's real stylesheets for Foundations. Never retype a value. |
-| `.storybook/preview.tsx` | Installs the fake server and the EyeDropper stub, the Mode (light/dark) and Motion (reduced) toolbars, and destroys the last widget before every story. |
+<table>
+  <thead>
+    <tr><th>File</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>lib/host-page.ts</code> (+ <code>.css</code>)</td><td>The demo site, "Northwind", in English or Arabic (<code>dir="rtl"</code>). Its element ids (<code>#hero-title</code>, <code>#cta</code>, <code>#kpi-revenue</code>, <code>#chart</code>, <code>#row-3</code>, …) are what threads anchor to.</td></tr>
+    <tr><td><code>lib/fixtures.ts</code></td><td>People, threads and comments in the API's own shapes (<code>Thread</code>, <code>Comment</code>, <code>Identity</code> from <code>packages/komo/src/types.ts</code>): <code>pageThreads()</code>, <code>richThread()</code>, <code>manyThreads(n)</code>, <code>longThread()</code>. Times are relative to mount, so ages read the same.</td></tr>
+    <tr><td><code>lib/fake-api.ts</code></td><td>The server behind <code>window.fetch</code> for <code>https://palette.storybook.test/api/</code>: <code>/me</code>, <code>/config</code>, <code>/threads</code> and their writes, reactions, comment images, <code>/usage</code>, <code>/project…</code>, <code>/workspace</code>. <code>network</code> makes it <code>online</code>, <code>pending</code> (loading), <code>error</code> (500) or <code>offline</code>.</td></tr>
+    <tr><td><code>lib/palette.ts</code></td><td><code>renderScene(&#123; threads, user, network, options, act &#125;)</code> builds the page, seeds the server and session, calls <code>initPalette</code>, then runs <code>act(ui)</code> to drive the widget into the story's state. <code>Ui</code> finds things inside the shadow root: <code>find(selector)</code>, <code>press(name)</code>, <code>type(field, text)</code>, <code>tap(selector)</code>, <code>key(key)</code>.</td></tr>
+    <tr><td><code>lib/tokens.ts</code></td><td>Reads tokens from the widget's real stylesheets for Foundations. Never retype a value.</td></tr>
+    <tr><td><code>.storybook/preview.tsx</code></td><td>Installs the fake server and the EyeDropper stub, the Mode (light/dark) and Motion (reduced) toolbars, and destroys the last widget before every story.</td></tr>
+  </tbody>
+</table>
 
 ## Add a story
 

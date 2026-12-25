@@ -106,6 +106,9 @@ for (const size of sizes) {
         errors.push(`story error: ${(await page.locator("#error-message").innerText()).slice(0, 300)}`);
       }
       await page.waitForTimeout(view === "docs" ? 800 : 250);
+      // The docs MDX has no GFM tables: a markdown table would print as one line of pipes.
+      if (view === "docs" && /\|\s*-{3,}\s*\|/.test(await page.locator("#storybook-docs").innerText()))
+        errors.push("prints a markdown table as text (| --- |): write it as an HTML table");
       if (view === "story") {
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (wide > 1) errors.push(`scrolls sideways by ${wide}px`);
