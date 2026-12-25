@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { pageThreads } from "../lib/fixtures.ts";
-import { renderScene, widgetArgs, widgetArgTypes, type WidgetArgs } from "../lib/palette.ts";
+import { renderScene, sleep, widgetArgs, widgetArgTypes, type WidgetArgs } from "../lib/palette.ts";
 
 /** The reviewer's account: name, accent colour, sidebar mode, usage and project settings. */
 const meta = {
@@ -30,7 +30,7 @@ export const AccentPicker: Story = {
   }),
 };
 
-/** Project settings opened: members, invites, approved sites. */
+/** Project settings opened and scrolled into view: access, webhooks, members and invites. */
 export const ProjectSettings: Story = {
   name: "Project settings",
   render: renderScene({
@@ -38,6 +38,8 @@ export const ProjectSettings: Story = {
     act: async (ui) => {
       await ui.press(/Account$/);
       await ui.press("Project settings");
+      // The widget scrolls the opened section into view once it has grown.
+      await sleep(700);
     },
   }),
 };
