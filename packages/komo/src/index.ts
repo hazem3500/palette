@@ -6483,8 +6483,16 @@ export function initComments(options: CommentsOptions): CommentsController {
     // comment, beside the reply field, the way chats do.
     const toLatest = changing && !!selected && !draft && !account && isCompactReview(innerWidth, innerHeight);
     if (messages) messages.scrollTop = toLatest ? messages.scrollHeight : scroll;
-    if (messages && toLatest)
-      requestAnimationFrame(() => (messages.scrollTop = messages.scrollHeight));
+    // Comments can still grow as the sheet settles (tags, images, fonts): stay on the
+    // latest one for a moment, unless the reader scrolls first.
+    if (messages && toLatest) {
+      const pin = () => (messages.scrollTop = messages.scrollHeight);
+      const settle = new ResizeObserver(pin);
+      for (const child of messages.children) settle.observe(child);
+      const stop = () => settle.disconnect();
+      setTimeout(stop, 1200);
+      for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) messages.addEventListener(type, stop, { once: true, passive: true });
+    }
     if (account && !changing) dialog.scrollTop = accountScroll;
     if (focusKey) {
       const next = dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>(

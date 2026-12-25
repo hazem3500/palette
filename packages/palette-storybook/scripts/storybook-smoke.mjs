@@ -113,6 +113,32 @@ for (const size of sizes) {
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (wide > 1) errors.push(`scrolls sideways by ${wide}px`);
       }
+      // A thread's header actions must not sit on its words, and a phone's sheet opens on the whole latest comment.
+      if (view === "story") {
+        const thread = await page.evaluate(() => {
+          const host = document.querySelector("[data-branch-comments]");
+          const dialog = host?.shadowRoot?.querySelector(".dialog:not(.account-dialog)");
+          const head = dialog?.querySelector(":scope > .dialog-head");
+          const list = dialog?.querySelector(".messages");
+          if (!head || !list || !head.getClientRects().length) return [];
+          const found = [];
+          const box = list.getBoundingClientRect();
+          const actions = [...head.querySelectorAll("button")].filter((button) => button.getClientRects().length).map((button) => button.getBoundingClientRect());
+          for (const text of list.querySelectorAll(".message-text")) {
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            for (const line of range.getClientRects()) {
+              if (line.bottom <= box.top + 1 || line.top >= box.bottom - 1) continue;
+              if (actions.some((a) => Math.min(line.right, a.right) - Math.max(line.left, a.left) > 2 && Math.min(line.bottom, a.bottom) - Math.max(line.top, a.top) > 2))
+                found.push(`thread header covers “${text.textContent.trim().slice(0, 30)}”`);
+            }
+          }
+          if (host.classList.contains("mobile-sheet") && list.scrollHeight - list.clientHeight - list.scrollTop > 2)
+            found.push(`phone thread opens ${Math.round(list.scrollHeight - list.clientHeight - list.scrollTop)}px above its latest comment`);
+          return [...new Set(found)];
+        });
+        errors.push(...thread);
+      }
       // A pin must not sit on the demo site's words ("Ne[TR]port"): anchors in lib/fixtures.ts keep clear of text.
       if (view === "story") {
         const covered = await page.evaluate(() => {
