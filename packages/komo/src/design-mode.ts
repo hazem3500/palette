@@ -379,8 +379,9 @@ export function createDesignMode(options: DesignModeOptions) {
     const tag = up?.tagName.toLowerCase() ?? "";
     // Beside a spoken name the parent is an up-arrow icon button with the heading's other
     // actions; otherwise it leads the selector as a word ("section / div").
-    if (called) heading.insertBefore(parent, identity.nextSibling);
-    else identity.prepend(parent);
+    // Move it only when it changes place: moving a focused button drops keyboard focus.
+    if (called) { if (identity.nextSibling !== parent) heading.insertBefore(parent, identity.nextSibling); }
+    else if (identity.firstChild !== parent) identity.prepend(parent);
     parent.replaceChildren(called ? icon("arrow") : tag);
     parent.title = `Select parent ${tag}`;
     parent.setAttribute("aria-label", parent.title);
