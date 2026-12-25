@@ -93,9 +93,8 @@ describe("design mode preview inspector", () => {
 
   it("leads the inspector heading with a spoken name and keeps the selector beside it", () => {
     const name = () => shadow.querySelector<HTMLElement>(".design-inspector__name")!;
-    expect(name().hidden).toBe(true);
+    expect(name().textContent).toBe("");
     pointer("pointerdown", button);
-    expect(name().hidden).toBe(false);
     expect(name().textContent).toBe("Hero");
     expect(shadow.querySelector(".design-inspector__identity")?.hasAttribute("data-named")).toBe(true);
     expect(shadow.querySelector(".design-inspector__target")?.textContent).toBe("button#hero");
@@ -106,7 +105,7 @@ describe("design mode preview inspector", () => {
     // An element with no readable name keeps just its selector.
     const bare = document.querySelector("#nested strong")!;
     pointer("pointerdown", bare);
-    expect(name().hidden).toBe(true);
+    expect(name().textContent).toBe("");
     expect(shadow.querySelector(".design-inspector__identity")?.hasAttribute("data-named")).toBe(false);
   });
 

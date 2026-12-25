@@ -92,7 +92,6 @@ export function createDesignMode(options: DesignModeOptions) {
   parent.hidden = true;
   // What a person would call the element; the selector below it is for developers.
   const name = el("span", "design-inspector__name");
-  name.hidden = true;
   const title = el("span", "design-inspector__target");
   // Focus falls back here, never to Exit, when the control that had it is gone after a redraw.
   title.tabIndex = -1;
@@ -361,7 +360,7 @@ export function createDesignMode(options: DesignModeOptions) {
       if (views) controls.append(views.empty);
       title.textContent = "Select an element";
       subtitle.textContent = "";
-      name.hidden = true;
+      name.textContent = "";
       identity.removeAttribute("data-named");
       parent.hidden = true;
       renderQuick();
@@ -371,7 +370,6 @@ export function createDesignMode(options: DesignModeOptions) {
     title.textContent = selector;
     const called = friendlyName(selected);
     name.textContent = called;
-    name.hidden = !called;
     identity.toggleAttribute("data-named", !!called);
     subtitle.textContent = selected.localName === "iframe"
       ? "Frame only · contents are isolated"

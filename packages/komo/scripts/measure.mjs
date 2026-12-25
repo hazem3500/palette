@@ -244,7 +244,10 @@ await writeFile(
 // 257,500 -> 263,500: inline-first review. Pins and open threads that follow the page, the phone thread
 // sheet, resolving several pins at once and a light theme that follows the host all run at mount with
 // the pins they draw (~6 KB gzip together), so they can't move to an on-demand chunk.
-if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
+// 263,500 -> 263,600: the Storybook review fixes. A thread's scroll fade is an overlay under the author
+// line instead of a mask over everything, and friendlyName names the inspected element (263,480 -> 263,509
+// measured on Boat against d70a462), plus CI margin.
+if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_600)
   throw new Error("Palette exceeds its core production consumer bundle budget.");
 // The inline-text feature adds a small button/state bridge to the optional
 // Design mode entry. Its editor remains a separate on-demand chunk below.
@@ -283,7 +286,9 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,893 -> 9,894: the quick bar skips its pointer read while a handle is held (+1 measured).
 // 9,894 -> 9,895: the quick bar skips text it cannot measure (+1 measured).
 // 9,895 -> 9,915: corner handles name their keys and answer Enter, the Margins chip and Snap button get 44px phone hit areas, and Escape lands on the inspector title (9,894 -> 9,912 measured, +18).
-if (report.optionalDesignMode.gzip > 9_915)
+// 9,915 -> 10,050: the inspector heading leads with the element's spoken name and keeps the selector
+// beneath it (9,816 -> 9,978 measured on Boat against d70a462), plus CI margin.
+if (report.optionalDesignMode.gzip > 10_050)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
