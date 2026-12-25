@@ -247,7 +247,10 @@ await writeFile(
 // 263,500 -> 263,600: the Storybook review fixes. A thread's scroll fade is an overlay under the author
 // line instead of a mask over everything, and friendlyName names the inspected element (263,480 -> 263,509
 // measured on Boat against d70a462), plus CI margin.
-if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_600)
+// 263,600 -> 263,900: the design re-review fixes. A phone thread opens on its latest comment and keeps the
+// comment list's dark surface, the open list replaces the connection toast with its own error state, and the
+// light toolbar fills the active tool (263,509 -> 263,721 measured on Boat at 5cacf3a), plus CI margin.
+if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_900)
   throw new Error("Palette exceeds its core production consumer bundle budget.");
 // The inline-text feature adds a small button/state bridge to the optional
 // Design mode entry. Its editor remains a separate on-demand chunk below.
