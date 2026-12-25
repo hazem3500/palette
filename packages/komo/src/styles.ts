@@ -1906,7 +1906,9 @@ textarea {
 .account .approved-site-add input { width: 0; min-width: 0; flex: 1; font-size: 13px; padding: 8px 10px; }
 .approved-site-add > button { flex-shrink: 0; padding: 0 12px; }
 .approved-sites-body > .account-usage-status:empty { display: none; }
-.account-usage { min-height: 144px; box-sizing: border-box; align-content: start; display: grid; gap: 14px; padding: 16px; border-radius: 14px; background: #ffffff05; box-shadow: inset 0 0 0 1px #ffffff09; }
+/* The loading skeleton holds a hosted plan's height; loaded, the card fits its content. */
+.account-usage[aria-busy="true"] { min-height: 144px; }
+.account-usage { box-sizing: border-box; align-content: start; display: grid; gap: 14px; padding: 16px; border-radius: 14px; background: #ffffff05; box-shadow: inset 0 0 0 1px #ffffff09; }
 .account-usage h3 { line-height: 18px; margin: 0; font-size: 12px; font-weight: 500; color: #aaa; }
 .usage-skeleton { display: block; height: 10px; border-radius: 4px; background: #ffffff0b; }
 .usage-skeleton-heading { height: 18px; display: flex; align-items: center; }
@@ -2229,6 +2231,12 @@ textarea {
    Background mode keeps the viewport column and overlay. */
 :host([data-sidebar="edge"]) .edge-sidebar:has(> .account-layer) {
   overflow: visible;
+  /* The card stands alone: no second, differently sized panel behind it. */
+  background: transparent;
+  box-shadow: none;
+}
+:host([data-sidebar="edge"]) .edge-sidebar:has(> .account-layer) > :not(.account-layer) {
+  visibility: hidden;
 }
 :host([data-sidebar="edge"]) .edge-sidebar > .account-layer {
   position: absolute;

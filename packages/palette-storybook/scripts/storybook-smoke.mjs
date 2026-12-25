@@ -161,6 +161,28 @@ for (const size of sizes) {
         });
         errors.push(...sliced);
       }
+      // The account or setup card over the floating sidebar stands alone: no second panel of another height behind it.
+      if (view === "story") {
+        const behind = await page.evaluate(() => {
+          const sidebar = document.querySelector("[data-branch-comments]")?.shadowRoot?.querySelector(".edge-sidebar:has(> .account-layer)");
+          if (!sidebar) return null;
+          const style = getComputedStyle(sidebar);
+          const painted = !/^(transparent|rgba\(.*,\s*0\))$/.test(style.backgroundColor) || style.boxShadow !== "none";
+          const shown = [...sidebar.children].filter((child) => !child.classList.contains("account-layer") && child.checkVisibility({ visibilityProperty: true }) && child.getBoundingClientRect().height > 0);
+          return painted || shown.length ? `the card sits on a second panel (${shown.map((child) => child.className.split(" ")[0]).join(", ") || "sidebar surface"})` : null;
+        });
+        if (behind) errors.push(behind);
+      }
+      // A loaded usage card fits its rows: no empty band under the last one.
+      if (view === "story") {
+        const slack = await page.evaluate(() => {
+          const card = document.querySelector("[data-branch-comments]")?.shadowRoot?.querySelector('.account-usage[aria-busy="false"]');
+          const last = card && [...card.children].filter((child) => child.getClientRects().length).at(-1);
+          if (!last) return 0;
+          return card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom) - last.getBoundingClientRect().bottom;
+        });
+        if (slack > 8) errors.push(`usage card leaves ${Math.round(slack)}px empty under its last row`);
+      }
       // A pin must not sit on the demo site's words ("Ne[TR]port"): anchors in lib/fixtures.ts keep clear of text.
       if (view === "story") {
         const covered = await page.evaluate(() => {
