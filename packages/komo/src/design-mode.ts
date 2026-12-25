@@ -8,6 +8,7 @@ import { drawHighlight, watchHighlight } from "./highlight.js";
 import { handleHeld } from "./design-hold.js";
 import { clientPoint, isHTMLElement, onFrame, screenRect } from "./frame-target.js";
 import { componentAdapter } from "./component-adapters.js";
+import { friendlyName } from "./element-label.js";
 import type { Control, PanelContext } from "./design-panel.js";
 import type { InlineTextTools } from "./inline-text-editor.js";
 import type { DesignSystem } from "./design-system.js";
@@ -89,6 +90,9 @@ export function createDesignMode(options: DesignModeOptions) {
   back.addEventListener("click", () => returnAction?.run());
   const parent = action("design-inspector__parent");
   parent.hidden = true;
+  // What a person would call the element; the selector below it is for developers.
+  const name = el("span", "design-inspector__name");
+  name.hidden = true;
   const title = el("span", "design-inspector__target");
   // Focus falls back here, never to Exit, when the control that had it is gone after a redraw.
   title.tabIndex = -1;
@@ -97,7 +101,7 @@ export function createDesignMode(options: DesignModeOptions) {
   close.setAttribute("aria-label", "Close inspector");
   close.append(icon("close"));
   const identity = el("div", "design-inspector__identity");
-  identity.append(parent, title, subtitle);
+  identity.append(parent, name, title, subtitle);
   const grab = action("design-inspector__grab");
   grab.ariaLabel = "Dismiss inspector sheet";
   grab.tabIndex = -1;
@@ -357,12 +361,18 @@ export function createDesignMode(options: DesignModeOptions) {
       if (views) controls.append(views.empty);
       title.textContent = "Select an element";
       subtitle.textContent = "";
+      name.hidden = true;
+      identity.removeAttribute("data-named");
       parent.hidden = true;
       renderQuick();
       return;
     }
-    const identity = `${selected.tagName.toLowerCase()}${selected.id ? `#${selected.id}` : ""}`;
-    title.textContent = identity;
+    const selector = `${selected.tagName.toLowerCase()}${selected.id ? `#${selected.id}` : ""}`;
+    title.textContent = selector;
+    const called = friendlyName(selected);
+    name.textContent = called;
+    name.hidden = !called;
+    identity.toggleAttribute("data-named", !!called);
     subtitle.textContent = selected.localName === "iframe"
       ? "Frame only · contents are isolated"
       : (selected.classList.length ? `.${[...selected.classList].slice(0, 2).join(".")}` : "");

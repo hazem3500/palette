@@ -30,21 +30,27 @@ export function comment(body: string, author: Identity, ago: number, extra: Part
   return { id: `c${++seq}`, body, author, createdAt: Date.now() - ago, editedAt: null, reactions: {}, ...extra };
 }
 
-/** Where pins sit on the demo site: an element id and a point inside it. */
+/**
+ * Where pins sit on the demo site: an element id and a point inside it as fractions of
+ * its box. A pin hangs above and to the right of its point, so the points sit on the
+ * top edge or in empty corners: no pin lands on a headline, a button label or a number
+ * (the smoke check measures it). Arabic pages mirror x, because their text starts on the right.
+ */
 export const anchors = {
-  hero: ["#hero-title", 0.92, 0.2],
-  cta: ["#cta", 0.5, 0.5],
+  hero: ["#hero-title", 0.9, -0.3],
+  cta: ["#cta", 1, 0],
   revenue: ["#kpi-revenue", 0.85, 0.25],
   customers: ["#kpi-customers", 0.85, 0.25],
   churn: ["#kpi-churn", 0.85, 0.25],
   chart: ["#chart", 0.9, 0.12],
   plan: ["#plan", 0.8, 0.2],
-  row: ["#row-3", 0.75, 0.5],
+  row: ["#row-3", 0.99, 0.5],
 } as const;
 export type AnchorName = keyof typeof anchors;
 
-export function thread(id: string, where: AnchorName, comments: Comment[], extra: Partial<Thread> = {}): Thread {
-  const [selector, x, y] = anchors[where];
+export function thread(id: string, where: AnchorName, comments: Comment[], extra: Partial<Thread> = {}, rtl = false): Thread {
+  const [selector, at, y] = anchors[where];
+  const x = rtl ? 1 - at : at;
   return {
     id,
     page: "/",
@@ -77,18 +83,19 @@ export const LONG_WORD = "Supercalifragilisticexpialidocious-enterprise-customer
 export function pageThreads(language: Language = "en"): Thread[] {
   resetIds();
   if (language === "ar") {
+    const mirrored = (id: string, where: AnchorName, comments: Comment[], extra: Partial<Thread> = {}) => thread(id, where, comments, extra, true);
     return [
-      thread("t-hero", "hero", [
+      mirrored("t-hero", "hero", [
         comment("العنوان طويل قليلًا على الهاتف. هل يمكننا حذف «لكل فريق»؟", people.layla, 2 * hour),
         comment("موافق، لنجرّب النسخة الأقصر.", people.omar, hour, { reactions: { "👍": ["layla", "alex"] } }),
       ]),
-      thread("t-cta", "cta", [comment("يجب أن يستخدم هذا الزر اللون الأساسي، فهو يبدو ثانويًا الآن.", people.omar, 90 * minute)]),
-      thread("t-chart", "chart", [
+      mirrored("t-cta", "cta", [comment("يجب أن يستخدم هذا الزر اللون الأساسي، فهو يبدو ثانويًا الآن.", people.omar, 90 * minute)]),
+      mirrored("t-chart", "chart", [
         comment("وسيلة الإيضاح تغطي العمود الأخير عند عرض ١٢٨٠ بكسل.", people.layla, 15 * minute),
         comment("أراها أيضًا. هل ننقلها فوق الرسم البياني؟", people.omar, 10 * minute),
         comment("نعم من فضلك.", people.alex, 5 * minute),
       ]),
-      thread("t-row", "row", [comment("لون شارة الحالة لا يطابق نظام التصميم.", people.layla, 4 * minute)]),
+      mirrored("t-row", "row", [comment("لون شارة الحالة لا يطابق نظام التصميم.", people.layla, 4 * minute)]),
     ];
   }
   return [

@@ -3,7 +3,7 @@
   --spec-bg: #fafafa;
   --spec-card: #fff;
   --spec-ink: #1a1a1a;
-  --spec-dim: #5c5c5c;
+  --spec-dim: #525252;
   --spec-line: #e6e6e6;
   --spec-code: #f1f0ee;
   --spec-accent: #6d4fc2;
@@ -12,7 +12,7 @@
   --spec-bg: #141414;
   --spec-card: #1d1d1d;
   --spec-ink: #ececec;
-  --spec-dim: #a3a3a3;
+  --spec-dim: #bcbcbc;
   --spec-line: #2c2c2c;
   --spec-code: #262626;
   --spec-accent: #c8b5f4;
@@ -76,13 +76,16 @@ body:has(.spec) {
 .spec-swatch figcaption {
   display: grid;
   gap: 2px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .spec-swatch small,
 .spec-count,
 .spec-dim {
   color: var(--spec-dim);
-  font-size: 12px;
+  font-size: 13px;
+}
+.spec-swatch code {
+  font-size: 13px;
 }
 .spec-chip,
 .spec-accent {

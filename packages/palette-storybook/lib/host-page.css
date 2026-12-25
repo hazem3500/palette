@@ -173,7 +173,10 @@ body {
     display: none;
   }
   .nw-main {
-    padding: 24px 16px 160px;
+    padding: 40px 16px 160px;
+  }
+  .nw-hero {
+    row-gap: 40px;
   }
   .nw-grid {
     grid-template-columns: 1fr;

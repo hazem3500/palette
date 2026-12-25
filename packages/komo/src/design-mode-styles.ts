@@ -36,6 +36,15 @@ export const designModeStyles = `
 .design-inspector__parent { flex:0 99 auto; min-width:4ch; overflow:hidden; text-overflow:ellipsis; margin-left:-6px; padding:2px 6px; border-radius:7px; color:#909090; font-size:15px; font-weight:500; }
 .design-inspector__parent::after { content:'/'; margin-left:6px; color:#555; }
 .design-inspector__target { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; }
+.design-inspector__name { order:-1; flex:1 1 100%; min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; line-height:1.3; }
+.design-inspector__name[hidden] { display:none; }
+/* A named element: the spoken name on its own line, the selector (in full) and classes beneath it. */
+.design-inspector__identity[data-named] { flex-wrap:wrap; column-gap:6px; row-gap:0; }
+.design-inspector__identity[data-named] .design-inspector__target { flex:0 1 auto; color:#909090; font-weight:400; font-size:12px; }
+.design-inspector__identity[data-named] small { font-size:12px; }
+.design-inspector[data-tokens] .design-inspector__identity[data-named] { flex-wrap:nowrap; }
+.design-inspector[data-tokens] .design-inspector__name { display:none; }
+.design-inspector[data-tokens] .design-inspector__identity[data-named] .design-inspector__target { color:#fff; font-weight:600; font-size:15px; }
 .design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
 .design-inspector__back,.design-inspector__close,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
 .design-inspector__back svg,.design-inspector__close svg,.design-inspector__actions svg { width:16px; height:16px; }

@@ -98,8 +98,8 @@ export function hostPage(language: Language = "en"): HTMLElement {
       { class: "nw-kpis" },
       ...t.kpis.map(([label, value, delta], i) =>
         h(
-          "div",
-          { class: "nw-card", id: ["kpi-revenue", "kpi-customers", "kpi-churn"][i]! },
+          "article",
+          { class: "nw-card", id: ["kpi-revenue", "kpi-customers", "kpi-churn"][i]!, "aria-label": label },
           h("small", {}, label),
           h("strong", {}, value),
           h("em", {}, delta),

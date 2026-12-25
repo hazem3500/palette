@@ -37,3 +37,19 @@ export function namedComponent(name?: string): string | undefined {
   const own = name?.trim().replace(/^(?:ForwardRef|Memo)\((.+)\)$/, "$1");
   return own && !WRAPPER.test(own) ? own : undefined;
 }
+
+/**
+ * A name a reviewer would say out loud, for headings that otherwise show only a selector:
+ * the element's `aria-label` or `alt`, else its id spelled as words (`kpi-customers` reads
+ * "Kpi customers"). Machine-made ids (hashes, `:r1:`, long digit runs) have no name.
+ */
+export function friendlyName(element: Element): string {
+  const own = (element.getAttribute("aria-label") ?? element.getAttribute("alt") ?? "").replace(/\s+/g, " ").trim();
+  if (own) return own.length > 40 ? `${own.slice(0, 39)}…` : own;
+  const id = element.id;
+  if (!id || id.length > 40 || /\d{3,}|^[a-f\d]{6,}$/i.test(id) || !/^[a-z][\w-]*$/i.test(id)) return "";
+  const words = id.replace(/([a-z])([A-Z])/g, "$1 $2").split(/[-_\s]+/).filter(Boolean);
+  if (!words.some((word) => /^[a-z]{3,}$/i.test(word))) return "";
+  const text = words.join(" ").toLowerCase();
+  return `${text[0].toUpperCase()}${text.slice(1)}`;
+}

@@ -814,10 +814,14 @@ ${morphingMenuStyles}
 }
 /* The header floats over the list; back it so scrolled content doesn't show through. */
 .dialog > .dialog-head { background: var(--p-bg); border-radius: 8px; }
-/* Fade whichever edge of the list has more content past it. */
-.messages[data-fade] { mask-image: linear-gradient(to bottom, var(--fade-top, #000), #000 28px, #000 calc(100% - 28px), var(--fade-bottom, #000)); }
-.messages[data-fade~="top"] { --fade-top: transparent; }
-.messages[data-fade~="bottom"] { --fade-bottom: transparent; }
+/* Fade whichever edge of the list has more content past it. An overlay, not a mask, so the author line stays at full strength and only the text under it fades. */
+.messages[data-fade~="top"]::before,
+.messages[data-fade~="bottom"]::after {
+  content: ""; display: block; position: sticky; z-index: 1; height: 28px; margin-inline: calc(var(--palette-inset, 0px) * -1); pointer-events: none;
+}
+.messages[data-fade~="top"]::before { top: 0; margin-bottom: -28px; background: linear-gradient(to top, transparent, var(--p-bg)); }
+.messages[data-fade~="bottom"]::after { bottom: 0; margin-top: -28px; background: linear-gradient(to bottom, transparent, var(--p-bg)); }
+.messages > .message > .row { position: relative; z-index: 2; }
 .comment-menu {
   position: relative;
 }

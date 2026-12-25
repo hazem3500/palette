@@ -74,6 +74,8 @@ const started = performance.now();
 for (const size of sizes) {
   for (const mode of modes) {
     const context = await browser.newContext({ ...size, deviceScaleFactor: 1, colorScheme: mode, reducedMotion: "reduce" });
+    // A full Chrome asks for /favicon.ico on its first page and logs a 404; the Storybook has none and needs none.
+    await context.route("**/favicon.ico", (route) => route.fulfill({ status: 204 }));
     await context.addInitScript(() => {
       class EyeDropper {
         open() {
@@ -107,6 +109,30 @@ for (const size of sizes) {
       if (view === "story") {
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
         if (wide > 1) errors.push(`scrolls sideways by ${wide}px`);
+      }
+      // A pin must not sit on the demo site's words ("Ne[TR]port"): anchors in lib/fixtures.ts keep clear of text.
+      if (view === "story") {
+        const covered = await page.evaluate(() => {
+          const sr = document.querySelector("[data-branch-comments]")?.shadowRoot;
+          const app = document.querySelector("#app");
+          if (!sr || !app) return [];
+          const pins = [...sr.querySelectorAll(".pins .pin")].filter((pin) => pin.getClientRects().length).map((pin) => pin.getBoundingClientRect());
+          const found = new Set();
+          const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (!node.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const text of range.getClientRects())
+              for (const pin of pins) {
+                const across = Math.min(text.right, pin.right) - Math.max(text.left, pin.left);
+                const down = Math.min(text.bottom, pin.bottom) - Math.max(text.top, pin.top);
+                if (across > 2 && down > 2) found.add(`pin covers “${node.textContent.trim().slice(0, 30)}”`);
+              }
+          }
+          return [...found];
+        });
+        errors.push(...covered);
       }
       // Axe reads open shadow roots, so the widget is checked along with the demo page.
       await page.evaluate(axeSource);

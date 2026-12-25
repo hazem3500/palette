@@ -91,6 +91,25 @@ describe("design mode preview inspector", () => {
     expect(button.style.color).toBe("");
   });
 
+  it("leads the inspector heading with a spoken name and keeps the selector beside it", () => {
+    const name = () => shadow.querySelector<HTMLElement>(".design-inspector__name")!;
+    expect(name().hidden).toBe(true);
+    pointer("pointerdown", button);
+    expect(name().hidden).toBe(false);
+    expect(name().textContent).toBe("Hero");
+    expect(shadow.querySelector(".design-inspector__identity")?.hasAttribute("data-named")).toBe(true);
+    expect(shadow.querySelector(".design-inspector__target")?.textContent).toBe("button#hero");
+    button.setAttribute("aria-label", "Start the tour");
+    pointer("pointerdown", document.querySelector("#label")!);
+    pointer("pointerdown", button);
+    expect(name().textContent).toBe("Start the tour");
+    // An element with no readable name keeps just its selector.
+    const bare = document.querySelector("#nested strong")!;
+    pointer("pointerdown", bare);
+    expect(name().hidden).toBe(true);
+    expect(shadow.querySelector(".design-inspector__identity")?.hasAttribute("data-named")).toBe(false);
+  });
+
   it("keeps a selected target solid while prospective hover leaves its controls and edits intact", () => {
     const label = document.querySelector<HTMLElement>("#label")!;
     vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 30, 200, 40));
