@@ -135,6 +135,8 @@ export function avatarSrc(user: Identity) {
 }
 export function avatar(user: Identity) {
   const node = el("span", "avatar", initials(user.name));
+  // Decoration: every control or row that shows one also names the person.
+  node.setAttribute("aria-hidden", "true");
   applyAccent(node, user.accentColor);
   const src = avatarSrc(user);
   if (src) {

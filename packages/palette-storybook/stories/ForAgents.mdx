@@ -1,0 +1,60 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="For agents" />
+
+# For agents
+
+How this Storybook is put together, so you can add a story or build Palette UI from it. It lives in `packages/palette-storybook/`, a private workspace package: nothing here reaches the npm package or its browser bundles.
+
+## How a widget story works
+
+Each widget story mounts the **real** widget from `packages/komo/src` on a small demo site, against an **in-memory Palette server**. Nothing touches the network.
+
+<table>
+  <thead>
+    <tr><th>File</th><th>What it does</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>lib/host-page.ts</code> (+ <code>.css</code>)</td><td>The demo site, "Northwind", in English or Arabic (<code>dir="rtl"</code>). Its element ids (<code>#hero-title</code>, <code>#cta</code>, <code>#kpi-revenue</code>, <code>#chart</code>, <code>#row-3</code>, …) are what threads anchor to.</td></tr>
+    <tr><td><code>lib/fixtures.ts</code></td><td>People, threads and comments in the API's own shapes (<code>Thread</code>, <code>Comment</code>, <code>Identity</code> from <code>packages/komo/src/types.ts</code>): <code>pageThreads()</code>, <code>richThread()</code>, <code>manyThreads(n)</code>, <code>longThread()</code>. Times are relative to mount, so ages read the same.</td></tr>
+    <tr><td><code>lib/fake-api.ts</code></td><td>The server behind <code>window.fetch</code> for <code>https://palette.storybook.test/api/</code>: <code>/me</code>, <code>/config</code>, <code>/threads</code> and their writes, reactions, comment images, <code>/usage</code>, <code>/project…</code>, <code>/workspace</code>. <code>network</code> makes it <code>online</code>, <code>pending</code> (loading), <code>error</code> (500) or <code>offline</code>.</td></tr>
+    <tr><td><code>lib/palette.ts</code></td><td><code>renderScene(&#123; threads, user, network, options, act &#125;)</code> builds the page, seeds the server and session, calls <code>initPalette</code>, then runs <code>act(ui)</code> to drive the widget into the story's state. <code>Ui</code> finds things inside the shadow root: <code>find(selector)</code>, <code>press(name)</code>, <code>type(field, text)</code>, <code>tap(selector)</code>, <code>key(key)</code>.</td></tr>
+    <tr><td><code>lib/tokens.ts</code></td><td>Reads tokens from the widget's real stylesheets for Foundations. Never retype a value.</td></tr>
+    <tr><td><code>.storybook/preview.tsx</code></td><td>Installs the fake server and the EyeDropper stub, the Mode (light/dark) and Motion (reduced) toolbars, and destroys the last widget before every story.</td></tr>
+  </tbody>
+</table>
+
+## Add a story
+
+```ts
+// stories/Thread.stories.ts
+export const Edited: Story = {
+  render: renderScene({
+    threads: () => [richThread()],
+    act: async (ui) => {
+      (await ui.find('.pin[data-thread="t-chart"]')).click();
+      await ui.find(".dialog");
+    },
+  }),
+};
+```
+
+1. Put it under the right root: **Foundations**, **Widget/&lt;part&gt;**, **States** or **Flows**. Story ids are links, so keep names stable.
+2. Use `widgetArgs` and `widgetArgTypes` so Controls show accent, theme, pin size and language, never raw objects.
+3. Cover the real states where they apply: loading, empty, error, long text, Arabic right to left, focus.
+4. If `act` can't reach its state it logs an error, and the smoke check fails. Don't hide a widget bug in a story: fix it in `packages/komo/src`.
+5. Never call the native EyeDropper. The preview stubs it; never click the eyedropper button in an `act`.
+
+## Run the checks
+
+On Boat, from the repo root:
+
+```sh
+pnpm install
+pnpm --filter palette-storybook build-storybook
+pnpm --filter palette-storybook exec playwright-core install --with-deps chromium-headless-shell
+pnpm --filter palette-storybook smoke -- --shots shots          # every story, 1280 + 390, light + dark, axe
+pnpm --filter palette-storybook diff -- <main-shots> shots diffs  # pixel diff against main's shots
+```
+
+The smoke check fails on console errors, thrown errors, an empty render, sideways scroll or any serious or critical axe violation (the widget's shadow root included). Its only exception: axe's label-in-name rule ignores avatar initials and key hints a control declares in `aria-keyshortcuts`. `--only <id-part>` runs a subset. Pull requests run both in `.github/workflows/storybook.yml`, and the job summary lists the stories whose pixels changed; main publishes the build as `ghcr.io/hazem3500/storybook-palette`.

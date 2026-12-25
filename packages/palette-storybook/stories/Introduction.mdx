@@ -1,0 +1,73 @@
+import { Meta, Canvas, Source } from "@storybook/addon-docs/blocks";
+import * as Toolbar from "./Toolbar.stories";
+import * as Thread from "./Thread.stories";
+import * as Drawer from "./Drawer.stories";
+import * as Composer from "./Composer.stories";
+import { Glance } from "../lib/Glance.tsx";
+
+<Meta title="Introduction" />
+
+# Palette
+
+Comments for your website. Point at an element, mark an area, and leave feedback your team can reply to, resolve, or copy into a coding agent. Every personal app embeds it; this Storybook shows the real widget, mounted on a small demo site against an in-memory server.
+
+<Canvas of={Toolbar.Idle} story={{ height: "520px" }} />
+
+## At a glance
+
+<Glance />
+
+<div className="sb-glance-grid">
+  <Canvas of={Thread.Conversation} story={{ height: "460px" }} />
+  <Canvas of={Composer.Typing} story={{ height: "460px" }} />
+  <Canvas of={Drawer.FewComments} story={{ height: "460px" }} />
+</div>
+
+## Install
+
+```sh
+npm install @hazem3500/palette
+```
+
+Palette has no hosted default: comments go to a Palette server you run, and every install sets `endpoint` to it (`npx @hazem3500/palette init --node` or `--self-host` starts one).
+
+<Source
+  language="js"
+  dark
+  code={`import { initPalette } from '@hazem3500/palette';
+initPalette({
+  endpoint: 'https://palette.example.com',
+  project: 'YOUR_PROJECT_KEY',
+});`}
+/>
+
+With React 18.2 or 19, call the hook once near your app root:
+
+<Source
+  language="tsx"
+  dark
+  code={`'use client';
+import { usePalette } from '@hazem3500/palette/react';
+
+export function Palette() {
+  usePalette({ endpoint: 'https://palette.example.com', project: 'YOUR_PROJECT_KEY' });
+  return null;
+}`}
+/>
+
+## What lives where
+
+<table>
+  <thead>
+    <tr><th>Section</th><th>What it shows</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Foundations</td><td>Colours, type, radius, shadows and motion, read from the widget's own CSS and motion modules.</td></tr>
+    <tr><td>Widget</td><td>The toolbar, pins, an open thread, the composer, the comment drawer, Design mode, the account panel and shortcut help.</td></tr>
+    <tr><td>States</td><td>Loading, server error, offline, an empty project and signed out.</td></tr>
+    <tr><td>Flows</td><td>First-run onboarding.</td></tr>
+    <tr><td>For agents</td><td>How the stories and fixtures are organised, and how to check them.</td></tr>
+  </tbody>
+</table>
+
+Every widget story has the same controls: the reviewer's **accent**, Palette's **theme** option, the **pin size** and the demo site's **language** (English, or Arabic right to left). The toolbar's **Mode** switches the page between light and dark; **Motion** previews reduced motion.

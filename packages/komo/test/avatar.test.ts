@@ -71,3 +71,7 @@ it("keeps the initial for guests and for unsafe or throwing resolvers", () => {
   });
   expect(avatar(google).textContent).toBe("AL");
 });
+
+it("hides the initials from assistive tech, since every control that shows one names the person", () => {
+  expect(avatar(google).getAttribute("aria-hidden")).toBe("true");
+});

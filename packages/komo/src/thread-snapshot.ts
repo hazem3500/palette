@@ -311,6 +311,8 @@ function thumbnail(url: string, thread: Pick<Thread, "anchor">, context: Snapsho
   const open = el("button", "palette-snapshot");
   open.type = "button";
   open.setAttribute("aria-haspopup", "dialog");
+  // Named on the button too: until the image loads it is hidden, and its alt with it.
+  open.setAttribute("aria-label", alt);
   if (large) open.dataset.large = "";
   open.append(image);
   sources.set(image, {

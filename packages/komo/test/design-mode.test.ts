@@ -91,6 +91,24 @@ describe("design mode preview inspector", () => {
     expect(button.style.color).toBe("");
   });
 
+  it("leads the inspector heading with a spoken name and keeps the selector beside it", () => {
+    const name = () => shadow.querySelector<HTMLElement>(".design-inspector__name")!;
+    expect(name().textContent).toBe("");
+    pointer("pointerdown", button);
+    expect(name().textContent).toBe("Hero");
+    expect(shadow.querySelector(".design-inspector__identity")?.hasAttribute("data-named")).toBe(true);
+    expect(shadow.querySelector(".design-inspector__target")?.textContent).toBe("button#hero");
+    button.setAttribute("aria-label", "Start the tour");
+    pointer("pointerdown", document.querySelector("#label")!);
+    pointer("pointerdown", button);
+    expect(name().textContent).toBe("Start the tour");
+    // An element with no readable name keeps just its selector.
+    const bare = document.querySelector("#nested strong")!;
+    pointer("pointerdown", bare);
+    expect(name().textContent).toBe("");
+    expect(shadow.querySelector(".design-inspector__identity")?.hasAttribute("data-named")).toBe(false);
+  });
+
   it("keeps a selected target solid while prospective hover leaves its controls and edits intact", () => {
     const label = document.querySelector<HTMLElement>("#label")!;
     vi.spyOn(button, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 30, 200, 40));
@@ -331,7 +349,7 @@ describe("design mode preview inspector", () => {
   it("edits leaf text inline, keeps pasted markup as text, and supports undo/reset/comment", async () => {
     const label = document.querySelector<HTMLElement>("#label")!;
     pointer("pointerdown", label);
-    const edit = shadow.querySelector<HTMLButtonElement>("[aria-label='Edit selected text inline']")!;
+    const edit = shadow.querySelector<HTMLButtonElement>("[aria-label='Edit text inline']")!;
     expect(edit.disabled).toBe(false);
     edit.click();
     await vi.waitFor(() => expect(label.getAttribute("contenteditable")).toBe("true"));
@@ -381,7 +399,7 @@ describe("design mode preview inspector", () => {
   it("retains edited text, styles and history through a brief Design exit, with explicit Reset", async () => {
     const label = document.querySelector<HTMLElement>("#label")!;
     pointer("pointerdown", label);
-    shadow.querySelector<HTMLButtonElement>("[aria-label='Edit selected text inline']")!.click();
+    shadow.querySelector<HTMLButtonElement>("[aria-label='Edit text inline']")!.click();
     await vi.waitFor(() => expect(label.getAttribute("contenteditable")).toBe("true"));
     label.firstChild!.textContent = "Edited";
     label.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true }));
@@ -432,7 +450,7 @@ describe("design mode preview inspector", () => {
   });
 
   it("edits text inside nested markup in place without changing its structure", async () => {
-    const edit = () => shadow.querySelector<HTMLButtonElement>("[aria-label='Edit selected text inline']")!;
+    const edit = () => shadow.querySelector<HTMLButtonElement>("[aria-label='Edit text inline']")!;
     const nested = document.querySelector<HTMLElement>("#nested")!;
     const strong = nested.querySelector("strong")!;
     const rich = strong.firstChild as Text;
@@ -472,7 +490,7 @@ describe("design mode preview inspector", () => {
   });
 
   it("edits button and component text but keeps private text read-only", async () => {
-    const edit = () => shadow.querySelector<HTMLButtonElement>("[aria-label='Edit selected text inline']")!;
+    const edit = () => shadow.querySelector<HTMLButtonElement>("[aria-label='Edit text inline']")!;
     const status = () => shadow.querySelector(".design-inspector__status")?.textContent;
     pointer("pointerdown", button);
     edit().click();
@@ -511,7 +529,7 @@ describe("design mode preview inspector", () => {
   it("lets Space reach the text being edited instead of reselecting it", async () => {
     const label = document.querySelector<HTMLElement>("#label")!;
     pointer("pointerdown", label);
-    shadow.querySelector<HTMLButtonElement>("[aria-label='Edit selected text inline']")!.click();
+    shadow.querySelector<HTMLButtonElement>("[aria-label='Edit text inline']")!.click();
     await vi.waitFor(() => expect(label.getAttribute("contenteditable")).toBe("true"));
     const space = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true, composed: true });
     label.dispatchEvent(space);
@@ -522,7 +540,7 @@ describe("design mode preview inspector", () => {
   it("Escape cancels an inline edit first, then exits Design mode", async () => {
     const label = document.querySelector<HTMLElement>("#label")!;
     pointer("pointerdown", label);
-    shadow.querySelector<HTMLButtonElement>("[aria-label='Edit selected text inline']")!.click();
+    shadow.querySelector<HTMLButtonElement>("[aria-label='Edit text inline']")!.click();
     await vi.waitFor(() => expect(label.getAttribute("contenteditable")).toBe("true"));
     label.firstChild!.textContent = "Not saved";
     label.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true }));
@@ -675,7 +693,7 @@ describe("design mode preview inspector", () => {
     // Text edits redo too.
     const label = document.querySelector<HTMLElement>("#label")!;
     pointer("pointerdown", label);
-    shadow.querySelector<HTMLButtonElement>('[aria-label="Edit selected text inline"]')!.click();
+    shadow.querySelector<HTMLButtonElement>('[aria-label="Edit text inline"]')!.click();
     await vi.waitFor(() => expect(label.getAttribute("contenteditable")).toBe("true"));
     label.firstChild!.textContent = "Edited text";
     label.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true }));
@@ -779,7 +797,7 @@ describe("design mode preview inspector", () => {
     pointer("pointerdown", box);
     expect(sections()).toEqual(["Layout", "Fill (empty)", "Border (empty)", "Effects"]);
     expect(shadow.querySelector('[data-property="gap"]')).toBeNull();
-    expect(shadow.querySelector("[aria-label='Edit selected text inline']")).toBeNull();
+    expect(shadow.querySelector("[aria-label='Edit text inline']")).toBeNull();
 
     box.style.display = "flex";
     box.style.border = "2px solid red";
@@ -789,7 +807,7 @@ describe("design mode preview inspector", () => {
 
     pointer("pointerdown", button);
     expect(sections()).toEqual(["Layout", "Typography", "Fill (empty)", "Border (empty)", "Effects"]);
-    expect(shadow.querySelector(".design-section:nth-child(2) [aria-label='Edit selected text inline']")).not.toBeNull();
+    expect(shadow.querySelector(".design-section:nth-child(2) [aria-label='Edit text inline']")).not.toBeNull();
     shadow.querySelector<HTMLButtonElement>('[aria-label="Add fill"]')!.click();
     expect(button.style.backgroundColor).toBe("rgb(255, 255, 255)");
     expect(sections()).toEqual(["Layout", "Typography", "Fill", "Border (empty)", "Effects"]);

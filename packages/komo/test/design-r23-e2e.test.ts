@@ -279,6 +279,30 @@ describe.skipIf(!chrome)("Design mode visual fixes", () => {
     } finally { await page.close(); }
   });
 
+  it("makes a named element's Select parent a 28px icon button beside Close", async () => {
+    const { page, errors } = await open("#hero-title", false);
+    try {
+      const head = await inRoot<{ named: boolean; order: string[]; parent: Box & { svg: boolean } }>(page, `root => {
+        const heading = root.querySelector(".design-inspector__heading");
+        const parent = heading.querySelector(".design-inspector__parent");
+        return {
+          named: !!heading.querySelector(".design-inspector__identity[data-named]"),
+          order: [...heading.children].filter(node => node.getClientRects().length).map(node => node.className.split(" ")[0]),
+          parent: { ...parent.getBoundingClientRect().toJSON(), svg: !!parent.querySelector("svg") },
+        };
+      }`);
+      expect(head.named).toBe(true);
+      // After the name, first of the heading's icon actions (the spacing eye, then Close).
+      expect(head.order[head.order.indexOf("design-inspector__identity") + 1]).toBe("design-inspector__parent");
+      expect(head.order.at(-1)).toBe("design-inspector__close");
+      expect([Math.round(head.parent.right - head.parent.left), Math.round(head.parent.bottom - head.parent.top), head.parent.svg]).toEqual([28, 28, true]);
+      await page.getByRole("button", { name: /^Select parent / }).click();
+      await frames(page);
+      expect(await page.locator(".design-inspector__target").textContent()).not.toBe("h1#hero-title");
+      expect(errors).toEqual([]);
+    } finally { await page.close(); }
+  });
+
   it("keeps displaced pins separately tappable", async () => {
     const { page, errors } = await open("#hero-title", true);
     try {

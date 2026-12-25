@@ -98,10 +98,10 @@ export function selectionMenu(
   root.classList.add("selection-menu");
   const summary = root.querySelector("summary")!;
   summary.className = "selection-trigger";
-  summary.replaceChildren(
-    el("span", "selection-label", choices.find(([key]) => key === value)?.[1]),
-    icon("chevron"),
-  );
+  const current = choices.find(([key]) => key === value)?.[1];
+  summary.replaceChildren(el("span", "selection-label", current), icon("chevron"));
+  // Name the trigger with the choice it shows, e.g. "Sidebar: Floating".
+  if (current) summary.setAttribute("aria-label", `${label}: ${current}`);
   root
     .querySelectorAll<HTMLElement>("[role=menuitem]")
     .forEach((item, index) => {

@@ -43,3 +43,26 @@ it("lays each webhook checkbox out beside its own label", async () => {
     ["account-share", "Enable delivery"],
   ]);
 });
+
+it("scrolls the opened section up inside its scrolling panel, not the page", async () => {
+  const panel = await mount(false);
+  const box = document.createElement("div");
+  box.style.overflowY = "auto";
+  Object.defineProperty(box, "scrollHeight", { value: 900 });
+  Object.defineProperty(box, "clientHeight", { value: 400 });
+  box.scrollTo = vi.fn() as typeof box.scrollTo;
+  box.getBoundingClientRect = () => ({ top: 100 }) as DOMRect;
+  panel.getBoundingClientRect = () => ({ top: 450 }) as DOMRect;
+  box.append(panel);
+  document.body.append(box);
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  vi.useFakeTimers();
+  try {
+    panel.querySelector<HTMLButtonElement>(".account-sites-summary")!.click();
+    vi.advanceTimersByTime(300);
+    expect(box.scrollTo).toHaveBeenCalledWith({ top: 342, behavior: "auto" });
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

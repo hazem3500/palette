@@ -27,7 +27,7 @@ const css = `.palette-shortcuts{box-sizing:border-box;width:min(720px,calc(100vw
 .palette-shortcuts [hidden]{display:none}
 .palette-shortcuts .palette-kbd{align-items:center;gap:4px}
 .palette-shortcuts__row kbd{box-sizing:border-box;display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;font-size:11px;line-height:1}
-.palette-shortcuts .palette-kbd span,.palette-shortcuts p{color:color-mix(in oklab,var(--mm-ink) 55%,transparent)}
+.palette-shortcuts .palette-kbd span,.palette-shortcuts p{color:color-mix(in oklab,var(--mm-ink) 62%,transparent)}
 .palette-shortcuts p{column-span:all;margin:4px 0 0;font-size:11px}
 @media (prefers-reduced-motion:reduce){.palette-shortcuts[open]{animation:none}}
 @media (pointer:coarse){.palette-shortcuts__close{width:44px;height:44px}}`;

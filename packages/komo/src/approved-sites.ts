@@ -62,6 +62,8 @@ export async function approvedSites(
     count,
     icon("chevron")
   );
+  // Named by what it shows, so the site count is read too.
+  toggle.removeAttribute("aria-label");
   toggle.setAttribute("aria-expanded", "false");
   const reveal = el("div", "approved-sites-reveal");
   reveal.id = `approved-sites-${crypto.randomUUID()}`;

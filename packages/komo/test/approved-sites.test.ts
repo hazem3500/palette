@@ -111,6 +111,8 @@ describe("approved sites editor", () => {
     expect(editor.dataset.open).toBe("false");
     expect(toggle(editor).getAttribute("aria-expanded")).toBe("false");
     expect(toggle(editor).textContent).toContain("2");
+    // Named by its text, so the count is read along with the label.
+    expect(toggle(editor).hasAttribute("aria-label")).toBe(false);
     expect(
       editor.querySelector<HTMLElement>(".approved-sites-reveal")!.inert
     ).toBe(true);

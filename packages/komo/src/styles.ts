@@ -42,11 +42,12 @@ export const styles: string = `
   --p-field: #ffffff07; --p-fline: #ffffff05; --p-ffocus: #ffffff20; --p-grip: #ffffff38;
   --p-line: #ffffff12; --p-drop: #0005; --p-tb: inset 0 1px 0 #ffffff20, inset 0 0 0 1px #ffffff0c;
 }
-/* Light follows the host page (theme: "auto") or is forced; the review sidebar stays dark. */
-:host(.light:not(.review-open)) {
+/* Light follows the host page (theme: "auto") or is forced. The review sidebar stays dark on
+   purpose, and so does a thread a phone opens from it, so the sheet never flips colour. */
+:host(.light:not(.review-open, .review-sheet)) {
   --mm-surface: #fff; --mm-ink: #1a1a1a;
   --p-bg: #fff; --p-pop: #fff; --p-menu: #fff;
-  --p-ink: #1a1a1a; --p-dim: #6b6b6b; --p-hover: #0000000d; --p-hair: #0000000f;
+  --p-ink: #1a1a1a; --p-dim: #6b6b6b; --p-accent-text: 45%; --p-hover: #0000000d; --p-hair: #0000000f;
   --p-field: #f6f6f5; --p-fline: #0000001a; --p-ffocus: #1a1a1a99; --p-grip: #0000002e;
   --p-line: #0000001a; --p-drop: #00000026; --p-tb: inset 0 0 0 1px #0000001a;
 }
@@ -212,7 +213,7 @@ small {
   justify-content: space-between;
 }
 .muted {
-  color: #77766f;
+  color: var(--p-dim);
 }
 .icon {
   width: 30px;
@@ -307,7 +308,7 @@ small {
 }
 .empty {
   text-align: center;
-  color: #77766f;
+  color: var(--p-dim);
   display: grid;
   justify-items: center;
 }
@@ -712,7 +713,7 @@ ${morphingMenuStyles}
 }
 .message small {
   font-size: 10px;
- color: #8d8d8d; }
+ color: var(--p-dim); }
 .actions > .icon {
   height: 24px;
   width: 24px;
@@ -791,6 +792,10 @@ ${morphingMenuStyles}
   }
   /* Only an open thread's sheet gets the taller grip; a new comment's controls sit right under its top edge. */
   :host(.mobile-sheet) .dialog .comment-drag-handle { height: 44px; }
+  /* The sheet opens partway down a long thread, so its actions get their own row above the
+     messages instead of floating over the text. */
+  :host .dialog[data-sheet] > .dialog-head:not(.thread-pane *) { position: relative; top: 0; right: auto; align-self: stretch; height: 44px; padding: 0 var(--palette-inset); border-radius: 0; background: none; }
+  .dialog[data-sheet] .message:first-child > .row { padding-right: 0; }
   /* Header actions keep their look but get a 44px touch target. */
   :host(.mobile-sheet) .dialog-head .icon { position: relative; }
   :host(.mobile-sheet) .dialog-head .icon::before { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
@@ -814,10 +819,14 @@ ${morphingMenuStyles}
 }
 /* The header floats over the list; back it so scrolled content doesn't show through. */
 .dialog > .dialog-head { background: var(--p-bg); border-radius: 8px; }
-/* Fade whichever edge of the list has more content past it. */
-.messages[data-fade] { mask-image: linear-gradient(to bottom, var(--fade-top, #000), #000 28px, #000 calc(100% - 28px), var(--fade-bottom, #000)); }
-.messages[data-fade~="top"] { --fade-top: transparent; }
-.messages[data-fade~="bottom"] { --fade-bottom: transparent; }
+/* Fade whichever edge of the list has more content past it. An overlay, not a mask, so the author line stays at full strength and only the text under it fades. */
+.messages[data-fade~="top"]::before,
+.messages[data-fade~="bottom"]::after {
+  content: ""; display: block; position: sticky; z-index: 1; height: 28px; margin-inline: calc(var(--palette-inset, 0px) * -1); pointer-events: none;
+}
+.messages[data-fade~="top"]::before { top: 0; margin-bottom: -28px; background: linear-gradient(to top, transparent, var(--p-bg)); }
+.messages[data-fade~="bottom"]::after { bottom: 0; margin-top: -28px; background: linear-gradient(to bottom, transparent, var(--p-bg)); }
+.messages > .message > .row { position: relative; z-index: 2; }
 .comment-menu {
   position: relative;
 }
@@ -1208,7 +1217,10 @@ ${morphingMenuStyles}
 .draft-share:has(:focus-visible) { color: var(--p-ink); }
 /* On desktop an unused reaction button waits for the pointer or keyboard. */
 @media (hover: hover) and (pointer: fine) { .draft-share:hover { color: var(--p-ink); } .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
-.new-comment-composer .draft-image { flex: none; min-height: 32px; color: var(--p-ink); background: var(--p-hover); }
+/* A text button like "+ Add tag", not a tile. */
+.new-comment-composer .draft-image { flex: none; gap: 4px; min-height: 32px; padding: 0 6px; border-radius: 6px; font-size: 12px; color: var(--p-dim); background: none; }
+.new-comment-composer .draft-image::before { content: "+"; }
+.new-comment-composer .draft-image:is(:hover, :focus-visible) { color: var(--p-ink); background: var(--p-hover); }
 .message-text code { padding: 0 3px; border-radius: 3px; background: #8882; }
 .message-text pre { margin: 4px 0; padding: 8px; overflow: auto; border-radius: 6px; background: #8882; white-space: pre; }
 .message-text pre code { padding: 0; background: none; }
@@ -1625,6 +1637,12 @@ textarea {
   color: #cbb9ec;
   box-shadow: inset 0 0 0 1px #ffffff08;
 }
+/* On a light toolbar the active tool gets the same filled pill, tinted with the accent so it reads at a glance. */
+:host(.light:not(.review-open, .review-sheet)) .toolbar .morphing-menu [aria-current] {
+  background: color-mix(in oklab, var(--accent, #c8b5f4) 30%, #fff);
+  color: color-mix(in oklab, var(--accent, #c8b5f4) 45%, #1a1a1a);
+  box-shadow: inset 0 0 0 1px #0000000d;
+}
 :host(.review-open) .panel {
   height: calc(100% - 36px);
   padding-bottom: 0;
@@ -1888,7 +1906,9 @@ textarea {
 .account .approved-site-add input { width: 0; min-width: 0; flex: 1; font-size: 13px; padding: 8px 10px; }
 .approved-site-add > button { flex-shrink: 0; padding: 0 12px; }
 .approved-sites-body > .account-usage-status:empty { display: none; }
-.account-usage { min-height: 144px; box-sizing: border-box; align-content: start; display: grid; gap: 14px; padding: 16px; border-radius: 14px; background: #ffffff05; box-shadow: inset 0 0 0 1px #ffffff09; }
+/* The loading skeleton holds a hosted plan's height; loaded, the card fits its content. */
+.account-usage[aria-busy="true"] { min-height: 144px; }
+.account-usage { box-sizing: border-box; align-content: start; display: grid; gap: 14px; padding: 16px; border-radius: 14px; background: #ffffff05; box-shadow: inset 0 0 0 1px #ffffff09; }
 .account-usage h3 { line-height: 18px; margin: 0; font-size: 12px; font-weight: 500; color: #aaa; }
 .usage-skeleton { display: block; height: 10px; border-radius: 4px; background: #ffffff0b; }
 .usage-skeleton-heading { height: 18px; display: flex; align-items: center; }
@@ -2211,6 +2231,12 @@ textarea {
    Background mode keeps the viewport column and overlay. */
 :host([data-sidebar="edge"]) .edge-sidebar:has(> .account-layer) {
   overflow: visible;
+  /* The card stands alone: no second, differently sized panel behind it. */
+  background: transparent;
+  box-shadow: none;
+}
+:host([data-sidebar="edge"]) .edge-sidebar:has(> .account-layer) > :not(.account-layer) {
+  visibility: hidden;
 }
 :host([data-sidebar="edge"]) .edge-sidebar > .account-layer {
   position: absolute;
@@ -2447,7 +2473,7 @@ ${collapsed} .avatar img { display: none; }
 .message .avatar, .composer.reply-composer > .avatar { width: var(--palette-avatar); height: var(--palette-avatar); }
 .message > .row > .comment-menu > summary { width: var(--palette-action); height: 24px; }
 .message + .message::before { left: 0; right: 0; }
-.message-content { display: grid; grid-template-columns: minmax(0, 1fr) var(--palette-action); align-items: start; gap: 0 var(--palette-gutter); padding-left: calc(var(--palette-avatar) + var(--palette-gutter)); }
+.message-content { display: grid; grid-template-columns: minmax(0, 1fr) minmax(var(--palette-action), auto); align-items: start; gap: 0 var(--palette-gutter); padding-left: calc(var(--palette-avatar) + var(--palette-gutter)); }
 .message-content > * { grid-column: 1; }
 .message-content > .message-text { margin: 3px 0 0; }
 .message-content > .message-reaction { grid-area: 1 / 2; justify-self: center; width: var(--palette-action); }

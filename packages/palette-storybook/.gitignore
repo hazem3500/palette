@@ -1,0 +1,5 @@
+storybook-static/
+shots/
+diffs/
+base-shots/
+smoke-report.txt

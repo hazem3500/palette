@@ -229,7 +229,7 @@ describe("React props inspector bridge", () => {
     controller.setActive(true);
     pointerDown(card);
     await vi.waitFor(() => expect(shadow.querySelector(".design-react-group")).not.toBeNull());
-    const edit = shadow.querySelector<HTMLButtonElement>("[aria-label='Edit selected text inline']")!;
+    const edit = shadow.querySelector<HTMLButtonElement>("[aria-label='Edit text inline']")!;
     expect(edit.disabled).toBe(false);
     edit.click();
     await vi.waitFor(() => expect(card.getAttribute("contenteditable")).toBe("true"));

@@ -1992,7 +1992,10 @@ export function initComments(options: CommentsOptions): CommentsController {
     if (accessError) return fail(reason);
     if (destroyed || (reason instanceof DOMException && reason.name === "AbortError")) return;
     const { kind, title } = connectionIssue(reason);
+    // An open, empty list already says this with its own Try again.
+    if (expanded && !threads.length) return;
     notify(`${title}.`, kind === "server" || kind === "unreachable" ? { label: "Try again", run: retryConnection } : undefined);
+    if (activeNotice) activeNotice.dataset.connection = "";
   }
   async function mutate(action: () => Promise<void>) {
     if (pending) return;
@@ -3008,6 +3011,8 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     render();
   }
+  // A thread a phone opens from the comment list keeps the list's dark surface.
+  let sheetFromList = false;
   function selectThread(thread: Thread, retained = false) {
     if (!retained) cancelThreadRequest();
     cancelPinMove();
@@ -3036,6 +3041,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     error = "";
     mode = false;
     const fromMobileSidebar = compactSidebar && expanded;
+    sheetFromList = fromMobileSidebar;
     if (fromMobileSidebar) toggleExpanded(false);
     const rect = onThreadPage(thread) ? locateAnchor(thread.anchor) : null;
     const view = screenHeight();
@@ -4651,8 +4657,10 @@ export function initComments(options: CommentsOptions): CommentsController {
         `thread-card${selected === thread.id ? " active" : ""}`,
       );
       card.replaceChildren();
-      // The accessible name is enough; a native title would paint a browser tooltip.
+      // The card is named by what it shows (author, age, comment), so screen
+      // readers hear the comment too; a native title would paint a browser tooltip.
       card.removeAttribute("title");
+      card.removeAttribute("aria-label");
       const header = el("div", "row");
       const status = el("span", "card-status");
       header.append(
@@ -4788,6 +4796,8 @@ export function initComments(options: CommentsOptions): CommentsController {
         if (!api.user?.verified)
           empty.append(button("Sign in", openAccount, "secondary"));
       } else if (connection === "Offline" && issue) {
+        // The inline state replaces the connection toast while the list shows it.
+        if (expanded && activeNotice?.dataset.connection === "") dismissNotice(activeNotice);
         empty.append(el("p", "", issue.detail));
         const actions = el("div", "empty-actions");
         if (issue.kind === "site")
@@ -5115,15 +5125,14 @@ export function initComments(options: CommentsOptions): CommentsController {
       if (entries.length) {
         reaction.replaceChildren();
         reaction.classList.add("has-reactions");
-        for (const [emoji, users] of entries)
-          reaction.append(
-            el(
-              "span",
-              "reaction-value",
-              `${emoji}${users.length > 1 ? ` ${users.length}` : ""}`,
-            ),
-          );
-        reaction.setAttribute("aria-label", "Change reactions");
+        const values = entries.map(([emoji, users]) => `${emoji}${users.length > 1 ? ` ${users.length}` : ""}`);
+        for (const value of values) {
+          const span = el("span", "reaction-value", value);
+          // The label below carries the counts, so the visible chips aren't read twice.
+          span.setAttribute("aria-hidden", "true");
+          reaction.append(span);
+        }
+        reaction.setAttribute("aria-label", `Change reactions: ${values.join(", ")}`);
       }
       reaction.setAttribute("aria-haspopup", "menu");
       reaction.setAttribute("aria-expanded", "false");
@@ -5392,8 +5401,13 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     const resizeInput = () => {
       input.style.height = "auto";
-      input.style.height = `${Math.min(128, Math.max(thread ? 34 : 28, input.scrollHeight))}px`;
-      input.style.overflowY = input.scrollHeight > 128 ? "auto" : "hidden";
+      // Cap at whole lines (about 128px), so a long draft never shows a line sliced in half.
+      const style = getComputedStyle(input);
+      const line = parseFloat(style.lineHeight) || 22;
+      const edge = input.offsetHeight - input.clientHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const cap = 128 - ((128 - edge) % line);
+      input.style.height = `${Math.min(cap, Math.max(thread ? 34 : 28, input.scrollHeight))}px`;
+      input.style.overflowY = input.scrollHeight > cap ? "auto" : "hidden";
       positionDialog();
     };
     input.addEventListener("input", resizeInput);
@@ -5602,6 +5616,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         comments: [comment],
       };
       selected = item.id;
+      sheetFromList = false;
       draft = null;
       draftText = draftProposal = "";
       draftTags = [];
@@ -5800,6 +5815,8 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     const dialog = el("section", account ? "dialog account-dialog" : "dialog");
     if (account) dialog.setAttribute("aria-modal", "false");
+    // Marked on the sheet itself, so its layout holds while it fades out after the host's class goes.
+    else dialog.toggleAttribute("data-sheet", host.classList.contains("mobile-sheet"));
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute(
       "aria-label",
@@ -6469,7 +6486,20 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     openingPreview = false;
     const messages = dialog.querySelector(".messages");
-    if (messages) messages.scrollTop = scroll;
+    // A phone's thread sheet shows only part of a long thread: open it on the latest
+    // comment, beside the reply field, the way chats do.
+    const toLatest = changing && !!selected && !draft && !account && isCompactReview(innerWidth, innerHeight);
+    if (messages) messages.scrollTop = toLatest ? messages.scrollHeight : scroll;
+    // Comments can still grow as the sheet settles (tags, images, fonts): stay on the
+    // latest one for a moment, unless the reader scrolls first.
+    if (messages && toLatest) {
+      const pin = () => (messages.scrollTop = messages.scrollHeight);
+      const settle = new ResizeObserver(pin);
+      for (const child of messages.children) settle.observe(child);
+      const stop = () => settle.disconnect();
+      setTimeout(stop, 1200);
+      for (const type of ["wheel", "pointerdown", "keydown"]) messages.addEventListener(type, stop, { once: true, passive: true });
+    }
     if (account && !changing) dialog.scrollTop = accountScroll;
     if (focusKey) {
       const next = dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>(
@@ -7033,7 +7063,9 @@ export function initComments(options: CommentsOptions): CommentsController {
       !account &&
       isCompactReview(innerWidth, innerHeight);
     host.classList.toggle("mobile-composing", composingMobile);
-    host.classList.toggle("mobile-sheet", !designActive && !!selected && !composingMobile && isCompactReview(innerWidth, innerHeight));
+    const mobileSheet = !designActive && !!selected && !composingMobile && isCompactReview(innerWidth, innerHeight);
+    host.classList.toggle("mobile-sheet", mobileSheet);
+    host.classList.toggle("review-sheet", mobileSheet && sheetFromList);
     sidebar.inert = compactSidebar
       ? !expanded || account
       : edgeSidebar

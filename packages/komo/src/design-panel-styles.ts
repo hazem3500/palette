@@ -54,7 +54,7 @@ export const designPanelStyles = `
 .design-field__glyph svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:1.1; }
 .design-field input[type="color"] { flex:none; width:16px; height:16px; margin:0 -2px 0 6px; padding:0; border:0; border-radius:4px; box-shadow:inset 0 0 0 1px #ffffff26; background:none; cursor:pointer; }
 .design-field input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
-.design-field input[type="color"]::-webkit-color-swatch { border:0; border-radius:4px; box-shadow:inset 0 0 0 1px #ffffff26; }
+.design-field input[type="color"]::-webkit-color-swatch { border:0; border-radius:4px; box-shadow:inset 0 0 0 1px #ffffff4d; }
 .design-field input[type="color"]::-moz-color-swatch { border:0; border-radius:4px; }
 .design-field input[data-clear]::-webkit-color-swatch { background:repeating-conic-gradient(#999 0 25%,#eee 0 50%) 0 0/8px 8px!important; }
 .design-box { grid-column:1/-1; min-width:0; }

@@ -79,6 +79,9 @@ describe.skipIf(!chrome)("Design mode review fixes, round 22", () => {
       expect(first, first).toMatch(/^inspector\|.*\|false$/);
       await page.keyboard.press("Tab");
       expect(await active(page)).toMatch(/^inspector\|/);
+      // Select parent is the heading's first action, so step once more before going back.
+      await page.keyboard.press("Tab");
+      expect(await active(page)).toMatch(/^inspector\|/);
       await page.keyboard.press("Shift+Tab");
       expect(await active(page)).toMatch(/^inspector\|/);
       expect(errors).toEqual([]);

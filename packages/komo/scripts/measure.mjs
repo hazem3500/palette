@@ -244,7 +244,17 @@ await writeFile(
 // 257,500 -> 263,500: inline-first review. Pins and open threads that follow the page, the phone thread
 // sheet, resolving several pins at once and a light theme that follows the host all run at mount with
 // the pins they draw (~6 KB gzip together), so they can't move to an on-demand chunk.
-if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
+// 263,500 -> 263,600: the Storybook review fixes. A thread's scroll fade is an overlay under the author
+// line instead of a mask over everything, and friendlyName names the inspected element (263,480 -> 263,509
+// measured on Boat against d70a462), plus CI margin.
+// 263,600 -> 263,900: the design re-review fixes. A phone thread opens on its latest comment and keeps the
+// comment list's dark surface, the open list replaces the connection toast with its own error state, and the
+// light toolbar fills the active tool (263,509 -> 263,721 measured on Boat at 5cacf3a), plus CI margin.
+// 263,900 -> 264,250: the second re-review fixes. Composer capped at whole lines, a phone thread's actions on
+// their own row (held while the sheet fades out) and kept on its latest comment while it settles, Project
+// settings scrolled into view, and the account card alone over the floating sidebar (263,721 -> 264,139
+// measured on Boat at this commit, after trimming 21 bytes), plus ~110 for CI's measurement.
+if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 264_250)
   throw new Error("Palette exceeds its core production consumer bundle budget.");
 // The inline-text feature adds a small button/state bridge to the optional
 // Design mode entry. Its editor remains a separate on-demand chunk below.
@@ -283,7 +293,11 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_500)
 // 9,893 -> 9,894: the quick bar skips its pointer read while a handle is held (+1 measured).
 // 9,894 -> 9,895: the quick bar skips text it cannot measure (+1 measured).
 // 9,895 -> 9,915: corner handles name their keys and answer Enter, the Margins chip and Snap button get 44px phone hit areas, and Escape lands on the inspector title (9,894 -> 9,912 measured, +18).
-if (report.optionalDesignMode.gzip > 9_915)
+// 9,915 -> 10,050: the inspector heading leads with the element's spoken name and keeps the selector
+// beneath it (9,816 -> 9,978 measured on Boat against d70a462), plus CI margin.
+// 10,050 -> 10,100: Select parent as a 28px icon button among the heading's actions, kept in place across
+// redraws so it holds focus (10,073 measured in CI at a237d5f, 10,080 on Boat after trimming its styles), plus CI margin.
+if (report.optionalDesignMode.gzip > 10_100)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).

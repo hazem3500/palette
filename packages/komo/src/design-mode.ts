@@ -8,6 +8,7 @@ import { drawHighlight, watchHighlight } from "./highlight.js";
 import { handleHeld } from "./design-hold.js";
 import { clientPoint, isHTMLElement, onFrame, screenRect } from "./frame-target.js";
 import { componentAdapter } from "./component-adapters.js";
+import { friendlyName } from "./element-label.js";
 import type { Control, PanelContext } from "./design-panel.js";
 import type { InlineTextTools } from "./inline-text-editor.js";
 import type { DesignSystem } from "./design-system.js";
@@ -89,6 +90,8 @@ export function createDesignMode(options: DesignModeOptions) {
   back.addEventListener("click", () => returnAction?.run());
   const parent = action("design-inspector__parent");
   parent.hidden = true;
+  // What a person would call the element; the selector below it is for developers.
+  const name = el("span", "design-inspector__name");
   const title = el("span", "design-inspector__target");
   // Focus falls back here, never to Exit, when the control that had it is gone after a redraw.
   title.tabIndex = -1;
@@ -97,7 +100,7 @@ export function createDesignMode(options: DesignModeOptions) {
   close.setAttribute("aria-label", "Close inspector");
   close.append(icon("close"));
   const identity = el("div", "design-inspector__identity");
-  identity.append(parent, title, subtitle);
+  identity.append(parent, name, title, subtitle);
   const grab = action("design-inspector__grab");
   grab.ariaLabel = "Dismiss inspector sheet";
   grab.tabIndex = -1;
@@ -128,7 +131,7 @@ export function createDesignMode(options: DesignModeOptions) {
   const comment = action("", "Comment");
   const editText = action("design-text-edit", "Edit text");
   editText.title = "Edit text";
-  editText.setAttribute("aria-label", "Edit selected text inline");
+  editText.setAttribute("aria-label", "Edit text inline");
   actions.append(undo, redo, reset, copy, comment);
   // Before shows the page without this session's edits; After puts them back.
   const compare = el("div", "design-inspector__compare");
@@ -357,19 +360,31 @@ export function createDesignMode(options: DesignModeOptions) {
       if (views) controls.append(views.empty);
       title.textContent = "Select an element";
       subtitle.textContent = "";
+      name.textContent = "";
+      identity.removeAttribute("data-named");
       parent.hidden = true;
       renderQuick();
       return;
     }
-    const identity = `${selected.tagName.toLowerCase()}${selected.id ? `#${selected.id}` : ""}`;
-    title.textContent = identity;
+    const selector = `${selected.tagName.toLowerCase()}${selected.id ? `#${selected.id}` : ""}`;
+    title.textContent = selector;
+    const called = friendlyName(selected);
+    name.textContent = called;
+    identity.toggleAttribute("data-named", !!called);
     subtitle.textContent = selected.localName === "iframe"
       ? "Frame only · contents are isolated"
       : (selected.classList.length ? `.${[...selected.classList].slice(0, 2).join(".")}` : "");
     const up = selected.parentElement;
     parent.hidden = !up || up === selected.ownerDocument.body || up === selected.ownerDocument.documentElement;
-    parent.textContent = up?.tagName.toLowerCase() ?? "";
-    parent.setAttribute("aria-label", `Select parent ${parent.textContent}`);
+    const tag = up?.tagName.toLowerCase() ?? "";
+    // Beside a spoken name the parent is an up-arrow icon button with the heading's other
+    // actions; otherwise it leads the selector as a word ("section / div").
+    // Move it only when it changes place: moving a focused button drops keyboard focus.
+    const next = called ? identity.nextSibling : identity.firstChild;
+    if (next !== parent) (called ? heading : identity).insertBefore(parent, next);
+    parent.replaceChildren(called ? icon("arrow") : tag);
+    parent.title = `Select parent ${tag}`;
+    parent.setAttribute("aria-label", parent.title);
     const element = selected;
     const panelControls = panelModule;
     if (!panelControls) {
@@ -601,7 +616,7 @@ export function createDesignMode(options: DesignModeOptions) {
     // Nested markup is never editable; the editor checks privacy and interactivity on use.
     editText.disabled = !!textTools?.busy || !selected?.isConnected || !(isHTMLElement(selected));
     editText.textContent = textTools?.isEditing(isHTMLElement(selected) ? selected : null) ? "Done editing" : "Edit text";
-    editText.setAttribute("aria-label", textTools?.isEditing(isHTMLElement(selected) ? selected : null) ? "Finish inline text editing" : "Edit selected text inline");
+    editText.setAttribute("aria-label", textTools?.isEditing(isHTMLElement(selected) ? selected : null) ? "Finish inline text editing" : "Edit text inline");
     // Resizes, Undo, Reset and Before/After change declarations behind the fields; show them.
     if (selected && !fieldsSettling) {
       panelModule?.syncFields(controls, styleEdits.isDirty);

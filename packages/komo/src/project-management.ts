@@ -17,6 +17,15 @@ type WebhookSettings = {
   deliveryAvailable: boolean;
   supportedEvents: string[];
 };
+/** Scrolls the nearest scrolling ancestor (never the page around a frame) so `node` starts at its top. */
+function scrollToTop(node: HTMLElement) {
+  for (let box = node.parentElement; box; box = box.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(box).overflowY) || box.scrollHeight <= box.clientHeight) continue;
+    const top = box.scrollTop + node.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    box.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    return;
+  }
+}
 export function projectManagement(
   api: CommentsApi,
   workspace?: string,
@@ -32,6 +41,8 @@ export function projectManagement(
       summary.setAttribute("aria-expanded", String(open));
       reveal.inert = !open;
       reveal.setAttribute("aria-hidden", String(!open));
+      // The section opens below the fold of the account panel: bring it up once it has grown.
+      if (open) setTimeout(() => scrollToTop(panel), 260);
     },
     "account-sites-summary"
   );

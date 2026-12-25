@@ -36,11 +36,19 @@ export const designModeStyles = `
 .design-inspector__parent { flex:0 99 auto; min-width:4ch; overflow:hidden; text-overflow:ellipsis; margin-left:-6px; padding:2px 6px; border-radius:7px; color:#909090; font-size:15px; font-weight:500; }
 .design-inspector__parent::after { content:'/'; margin-left:6px; color:#555; }
 .design-inspector__target { min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; }
+.design-inspector__name { order:-1; flex:1 1 100%; min-width:0; overflow:hidden; text-overflow:ellipsis; color:#fff; font-weight:600; font-size:15px; line-height:1.3; }
+.design-inspector__name:empty, .design-inspector[data-tokens] .design-inspector__name { display:none; }
+/* A named element: the spoken name on its own line, the selector (in full) and classes beneath it. */
+.design-inspector:not([data-tokens]) [data-named] { flex-wrap:wrap; column-gap:6px; row-gap:0; }
+.design-inspector:not([data-tokens]) [data-named] :is(.design-inspector__target, small) { flex:0 1 auto; color:#909090; font-weight:400; font-size:12px; }
+/* Its parent becomes an up-arrow icon button among the heading's actions, so no second tag word competes with the element's own. */
+.design-inspector__heading > .design-inspector__parent { flex:none; display:grid; place-items:center; min-width:28px; height:28px; margin:0; padding:0; }
+.design-inspector__heading > .design-inspector__parent::after { content:none; }
 .design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
 .design-inspector__back,.design-inspector__close,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
-.design-inspector__back svg,.design-inspector__close svg,.design-inspector__actions svg { width:16px; height:16px; }
+.design-inspector__back svg,.design-inspector__parent svg,.design-inspector__close svg,.design-inspector__actions svg { width:16px; height:16px; }
 .design-inspector__back svg { rotate:90deg; }
-.design-inspector__back[hidden] { display:none; }
+.design-inspector__back[hidden],.design-inspector__parent[hidden] { display:none; }
 @media (hover:hover) and (pointer:fine) { .design-inspector__back:hover,.design-inspector__parent:hover,.design-inspector__close:hover,.design-inspector__actions button:hover:not(:disabled) { background:#161616; color:#eee; } }
 .design-inspector__controls { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
 /* Empty state: the floating sidebar fits a compact, centered hint instead of an empty column. */
@@ -63,7 +71,7 @@ export const designModeStyles = `
 .design-inspector :focus-visible { outline:2px solid var(--accent,#bda6ef); outline-offset:2px; }
 @media (max-width:760px), (max-width:1000px) and (max-height:500px) {
   /* The element's own name wins the narrow heading. */
-  .design-inspector__parent { display:none; }
+  .design-inspector .design-inspector__parent { display:none; }
   /* Leave the toolbar reachable beneath the sheet. */
   .design-inspector {
     position:fixed; inset:auto 12px calc(76px + env(safe-area-inset-bottom,0px));

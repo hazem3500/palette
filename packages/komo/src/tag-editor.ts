@@ -22,7 +22,8 @@ const css = `
 .tag-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; min-height: 24px; font-size: 12px; }
 .tag-row .tag-chip {
   display: inline-flex; align-items: center; gap: 2px; max-width: 160px; height: 22px; padding: 0 2px 0 7px;
-  border-radius: 6px; font-weight: 500; line-height: 1; color: var(--accent, #bda6ef);
+  border-radius: 6px; font-weight: 500; line-height: 1;
+  color: color-mix(in oklab, var(--accent, #bda6ef) var(--p-accent-text, 100%), #1a1a1a);
   background: color-mix(in srgb, var(--accent, #bda6ef) 14%, transparent);
 }
 .tag-row .tag-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -32,10 +33,10 @@ const css = `
 .tag-row .tag-chip button { justify-content: center; width: 18px; height: 18px; border-radius: 4px; opacity: .6; }
 .tag-row .tag-chip button:hover, .tag-row .tag-chip button:focus-visible { opacity: 1; background: color-mix(in srgb, currentColor 16%, transparent); }
 .tag-row .tag-add {
-  gap: 4px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 12px; color: #858585;
+  gap: 4px; height: 22px; padding: 0 6px; border-radius: 6px; font-size: 12px; color: var(--p-dim, #929292);
   transition: color var(--duration-quick, 150ms), background var(--duration-quick, 150ms);
 }
-.tag-row .tag-add:hover, .tag-row .tag-add:focus-visible { color: #eee; background: #ffffff0d; }
+.tag-row .tag-add:hover, .tag-row .tag-add:focus-visible { color: var(--p-ink, #eee); background: var(--p-hover, #ffffff0d); }
 .tag-row .tag-input {
   width: 96px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; outline: none;
   font-family: inherit; font-size: 12px; color: #eee; background: #ffffff07; box-shadow: inset 0 0 0 1px #ffffff05;
