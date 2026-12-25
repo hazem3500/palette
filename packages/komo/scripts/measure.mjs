@@ -295,7 +295,9 @@ if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 264_250)
 // 9,895 -> 9,915: corner handles name their keys and answer Enter, the Margins chip and Snap button get 44px phone hit areas, and Escape lands on the inspector title (9,894 -> 9,912 measured, +18).
 // 9,915 -> 10,050: the inspector heading leads with the element's spoken name and keeps the selector
 // beneath it (9,816 -> 9,978 measured on Boat against d70a462), plus CI margin.
-if (report.optionalDesignMode.gzip > 10_050)
+// 10,050 -> 10,100: Select parent as a 28px icon button among the heading's actions, kept in place across
+// redraws so it holds focus (10,073 measured in CI at a237d5f, 10,080 on Boat after trimming its styles), plus CI margin.
+if (report.optionalDesignMode.gzip > 10_100)
   throw new Error("Palette's optional design mode chunk exceeds its gzip budget.");
 // Raised from 2,800 so text inside nested markup, links, and buttons can be edited in place.
 // 3,100: Before/After swaps edited text back, keeping nested markup (~80 bytes).
