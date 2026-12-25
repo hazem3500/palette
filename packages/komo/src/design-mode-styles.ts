@@ -41,6 +41,9 @@ export const designModeStyles = `
 /* A named element: the spoken name on its own line, the selector (in full) and classes beneath it. */
 .design-inspector:not([data-tokens]) [data-named] { flex-wrap:wrap; column-gap:6px; row-gap:0; }
 .design-inspector:not([data-tokens]) [data-named] :is(.design-inspector__target, small) { flex:0 1 auto; color:#909090; font-weight:400; font-size:12px; }
+/* Its parent shrinks to an up arrow after the selector, so no second tag word competes with the element's own. */
+.design-inspector:not([data-tokens]) [data-named] .design-inspector__parent { order:1; min-width:0; margin:0; padding:0 4px; font-size:0; }
+.design-inspector:not([data-tokens]) [data-named] .design-inspector__parent::after { content:'↑'; margin:0; color:#909090; font-size:12px; }
 .design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
 .design-inspector__back,.design-inspector__close,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
 .design-inspector__back svg,.design-inspector__close svg,.design-inspector__actions svg { width:16px; height:16px; }

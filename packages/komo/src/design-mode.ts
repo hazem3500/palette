@@ -377,7 +377,8 @@ export function createDesignMode(options: DesignModeOptions) {
     const up = selected.parentElement;
     parent.hidden = !up || up === selected.ownerDocument.body || up === selected.ownerDocument.documentElement;
     parent.textContent = up?.tagName.toLowerCase() ?? "";
-    parent.setAttribute("aria-label", `Select parent ${parent.textContent}`);
+    parent.title = `Select parent ${parent.textContent}`;
+    parent.setAttribute("aria-label", parent.title);
     const element = selected;
     const panelControls = panelModule;
     if (!panelControls) {
