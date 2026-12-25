@@ -250,7 +250,11 @@ await writeFile(
 // 263,600 -> 263,900: the design re-review fixes. A phone thread opens on its latest comment and keeps the
 // comment list's dark surface, the open list replaces the connection toast with its own error state, and the
 // light toolbar fills the active tool (263,509 -> 263,721 measured on Boat at 5cacf3a), plus CI margin.
-if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 263_900)
+// 263,900 -> 264,250: the second re-review fixes. Composer capped at whole lines, a phone thread's actions on
+// their own row (held while the sheet fades out) and kept on its latest comment while it settles, Project
+// settings scrolled into view, and the account card alone over the floating sidebar (263,721 -> 264,139
+// measured on Boat at this commit, after trimming 21 bytes), plus ~110 for CI's measurement.
+if (report.initial.gzip > 102_500 || report.coreFeatures.gzip > 264_250)
   throw new Error("Palette exceeds its core production consumer bundle budget.");
 // The inline-text feature adds a small button/state bridge to the optional
 // Design mode entry. Its editor remains a separate on-demand chunk below.
