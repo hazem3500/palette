@@ -41,9 +41,11 @@ export const designModeStyles = `
 /* A named element: the spoken name on its own line, the selector (in full) and classes beneath it. */
 .design-inspector:not([data-tokens]) [data-named] { flex-wrap:wrap; column-gap:6px; row-gap:0; }
 .design-inspector:not([data-tokens]) [data-named] :is(.design-inspector__target, small) { flex:0 1 auto; color:#909090; font-weight:400; font-size:12px; }
-/* Its parent shrinks to an up arrow after the selector, so no second tag word competes with the element's own. */
-.design-inspector:not([data-tokens]) [data-named] .design-inspector__parent { order:1; min-width:0; margin:0; padding:0 4px; font-size:0; }
-.design-inspector:not([data-tokens]) [data-named] .design-inspector__parent::after { content:'↑'; margin:0; color:#909090; font-size:12px; }
+/* Its parent becomes an up-arrow icon button among the heading's actions, so no second tag word competes with the element's own. */
+.design-inspector__heading > .design-inspector__parent { flex:none; display:grid; place-items:center; width:28px; min-width:28px; height:28px; margin:0; padding:0; }
+.design-inspector__heading > .design-inspector__parent::after { content:none; }
+.design-inspector__heading > .design-inspector__parent svg { width:16px; height:16px; }
+.design-inspector__heading > .design-inspector__parent[hidden] { display:none; }
 .design-inspector__heading small { min-width:0; flex-shrink:999; overflow:hidden; text-overflow:ellipsis; color:#909090; font-size:13px; }
 .design-inspector__back,.design-inspector__close,.design-inspector__actions button { flex:none; display:grid; place-items:center; min-width:28px; height:28px; border-radius:7px; color:#909090; }
 .design-inspector__back svg,.design-inspector__close svg,.design-inspector__actions svg { width:16px; height:16px; }
@@ -71,7 +73,7 @@ export const designModeStyles = `
 .design-inspector :focus-visible { outline:2px solid var(--accent,#bda6ef); outline-offset:2px; }
 @media (max-width:760px), (max-width:1000px) and (max-height:500px) {
   /* The element's own name wins the narrow heading. */
-  .design-inspector__parent { display:none; }
+  .design-inspector .design-inspector__parent { display:none; }
   /* Leave the toolbar reachable beneath the sheet. */
   .design-inspector {
     position:fixed; inset:auto 12px calc(76px + env(safe-area-inset-bottom,0px));

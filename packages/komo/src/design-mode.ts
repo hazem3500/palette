@@ -376,8 +376,13 @@ export function createDesignMode(options: DesignModeOptions) {
       : (selected.classList.length ? `.${[...selected.classList].slice(0, 2).join(".")}` : "");
     const up = selected.parentElement;
     parent.hidden = !up || up === selected.ownerDocument.body || up === selected.ownerDocument.documentElement;
-    parent.textContent = up?.tagName.toLowerCase() ?? "";
-    parent.title = `Select parent ${parent.textContent}`;
+    const tag = up?.tagName.toLowerCase() ?? "";
+    // Beside a spoken name the parent is an up-arrow icon button with the heading's other
+    // actions; otherwise it leads the selector as a word ("section / div").
+    if (called) heading.insertBefore(parent, identity.nextSibling);
+    else identity.prepend(parent);
+    parent.replaceChildren(called ? icon("arrow") : tag);
+    parent.title = `Select parent ${tag}`;
     parent.setAttribute("aria-label", parent.title);
     const element = selected;
     const panelControls = panelModule;
