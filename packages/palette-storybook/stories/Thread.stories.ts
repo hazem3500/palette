@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/html";
 import { longThread, pageThreads, richThread } from "../lib/fixtures.ts";
-import { renderScene, widgetArgs, widgetArgTypes, type Ui, type WidgetArgs } from "../lib/palette.ts";
+import { renderScene, sleep, widgetArgs, widgetArgTypes, type Ui, type WidgetArgs } from "../lib/palette.ts";
 
 /** An open thread: the conversation card beside its pin, with reply, reactions, tags and resolve. */
 const meta = {
@@ -11,7 +11,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<WidgetArgs>;
 
+/** The element each thread's pin hangs on. */
+const targets: Record<string, string> = { "t-chart": "#chart", "t-long": "#chart", "t-hero": "#hero-title", "t-cta": "#cta" };
 const open = (id: string) => async (ui: Ui) => {
+  // In a short frame (the docs pages) the pin can start below the fold, where it isn't drawn.
+  document.querySelector(targets[id] ?? "")?.scrollIntoView({ block: "center" });
+  await sleep(120);
   (await ui.find(`.pin[data-thread="${id}"]`)).click();
   await ui.find(".dialog");
 };

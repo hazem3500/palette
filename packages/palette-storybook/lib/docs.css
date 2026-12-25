@@ -229,6 +229,22 @@ body:has(.spec) {
   .spec-type-row {
     grid-template-columns: 90px 1fr;
   }
+  /* The surfaces table keeps its three columns on a phone: values wrap inside them. */
+  .spec-table {
+    table-layout: fixed;
+    font-size: 12px;
+  }
+  .spec-table th,
+  .spec-table td {
+    padding: 6px;
+  }
+  .spec-table code {
+    overflow-wrap: anywhere;
+  }
+  .spec-table .spec-dot {
+    display: block;
+    margin: 0 0 4px;
+  }
 }
 
 /* Introduction */

@@ -82,9 +82,9 @@ export const Colours: Story = {
     for (const { value, count } of literalColours()) literals.append(swatch(value, `${count}×`));
     return page(
       "Colours",
-      "Palette is a dark tool that turns light on light pages. Reviewers pick one accent: it fills their pins and avatar, and rings focus.",
+      "Palette's panels are dark, so they stand out on light pages. Pins, an open thread and the composer follow the page instead. Reviewers pick one accent: it fills their pins and avatar, and rings focus.",
       section("Accents", "The six presets in the account panel. applyAccent() picks dark or white ink for each by luminance.", accents),
-      section("Surfaces", "Custom properties on the widget's shadow host. The review sidebar always stays dark.", table),
+      section("Surfaces", "Custom properties on the widget's shadow host. The comment list stays dark on purpose, on every page, and a thread opened from it stays dark too, so the sheet never changes colour under you.", table),
       section("In the CSS", "Hex colours written straight into the stylesheets, most used first.", literals),
     );
   },

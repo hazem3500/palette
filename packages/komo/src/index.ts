@@ -1992,7 +1992,10 @@ export function initComments(options: CommentsOptions): CommentsController {
     if (accessError) return fail(reason);
     if (destroyed || (reason instanceof DOMException && reason.name === "AbortError")) return;
     const { kind, title } = connectionIssue(reason);
+    // An open, empty list already says this with its own Try again.
+    if (expanded && !threads.length) return;
     notify(`${title}.`, kind === "server" || kind === "unreachable" ? { label: "Try again", run: retryConnection } : undefined);
+    if (activeNotice) activeNotice.dataset.connection = "";
   }
   async function mutate(action: () => Promise<void>) {
     if (pending) return;
@@ -3008,6 +3011,8 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     render();
   }
+  // A thread a phone opens from the comment list keeps the list's dark surface.
+  let sheetFromList = false;
   function selectThread(thread: Thread, retained = false) {
     if (!retained) cancelThreadRequest();
     cancelPinMove();
@@ -3036,6 +3041,7 @@ export function initComments(options: CommentsOptions): CommentsController {
     error = "";
     mode = false;
     const fromMobileSidebar = compactSidebar && expanded;
+    sheetFromList = fromMobileSidebar;
     if (fromMobileSidebar) toggleExpanded(false);
     const rect = onThreadPage(thread) ? locateAnchor(thread.anchor) : null;
     const view = screenHeight();
@@ -4790,6 +4796,8 @@ export function initComments(options: CommentsOptions): CommentsController {
         if (!api.user?.verified)
           empty.append(button("Sign in", openAccount, "secondary"));
       } else if (connection === "Offline" && issue) {
+        // The inline state replaces the connection toast while the list shows it.
+        if (expanded && activeNotice?.dataset.connection === "") dismissNotice(activeNotice);
         empty.append(el("p", "", issue.detail));
         const actions = el("div", "empty-actions");
         if (issue.kind === "site")
@@ -5603,6 +5611,7 @@ export function initComments(options: CommentsOptions): CommentsController {
         comments: [comment],
       };
       selected = item.id;
+      sheetFromList = false;
       draft = null;
       draftText = draftProposal = "";
       draftTags = [];
@@ -6470,7 +6479,12 @@ export function initComments(options: CommentsOptions): CommentsController {
     }
     openingPreview = false;
     const messages = dialog.querySelector(".messages");
-    if (messages) messages.scrollTop = scroll;
+    // A phone's thread sheet shows only part of a long thread: open it on the latest
+    // comment, beside the reply field, the way chats do.
+    const toLatest = changing && !!selected && !draft && !account && isCompactReview(innerWidth, innerHeight);
+    if (messages) messages.scrollTop = toLatest ? messages.scrollHeight : scroll;
+    if (messages && toLatest)
+      requestAnimationFrame(() => (messages.scrollTop = messages.scrollHeight));
     if (account && !changing) dialog.scrollTop = accountScroll;
     if (focusKey) {
       const next = dialog.querySelector<HTMLInputElement | HTMLTextAreaElement>(
@@ -7034,7 +7048,9 @@ export function initComments(options: CommentsOptions): CommentsController {
       !account &&
       isCompactReview(innerWidth, innerHeight);
     host.classList.toggle("mobile-composing", composingMobile);
-    host.classList.toggle("mobile-sheet", !designActive && !!selected && !composingMobile && isCompactReview(innerWidth, innerHeight));
+    const mobileSheet = !designActive && !!selected && !composingMobile && isCompactReview(innerWidth, innerHeight);
+    host.classList.toggle("mobile-sheet", mobileSheet);
+    host.classList.toggle("review-sheet", mobileSheet && sheetFromList);
     sidebar.inert = compactSidebar
       ? !expanded || account
       : edgeSidebar

@@ -42,8 +42,9 @@ export const styles: string = `
   --p-field: #ffffff07; --p-fline: #ffffff05; --p-ffocus: #ffffff20; --p-grip: #ffffff38;
   --p-line: #ffffff12; --p-drop: #0005; --p-tb: inset 0 1px 0 #ffffff20, inset 0 0 0 1px #ffffff0c;
 }
-/* Light follows the host page (theme: "auto") or is forced; the review sidebar stays dark. */
-:host(.light:not(.review-open)) {
+/* Light follows the host page (theme: "auto") or is forced. The review sidebar stays dark on
+   purpose, and so does a thread a phone opens from it, so the sheet never flips colour. */
+:host(.light:not(.review-open, .review-sheet)) {
   --mm-surface: #fff; --mm-ink: #1a1a1a;
   --p-bg: #fff; --p-pop: #fff; --p-menu: #fff;
   --p-ink: #1a1a1a; --p-dim: #6b6b6b; --p-accent-text: 45%; --p-hover: #0000000d; --p-hair: #0000000f;
@@ -1212,7 +1213,10 @@ ${morphingMenuStyles}
 .draft-share:has(:focus-visible) { color: var(--p-ink); }
 /* On desktop an unused reaction button waits for the pointer or keyboard. */
 @media (hover: hover) and (pointer: fine) { .draft-share:hover { color: var(--p-ink); } .message:not(:hover, :focus-within) .message-reaction:not(.has-reactions) { opacity: 0; } }
-.new-comment-composer .draft-image { flex: none; min-height: 32px; color: var(--p-ink); background: var(--p-hover); }
+/* A text button like "+ Add tag", not a tile. */
+.new-comment-composer .draft-image { flex: none; gap: 4px; min-height: 32px; padding: 0 6px; border-radius: 6px; font-size: 12px; color: var(--p-dim); background: none; }
+.new-comment-composer .draft-image::before { content: "+"; }
+.new-comment-composer .draft-image:is(:hover, :focus-visible) { color: var(--p-ink); background: var(--p-hover); }
 .message-text code { padding: 0 3px; border-radius: 3px; background: #8882; }
 .message-text pre { margin: 4px 0; padding: 8px; overflow: auto; border-radius: 6px; background: #8882; white-space: pre; }
 .message-text pre code { padding: 0; background: none; }
@@ -1628,6 +1632,12 @@ textarea {
   background: #ffffff0d;
   color: #cbb9ec;
   box-shadow: inset 0 0 0 1px #ffffff08;
+}
+/* On a light toolbar the active tool gets the same filled pill, tinted with the accent so it reads at a glance. */
+:host(.light:not(.review-open, .review-sheet)) .toolbar .morphing-menu [aria-current] {
+  background: color-mix(in oklab, var(--accent, #c8b5f4) 30%, #fff);
+  color: color-mix(in oklab, var(--accent, #c8b5f4) 45%, #1a1a1a);
+  box-shadow: inset 0 0 0 1px #0000000d;
 }
 :host(.review-open) .panel {
   height: calc(100% - 36px);
